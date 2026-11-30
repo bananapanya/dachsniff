@@ -210,6 +210,10 @@ final class BrowserViewController: NSViewController {
             NotificationObservation(name: FolderViewSettings.didChangeNotification, object: nil) { [weak self] in
                 self?.storedViewSettingsDidChange()
             },
+            // 늦게 읽힌 목록 아이콘(멈췄던 항목)을 보이는 칸에 넣는다.
+            MetadataLookup.icons.observe { [weak self] keys in
+                self?.activeView.refreshDecorations(keys)
+            },
         ]
     }
 

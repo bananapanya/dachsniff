@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 import FinderPlusCore
 
 /// 사이드바의 묶음.
@@ -27,32 +26,40 @@ final class SidebarItem {
 
     let kind: Kind
     let title: String
-    /// 즐겨찾기 폴더가 사라졌는지. 만들 때 한 번 확인한다.
+    /// 즐겨찾기 폴더가 사라졌는지. 아직 읽지 못했으면 있다고 본다.
     let isMissing: Bool
+    /// 백그라운드에서 읽은 아이콘. 아직 없으면 일반 폴더 아이콘을 그린다(사라진 폴더도 그 아이콘이다).
+    private let resolvedIcon: NSImage?
 
     init(group: SidebarSection) {
         kind = .group(group)
         title = group.title
         isMissing = false
+        resolvedIcon = nil
     }
 
-    init(favorite url: URL) {
+    /// `info`는 `FolderDisplayCache`가 읽어 둔 정보. 없으면(읽는 중이거나 멈춤) 마지막 경로 요소와 일반 폴더 아이콘으로 그린다.
+    /// 메인 스레드에서 디스크·LaunchServices를 부르지 않는다(동의를 기다리는 폴더에서 1분 넘게 멈춘다).
+    init(favorite url: URL, info: FolderDisplayCache.Info?) {
         kind = .favorite(url)
-        var isDirectory: ObjCBool = false
-        isMissing = !(FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue)
-        title = isMissing ? url.lastPathComponent : FileManager.default.displayName(atPath: url.path)
+        isMissing = info.map { !$0.exists } ?? false
+        title = info?.name ?? url.lastPathComponent
+        resolvedIcon = info?.icon
     }
 
-    init(volume: VolumeInfo) {
+    /// 이름은 볼륨 목록이 백그라운드에서 읽어 둔 것을 쓴다. 아이콘은 `info`(없으면 일반 폴더 아이콘).
+    init(volume: VolumeInfo, info: FolderDisplayCache.Info?) {
         kind = .volume(volume)
         title = volume.name
         isMissing = false
+        resolvedIcon = info?.icon
     }
 
     init(tag: FinderTag) {
         kind = .tag(tag)
         title = tag.name
         isMissing = false
+        resolvedIcon = nil
     }
 
     /// 꺼낼 수 있는 볼륨이면 그 볼륨(행 끝에 꺼내기 단추).
@@ -93,9 +100,8 @@ final class SidebarItem {
 
     lazy var icon: NSImage? = {
         if let tag { return Self.tagIcon(tag.color) }
-        guard let url else { return nil }
-        // 사라진 폴더는 일반 폴더 아이콘으로 그린다(경로로 물으면 문서 아이콘이 나온다).
-        return isMissing ? NSWorkspace.shared.icon(for: .folder) : NSWorkspace.shared.icon(forFile: url.path)
+        guard url != nil else { return nil }
+        return resolvedIcon ?? FolderDisplayCache.placeholderIcon
     }()
 
     var toolTip: String? {

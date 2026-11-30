@@ -20,9 +20,10 @@ struct OpenWithLookup {
         )
     }
 
-    /// 메뉴 항목에 쓸 16pt 아이콘.
+    /// 메뉴 항목에 쓸 16pt 아이콘. 멈추는 앱이 있어 백그라운드에서 읽고 잠깐만 기다린다(늦으면 일반 앱 아이콘).
     func icon(for app: OpenWithApp) -> NSImage {
-        let image = (workspace.icon(forFile: app.url.path).copy() as? NSImage) ?? NSImage()
+        let icon = MetadataLookup.icons.value(forPath: app.url.path) { workspace.icon(for: .applicationBundle) }
+        let image = (icon.copy() as? NSImage) ?? NSImage()
         image.size = NSSize(width: 16, height: 16)
         return image
     }
@@ -42,8 +43,9 @@ struct OpenWithLookup {
     }
 
     /// Finder가 보여 주는 이름(현지화된 이름). `.app` 확장자는 뗀다.
+    /// 메뉴를 여는 메인 스레드에서 불린다. 멈추는 앱이 있어 백그라운드에서 읽고 잠깐만 기다린다(늦으면 파일 이름).
     static func displayName(of appURL: URL) -> String {
-        let name = FileManager.default.displayName(atPath: appURL.path)
+        let name = MetadataLookup.names.value(forPath: appURL.path) { appURL.lastPathComponent }
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 

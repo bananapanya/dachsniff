@@ -33,7 +33,7 @@ extension DebugSystemScenario {
                 self.browser.volumeProvider = { [Self.fakeVolume] }
                 self.select(["USB"])
                 self.logContextMenu("볼륨", then: {
-                    let items = self.controller.sidebar.contextMenuItems(for: SidebarItem(volume: Self.fakeVolume))
+                    let items = self.controller.sidebar.contextMenuItems(for: SidebarItem(volume: Self.fakeVolume, info: nil))
                     let menu = NSMenu()
                     items.forEach(menu.addItem)
                     DebugSnapshot.log("  사이드바 볼륨 행 메뉴: \(Self.describe(menu))")

@@ -37,6 +37,19 @@ import Foundation
         #expect(try index.paths("  report   2024 ") == ["/r/2024 report final.pdf"])
     }
 
+    @Test func characterMaskNeverHidesARealMatch() throws {
+        // 숫자·문장부호·한글은 마스크 비트를 나눠 쓰므로 바이트 비교까지 가야 한다.
+        let index = makeIndex(["v1.2-final_b.txt", "x9.y", "가나다.md", "qq"])
+
+        #expect(try index.paths("1.2-f") == ["/r/v1.2-final_b.txt"])
+        #expect(try index.paths("9.") == ["/r/x9.y"])
+        #expect(try index.paths("_b") == ["/r/v1.2-final_b.txt"])
+        #expect(try index.paths("나다") == ["/r/가나다.md"])
+        #expect(try index.paths("q") == ["/r/qq"])
+        #expect(try index.paths("21").isEmpty)
+        #expect(try index.paths("다나").isEmpty)
+    }
+
     @Test func emptyQueryMatchesEverythingButRoots() throws {
         let index = makeIndex(["a/b"])
 

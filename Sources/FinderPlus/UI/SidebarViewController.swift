@@ -34,6 +34,8 @@ final class SidebarViewController: NSViewController {
     var tagItems: [SidebarItem] = []
     /// 태그 목록(표준 색 태그 + 사용자 태그)을 주는 곳.
     let tagCenter: TagCenter
+    /// 즐겨찾기·볼륨의 이름과 아이콘. 메인 스레드에서 디스크를 읽지 않으려고 백그라운드에서 읽어 둔 것을 쓴다.
+    let displayCache: FolderDisplayCache
 
     /// 창이 알려준 현재 위치. 다시 그릴 때 이 위치의 행을 선택한다.
     private var currentURL: URL?
@@ -41,11 +43,14 @@ final class SidebarViewController: NSViewController {
     private var isApplyingSelection = false
     private var observations: [Observation] = []
     private var activationToken: NSObjectProtocol?
+    /// 이름·아이콘이 읽힐 때마다 다시 그리지 않고 한 번에 모아 그린다.
+    private var isDisplayReloadScheduled = false
 
-    init(favorites: FavoritesStore, volumes: VolumeMonitor, tags: TagCenter = .shared) {
+    init(favorites: FavoritesStore, volumes: VolumeMonitor, tags: TagCenter = .shared, displayCache: FolderDisplayCache = .shared) {
         self.favorites = favorites
         self.volumeMonitor = volumes
         self.tagCenter = tags
+        self.displayCache = displayCache
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -137,19 +142,25 @@ final class SidebarViewController: NSViewController {
             favorites.observe { [weak self] _ in self?.reloadAll() },
             volumeMonitor.observe { [weak self] _ in self?.reloadAll() },
             tagCenter.customTags.observe { [weak self] _ in self?.reloadAll() },
+            displayCache.observe { [weak self] path in self?.displayInfoDidChange(path) },
         ]
-        // 앱으로 돌아왔을 때 즐겨찾기 폴더가 사라졌거나 다시 생겼는지 반영한다.
+        // 앱으로 돌아왔을 때 즐겨찾기 폴더가 사라졌거나 다시 생겼는지 반영한다(백그라운드에서 읽고, 바뀌면 다시 그린다).
         activationToken = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.reloadAll()
+            guard let self else { return }
+            self.displayCache.refresh(self.favorites.items)
         }
     }
 
     /// 저장소와 볼륨 목록에서 행을 다시 만든다. 묶음은 늘 펼친다.
+    /// 이름·아이콘은 캐시에 있는 것만 쓰고, 없으면 자리 표시로 그린 뒤 읽히면 다시 그린다.
     func reloadAll() {
-        favoriteItems = favorites.items.map(SidebarItem.init(favorite:))
-        volumeItems = volumeMonitor.volumes.map(SidebarItem.init(volume:))
+        let favoriteURLs = favorites.items
+        let volumes = volumeMonitor.volumes
+        displayCache.prefetch(favoriteURLs + volumes.map(\.url))
+        favoriteItems = favoriteURLs.map { SidebarItem(favorite: $0, info: displayCache.info(for: $0)) }
+        volumeItems = volumes.map { SidebarItem(volume: $0, info: displayCache.info(for: $0.url)) }
         tagItems = makeTagItems()
         guard isViewLoaded else { return }
         outlineView.reloadData()
@@ -157,6 +168,17 @@ final class SidebarViewController: NSViewController {
         outlineView.expandItem(locationsGroup)
         outlineView.expandItem(tagsGroup)
         applyCurrentSelection()
+    }
+
+    /// 이 사이드바의 행이면 다음 차례에 한 번 다시 그린다.
+    private func displayInfoDidChange(_ path: String) {
+        guard !isDisplayReloadScheduled, (favoriteItems + volumeItems).contains(where: { $0.pathKey == path }) else { return }
+        isDisplayReloadScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isDisplayReloadScheduled = false
+            self.reloadAll()
+        }
     }
 
     // MARK: - 선택
@@ -196,30 +218,6 @@ final class SidebarViewController: NSViewController {
     func item(atRow row: Int) -> SidebarItem? {
         guard row >= 0 else { return nil }
         return outlineView.item(atRow: row) as? SidebarItem
-    }
-
-    private func children(of item: Any?) -> [SidebarItem] {
-        guard let item = item as? SidebarItem else { return [favoritesGroup, locationsGroup, tagsGroup] }
-        if item === favoritesGroup { return favoriteItems }
-        if item === locationsGroup { return volumeItems }
-        if item === tagsGroup { return tagItems }
-        return []
-    }
-}
-
-// MARK: - NSOutlineViewDataSource
-
-extension SidebarViewController: NSOutlineViewDataSource {
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        children(of: item).count
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        children(of: item)[index]
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        (item as? SidebarItem)?.isGroup ?? false
     }
 }
 

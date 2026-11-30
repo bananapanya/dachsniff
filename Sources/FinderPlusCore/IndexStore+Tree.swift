@@ -153,6 +153,7 @@ extension IndexStore {
         modified = trimmed(modified)
         flags = trimmed(flags)
         depth = trimmed(depth)
+        charMask = trimmed(charMask)
         freeList = trimmed(freeList)
     }
 
@@ -162,7 +163,7 @@ extension IndexStore {
         let offsets = (nameOffset.capacity + foldOffset.capacity) * MemoryLayout<UInt32>.stride
         let lengths = (nameLength.capacity + foldLength.capacity) * MemoryLayout<UInt16>.stride
         let numbers = (size.capacity + modified.capacity) * MemoryLayout<Int64>.stride
-        let small = flags.capacity + depth.capacity + bytes.capacity
+        let small = flags.capacity + depth.capacity + bytes.capacity + charMask.capacity * 4
         return idArrays + offsets + lengths + numbers + small + freeList.capacity * MemoryLayout<ID>.stride
     }
 }

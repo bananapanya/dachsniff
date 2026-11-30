@@ -109,6 +109,26 @@ import Foundation
         #expect(outcome.rescannedDirectories >= 2)
     }
 
+    @Test func rescanOfARootOrLargeSubtreeAsksForAParallelRebuild() throws {
+        let root = updater.apply([event("", .mustScanSubDirs)])
+        #expect(root.needsRebuild && root.rebuildForLargeRescan)
+
+        // 전체 색인이 직접 읽은 구간의 큰 다시 훑기는 건너뛴다(색인 직후 재생에서 FSEvents가 자주 보낸다).
+        updater.coveredThroughEventID = nextID + 1
+        #expect(!updater.apply([event("", .mustScanSubDirs)]).needsRebuild)
+        updater.coveredThroughEventID = 0
+
+        updater.largeRescanEntryCount = 1
+        #expect(updater.apply([event("a", .mustScanSubDirs)]).rebuildForLargeRescan)
+
+        // 막 다시 색인한 뒤라면(엔진이 끈다) 폴더별로 맞춘다.
+        updater.allowsRebuildForLargeRescans = false
+        try tree.makeFile("a/after.txt")
+        let reconciled = updater.apply([event("", .mustScanSubDirs)])
+        #expect(!reconciled.needsRebuild)
+        #expect(has("a/after.txt"))
+    }
+
     @Test func manyChangesInOneFolderRescanItOnce() throws {
         updater.directoryRescanThreshold = 4
         var events: [FileEvent] = []
