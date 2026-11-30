@@ -5,6 +5,7 @@ import FinderPlusCore
 //
 // 같은 막대 안에서 놓으면 순서를 바꾸고, 다른 칸의 막대에 놓으면 그 칸으로 옮긴다.
 // 실제 변경은 창이 모델에 한다(`PaneLayout.dropTab`). 여기서는 놓을 위치만 계산해 알린다.
+// 탭이 아니라 파일을 끌어오면 `+FileDrop.swift`가 받는다.
 
 extension TabBarView {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -17,15 +18,17 @@ extension TabBarView {
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
         dropIndicator.isHidden = true
+        endFileDrop()
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
         dropIndicator.isHidden = true
+        endFileDrop()
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         dropIndicator.isHidden = true
-        guard let tabID = draggedTabID(sender) else { return false }
+        guard let tabID = draggedTabID(sender) else { return performFileDrop(sender) }
         onDropTab?(tabID, insertionIndex(sender))
         return true
     }
@@ -35,7 +38,7 @@ extension TabBarView {
     private func updateDrop(_ info: NSDraggingInfo) -> NSDragOperation {
         guard draggedTabID(info) != nil else {
             dropIndicator.isHidden = true
-            return []
+            return updateFileDrop(info)
         }
         showIndicator(at: insertionIndex(info))
         return .move

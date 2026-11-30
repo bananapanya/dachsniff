@@ -29,9 +29,16 @@ open build/FinderPlus.app
 | `FavoritesStore` | 즐겨찾기 저장/복원 |
 | `VolumeLister`, `VolumeInfo` | 마운트된 볼륨 목록 |
 | `ColumnLayout`, `ColumnLayoutStore` | 목록 컬럼 표시·순서·너비·정렬 저장 |
+| `FileOperations/` (`FileOperationQueue`, `FileOperation`, `FileUndoStack`, `FileConflict`) | 파일 작업 엔진: 복사·이동·이름 변경·새 폴더·복제·가상본·압축·휴지통, 볼륨별 큐, 진행률, 충돌, 실행 취소/복귀 |
+| `RenameValidator`, `FinderNaming` | 이름 검사(쓸 수 없는 이름, 확장자 변경 확인), Finder식 이름("복사본", "무제 폴더", "가상본") |
+| `TransferIntent`, `FileDropPlanner` | 끌어 놓기·붙여넣기가 복사인지 이동인지(같은 볼륨 이동, ⌥ 복사, ⌘ 이동), 놓을 수 없는 곳 |
+| `CutMarker`, `PastePlanner` | 잘라내기 표시(클립보드 변경 번호에 묶임)와 붙여넣기 판정 |
+| `FileOperationResult+Summary` | 작업이 바꾼 폴더(목록 다시 읽기), 실패 요약 문구 |
 | `Sources/FinderPlus/App` | 앱 시작, 메인 메뉴 |
 | `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시) |
 | `Sources/FinderPlus/Services` | 설정, 외부 앱 실행, Quick Look, 볼륨 감시(`VolumeMonitor`) |
+| `FileOperationCoordinator` | 앱에 하나인 작업 큐·실행 취소 목록. 작업 뒤 열린 탭 다시 읽기, 실패 알림, 충돌 대화상자 연결 지점(`conflictPresenter`), 진행률 창이 관찰할 `queue` |
+| `PasteboardService` | 파일 오려두기·복사하기·붙여넣기. Finder와 같은 클립보드 형식, 잘라낸 항목 표시 |
 | `Sources/FinderPlus/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 목록, 경로 바 |
 | `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적 |
 | `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
@@ -41,7 +48,11 @@ open build/FinderPlus.app
 | `PaneViewController` | 칸 하나: 탭 막대 + 선택된 탭의 탐색 화면 |
 | `TabBarView`, `TabItemView` | 탭 막대와 탭: 선택, 닫기, 끌어서 순서 바꾸기·다른 칸으로 옮기기 |
 | `BrowserViewController` | 탐색 화면 하나(경로 바 + 목록 + 상태). 탭 하나가 이 컨트롤러 하나 |
-| `FileListViewController`, `FileListColumns` | 파일 목록과 컬럼 구성 |
+| `FileListViewController`, `FileListColumns` | 파일 목록과 컬럼 구성, 목록 끌어 놓기(`+DragDrop`) |
+| `FileRenameController` | 목록 안에서 이름 변경(확장자 뺀 선택, 검사, 확인, Esc 취소) |
+| `BrowserViewController+FileCommands` | 파일·편집·문맥 메뉴의 파일 작업 명령과 메뉴 검사 |
+| `FileDragSupport` | 목록·탭·사이드바가 같이 쓰는 파일 끌어 놓기 판정과 커서 표시 |
+| `FileOperationErrorPresenter` | 작업 실패를 시트로 알림(엔진의 한국어 메시지) |
 
 모델이 유일한 원본이다. 사용자 동작은 `BrowserWindowController.update`로 `PaneLayout`을 바꾸고, 칸 영역은 바뀐 레이아웃과 지금 뷰를 id로 맞춰 바뀐 곳만 다시 그린다.
 
@@ -73,8 +84,31 @@ open build/FinderPlus.app
 | 칸 닫기 | ⌃⌘W |
 | 다음 칸 / 이전 칸 | ⌥⌘→ / ⌥⌘← |
 | 칸 크기 균등하게 | ⌥⌘= |
+| 새 폴더 (만든 뒤 바로 이름 변경) | ⇧⌘N, 문맥 메뉴 |
+| 이름 변경 | F2, 이미 선택된 이름을 천천히 다시 클릭, 문맥 메뉴 (Return은 열기) |
+| 복제 | ⌘D |
+| 가상본 만들기 | ⌃⌘A |
+| 압축 | 파일 메뉴, 문맥 메뉴 |
+| 휴지통으로 이동 | ⌘⌫ |
+| 실행 취소 / 실행 복귀 (파일 작업, 예: "이동 실행 취소") | ⌘Z / ⇧⌘Z |
+| 오려두기 / 복사하기 / 붙여넣기 (파일) | ⌘X / ⌘C / ⌘V |
+| 항목을 여기로 이동 | ⌥⌘V |
 
 탭은 끌어서 순서를 바꾸고, 다른 칸의 탭 막대에 놓으면 그 칸으로 옮긴다. 칸 사이 구분선은 끌어서 크기를 바꾼다.
+
+파일 작업:
+
+- 편집 메뉴의 ⌘X/⌘C/⌘V/⌘Z는 경로·이름 입력란을 편집하는 중이면 글자 편집, 아니면 파일 작업이다.
+- 클립보드는 Finder와 같은 형식이라 Finder에서 복사한 파일을 여기에, 여기서 복사한 파일을 Finder에 붙여넣을 수 있다.
+  ⌘X로 잘라낸 항목은 흐리게 보이고, 붙여넣으면 옮겨진다. 그 사이 클립보드가 바뀌면 잘라내기는 취소된다.
+- 이름 변경: 확장자를 뺀 이름이 선택된다. 쓸 수 없는 이름은 이유를 알리고, 확장자를 바꾸면 확인한다. Esc는 취소.
+- 끌어 놓기: 목록에서 다른 칸·탭·사이드바·Finder·다른 앱으로 끌 수 있고, Finder·다른 앱에서 목록으로 끌어올 수 있다.
+  폴더 행에 놓으면 그 폴더, 빈 곳에 놓으면 지금 폴더, 탭에 놓으면 그 탭의 폴더(잠시 머물면 그 탭이 열린다),
+  사이드바의 즐겨찾기·볼륨 행 위에 놓으면 그 폴더로 들어간다. 즐겨찾기 사이에 놓으면 즐겨찾기에 추가한다.
+  같은 볼륨이면 이동, 다른 볼륨이면 복사, ⌥는 복사, ⌘는 이동(Finder와 같다). Dock의 휴지통에 놓으면 휴지통으로 이동.
+- 작업이 끝나면 그 폴더를 보여 주는 모든 탭이 다시 읽고, 결과 항목이 선택된다. 실패한 항목은 알림으로 보여 준다.
+- 모든 작업은 앱 하나의 큐에서 돈다. 실행 취소는 어느 창에서 한 작업이든 마지막 작업을 되돌린다.
+
 창 배치(분할, 탭의 폴더, 활성 칸, 크기, 사이드바, 창 위치)는 종료할 때 저장하고 다음 실행 때 복원한다.
 
 터미널 앱 변경(iTerm2 예):
@@ -96,7 +130,7 @@ defaults write local.finderplus.FinderPlus terminalBundleID com.googlecode.iterm
 |---|---|---|
 | 1. 뼈대 (완료) | 목록 보기, 탐색, 아이콘, Quick Look | 편집 가능한 경로 바, 터미널 열기, 폴더 우선 정렬, Return으로 열기 |
 | 2. 창 구조 (완료) | 사이드바(즐겨찾기·볼륨), 탭, 목록 컬럼 설정 | 자유 리사이징 N분할, 레이아웃 복원 |
-| 3. 파일 작업 | 복사·이동·이름 변경·새 폴더·복제·별칭·압축·휴지통, 드래그앤드롭, 실행 취소 | 잘라내기/붙여넣기(⌘X/⌘V), 작업 큐·진행률·충돌 처리 |
+| 3. 파일 작업 (완료) | 복사·이동·이름 변경·새 폴더·복제·별칭·압축·휴지통, 드래그앤드롭, 실행 취소 | 잘라내기/붙여넣기(⌘X/⌘V), 작업 큐·진행률·충돌 처리 |
 | 4. 검색 | Spotlight 검색(내용 포함) | 퀵서치: 자체 파일명 인덱스 |
 | 5. 보기 | 아이콘·컬럼·갤러리 보기, 썸네일, 보기 옵션(정렬·그룹·크기), 미리보기 패널, 실시간 갱신 | 폴더별 보기 기억, 경로 자동완성 |
 | 6. 시스템 연동 | 정보 가져오기, 태그, 공유 메뉴, 다음으로 열기, 빠른 동작·서비스, iCloud 상태, 볼륨 꺼내기, 서버 연결 | |
@@ -112,8 +146,6 @@ defaults write local.finderplus.FinderPlus terminalBundleID com.googlecode.iterm
 
 | 단계 | 모듈 | 책임 |
 |---|---|---|
-| 3 | `FileOperationQueue` | 복사·이동·휴지통, 진행률, 충돌 처리, 실행 취소 |
-| 3 | `PasteboardService` | 잘라내기·복사·붙여넣기 (Finder와 호환) |
 | 4 | `FileIndex` | 파일명 인메모리 인덱스, 스냅샷 저장/복원 |
 | 4 | `IndexBuilder` | 최초 전체 스캔 |
 | 4 | `IndexUpdater` | FSEvents 변경분 반영 |

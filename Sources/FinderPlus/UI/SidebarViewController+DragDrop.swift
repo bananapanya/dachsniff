@@ -1,4 +1,5 @@
 import AppKit
+import FinderPlusCore
 
 /// 사이드바 안에서 즐겨찾기 순서를 바꿀 때 쓰는 끌기 형식. 값은 옮기는 항목의 위치다.
 private let favoriteDragType = NSPasteboard.PasteboardType("local.finderplus.sidebar-favorite")
@@ -6,8 +7,10 @@ private let favoriteDragType = NSPasteboard.PasteboardType("local.finderplus.sid
 // MARK: - 끌어다 놓기
 //
 // - 즐겨찾기 행은 끌어서 순서를 바꾼다. 앱 밖으로는 끌 수 없다.
-// - 밖(Finder, 이후 파일 목록)에서 폴더를 끌어오면 놓은 위치에 즐겨찾기로 넣는다.
-// - "위치" 묶음에는 놓을 수 없고, 볼륨은 끌 수 없다.
+// - 파일 목록·Finder에서 끌어온 항목을 즐겨찾기나 볼륨 행 "위에" 놓으면 그 폴더로 옮기거나 복사한다
+//   (Finder 규칙, `FileDropPlanner`). 행이 강조된다.
+// - 폴더를 즐겨찾기 행 "사이"에 놓으면 그 위치에 즐겨찾기로 넣는다.
+// - "위치" 묶음의 행 사이에는 놓을 수 없고, 볼륨은 끌 수 없다.
 
 extension SidebarViewController {
     func configureDragAndDrop() {
@@ -31,6 +34,10 @@ extension SidebarViewController {
         proposedItem item: Any?,
         proposedChildIndex index: Int
     ) -> NSDragOperation {
+        if let (_, intent) = fileTransferTarget(info, proposedItem: item, proposedChildIndex: index) {
+            // 행 위에 그대로 둔다: 그 행이 강조된다.
+            return FileDragSupport.operation(for: intent, mask: info.draggingSourceOperationMask)
+        }
         guard let target = insertionIndex(info, proposedItem: item, proposedChildIndex: index) else { return [] }
 
         let operation: NSDragOperation
@@ -52,6 +59,10 @@ extension SidebarViewController {
         item: Any?,
         childIndex index: Int
     ) -> Bool {
+        if let (folder, intent) = fileTransferTarget(info, proposedItem: item, proposedChildIndex: index) {
+            onDropFiles?(FileDragSupport.fileURLs(info), folder, intent)
+            return true
+        }
         guard let target = insertionIndex(info, proposedItem: item, proposedChildIndex: index) else { return false }
 
         if let source = draggedFavoriteIndex(info) {
@@ -80,6 +91,19 @@ extension SidebarViewController {
     }
 
     // MARK: - 도움 함수
+
+    /// 파일을 즐겨찾기·볼륨 행 바로 위에 놓는 경우의 대상 폴더와 복사·이동.
+    /// 행 사이, 사라진 즐겨찾기, 놓을 수 없는 조합(폴더를 그 자신에)이면 nil(즐겨찾기 추가로 본다).
+    private func fileTransferTarget(
+        _ info: NSDraggingInfo,
+        proposedItem item: Any?,
+        proposedChildIndex index: Int
+    ) -> (URL, TransferIntent)? {
+        guard index == NSOutlineViewDropOnItemIndex, draggedFavoriteIndex(info) == nil,
+              let row = item as? SidebarItem, !row.isGroup, !row.isMissing, let folder = row.url,
+              let intent = FileDragSupport.decision(info, into: folder).intent else { return nil }
+        return (folder, intent)
+    }
 
     /// 즐겨찾기 목록 안의 삽입 위치(0...count). 즐겨찾기에 놓을 수 없는 곳이면 nil.
     private func insertionIndex(_ info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> Int? {

@@ -3,25 +3,43 @@ import Quartz
 import FinderPlusCore
 
 /// 파일 목록 표시, 정렬, 선택.
+///
+/// 파일 작업은 모른다. 사용자가 이름을 바꾸거나 파일을 끌어 놓으면 콜백으로 알린다.
+/// 표 데이터·셀은 `+Table.swift`, 끌어 놓기는 `+DragDrop.swift`, 그 자리 이름 변경은 `+Rename.swift`에 있다.
 final class FileListViewController: NSViewController {
     var onOpen: (([FileItem]) -> Void)?
     /// ⌘-더블클릭. 없으면 `onOpen`으로 연다.
     var onOpenInNewTab: (([FileItem]) -> Void)?
     var onBack: (() -> Void)?
     var onSelectionChange: (() -> Void)?
+    /// 그 자리 이름 변경을 확정했을 때. 이름은 이미 `RenameValidator`로 검사했고 필요한 확인도 받았다.
+    var onRename: ((FileItem, String) -> Void)?
+    /// 파일을 놓았을 때: 놓은 파일, 넣을 폴더(폴더 행 또는 지금 폴더), 복사·이동.
+    var onDropFiles: (([URL], URL, TransferIntent) -> Void)?
+    /// 목록에서 끌어 간 항목을 Dock의 휴지통에 놓았을 때(끌기를 시작한 쪽이 휴지통으로 보내야 한다).
+    var onDragToTrash: (([URL]) -> Void)?
+    /// 목록에서 끌어 간 항목을 다른 앱(Finder 등)이 옮겼을 때. 목록을 다시 읽는 데 쓴다.
+    var onDragMovedOutside: (() -> Void)?
+    /// 잘라낸(⌘X) 항목인지. 흐리게 그린다.
+    var isCut: ((URL) -> Bool)?
     var contextMenu: NSMenu? {
         didSet { tableView.menu = contextMenu }
     }
+    /// 지금 보여 주는 폴더. 목록 빈 곳에 놓은 파일이 들어갈 곳이다.
+    var folderURL: URL?
 
-    private let tableView = FileTableView()
-    private let formatter = FileItemFormatter()
-    private let previewService = PreviewService()
-    private var items: [FileItem] = []
+    let tableView = FileTableView()
+    let formatter = FileItemFormatter()
+    let previewService = PreviewService()
+    private(set) var items: [FileItem] = []
     private let layoutStore: ColumnLayoutStore?
     private let initialLayout: ColumnLayout
-    private lazy var columns = FileListColumns(tableView: tableView, layout: initialLayout)
+    private(set) lazy var columns = FileListColumns(tableView: tableView, layout: initialLayout)
     /// `items`가 지금 어떤 정렬로 놓여 있는지. 구성이 바뀔 때 다시 정렬할지 판단한다.
     private var appliedSort: (key: SortKey, ascending: Bool)
+    let renameController = FileRenameController()
+    /// 이름을 고치는 동안 받은 새 목록. 편집이 끝나면 반영한다(편집 중인 칸이 사라지지 않게).
+    var deferredShow: (items: [FileItem], keepingState: Bool)?
 
     /// - Parameter layoutStore: 컬럼 구성을 읽고 쓰는 저장소. 시작 구성은 여기서 읽는다.
     ///   nil이면 기본 구성으로 시작하고 저장하지 않는다(구성 관리를 호출자가 맡는 경우).
@@ -66,21 +84,43 @@ final class FileListViewController: NSViewController {
         return [clicked]
     }
 
-    func show(_ newItems: [FileItem]) {
+    /// 목록을 바꾼다. `keepingState`면 같은 폴더를 다시 읽은 것으로 보고 선택과 스크롤 위치를 지킨다.
+    func show(_ newItems: [FileItem], keepingState: Bool = false) {
+        if renameController.isActive {
+            deferredShow = (newItems, keepingState || deferredShow?.keepingState == true)
+            return
+        }
+        let selected = keepingState ? Set(selectedItems.map { $0.url.path }) : []
+        let scrollOrigin = tableView.enclosingScrollView?.contentView.bounds.origin
         items = FileItemSorter.sorted(newItems, by: columns.layout.sortKey, ascending: columns.layout.sortAscending)
         appliedSort = (columns.layout.sortKey, columns.layout.sortAscending)
         tableView.reloadData()
-        tableView.deselectAll(nil)
-        if !items.isEmpty {
-            tableView.scrollRowToVisible(0)
+        if keepingState {
+            let rows = IndexSet(items.indices.filter { selected.contains(items[$0].url.path) })
+            tableView.selectRowIndexes(rows, byExtendingSelection: false)
+            if let scrollOrigin { tableView.scroll(scrollOrigin) }
+        } else {
+            tableView.deselectAll(nil)
+            if !items.isEmpty {
+                tableView.scrollRowToVisible(0)
+            }
         }
         previewService.refresh()
     }
 
     func select(_ url: URL) {
-        guard let row = items.firstIndex(where: { $0.url.path == url.path }) else { return }
-        tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        tableView.scrollRowToVisible(row)
+        select([url])
+    }
+
+    /// 목록에 있는 항목만 선택하고 첫 항목이 보이게 한다. 하나라도 선택했으면 true.
+    @discardableResult
+    func select(_ urls: [URL]) -> Bool {
+        let wanted = Set(urls.map { $0.standardizedFileURL.path })
+        let rows = IndexSet(items.indices.filter { wanted.contains(items[$0].url.standardizedFileURL.path) })
+        guard let first = rows.first else { return false }
+        tableView.selectRowIndexes(rows, byExtendingSelection: false)
+        tableView.scrollRowToVisible(first)
+        return true
     }
 
     func focus() {
@@ -89,6 +129,14 @@ final class FileListViewController: NSViewController {
 
     func togglePreview() {
         previewService.toggle()
+    }
+
+    /// 잘라낸 항목 표시가 바뀌었을 때 보이는 행을 다시 그린다(선택은 그대로).
+    func refreshCutState() {
+        guard !items.isEmpty else { return }
+        let rows = IndexSet(integersIn: 0..<items.count)
+        let columns = IndexSet(integersIn: 0..<tableView.numberOfColumns)
+        tableView.reloadData(forRowIndexes: rows, columnIndexes: columns)
     }
 
     // MARK: - 뷰 구성
@@ -106,6 +154,8 @@ final class FileListViewController: NSViewController {
         super.viewDidLoad()
         configureTable()
         configurePreview()
+        configureDragAndDrop()
+        configureRename()
     }
 
     private func configureTable() {
@@ -180,8 +230,13 @@ final class FileListViewController: NSViewController {
         return true
     }
 
-    private func item(at row: Int) -> FileItem? {
+    func item(at row: Int) -> FileItem? {
         items.indices.contains(row) ? items[row] : nil
+    }
+
+    func row(of url: URL) -> Int? {
+        let key = url.standardizedFileURL.path
+        return items.firstIndex { $0.url.standardizedFileURL.path == key }
     }
 
     // MARK: - Quick Look 응답자 체인
@@ -196,65 +251,5 @@ final class FileListViewController: NSViewController {
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
         previewService.detach(from: panel)
-    }
-}
-
-// MARK: - NSTableViewDataSource
-
-extension FileListViewController: NSTableViewDataSource {
-    func numberOfRows(in tableView: NSTableView) -> Int {
-        items.count
-    }
-
-    func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
-        guard let descriptor = tableView.sortDescriptors.first else { return }
-        columns.userChangedSort(descriptor)
-    }
-}
-
-// MARK: - NSTableViewDelegate
-
-extension FileListViewController: NSTableViewDelegate {
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard let item = item(at: row),
-              let column = columns.listColumn(for: tableColumn) else { return nil }
-
-        let cell = dequeueCell(for: column)
-        configure(cell, column: column, item: item)
-        return cell
-    }
-
-    func tableView(_ tableView: NSTableView, shouldReorderColumn columnIndex: Int, toColumn newColumnIndex: Int) -> Bool {
-        columns.allowsReorder(from: columnIndex, to: newColumnIndex)
-    }
-
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        previewService.refresh()
-        onSelectionChange?()
-    }
-
-    func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
-        item(at: row)?.name
-    }
-
-    private func dequeueCell(for column: ListColumn) -> NSTableCellView {
-        let identifier = NSUserInterfaceItemIdentifier(column.rawValue)
-        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
-            return reused
-        }
-        return FileCellFactory.makeCell(
-            identifier: identifier,
-            hasIcon: column == .name,
-            alignment: column == .size ? .right : .left
-        )
-    }
-
-    private func configure(_ cell: NSTableCellView, column: ListColumn, item: FileItem) {
-        cell.textField?.stringValue = formatter.text(for: column, item)
-        if column == .name {
-            cell.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
-        }
-        cell.textField?.textColor = column == .name ? .labelColor : .secondaryLabelColor
-        cell.alphaValue = item.isHidden ? 0.5 : 1
     }
 }

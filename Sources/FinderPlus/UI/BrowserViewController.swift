@@ -4,7 +4,8 @@ import FinderPlusCore
 /// 탐색 화면 하나(경로 바 + 목록 + 상태 표시)의 조율. 창의 탭 하나가 이 컨트롤러 하나다.
 ///
 /// 탭·분할·즐겨찾기는 모른다. 그런 요청은 `onXxx` 콜백으로 창에 넘긴다.
-/// 메뉴·버튼 액션은 `BrowserViewController+Actions.swift`에 있다.
+/// 메뉴·버튼 액션은 `+Actions.swift`, 파일 작업 명령은 `+FileCommands.swift`,
+/// 파일 작업 연결(작업 뒤 다시 읽기·선택, 끌어 놓기)은 `+FileOperations.swift`에 있다.
 final class BrowserViewController: NSViewController {
     /// 현재 위치가 바뀔 때마다 호출된다(처음 표시할 때 포함).
     var onNavigate: ((URL) -> Void)?
@@ -28,6 +29,17 @@ final class BrowserViewController: NSViewController {
     var history: NavigationHistory
     private var loadGeneration = 0
     private var settingsToken: NSObjectProtocol?
+
+    /// 앱 전체의 파일 작업 창구. 창이 탐색 화면을 만들 때 넣는다. 없으면 파일 작업 메뉴가 꺼진다.
+    var fileOperations: FileOperationCoordinator? {
+        didSet { observeFileOperations() }
+    }
+    var fileObservations: [Any] = []
+    /// 다음에 목록을 읽은 뒤 선택할 항목(작업 결과, 상위로 올라간 뒤의 원래 폴더 등).
+    /// 목록에 나타날 때까지 유지하고, 다른 폴더로 가면 버린다.
+    var pendingSelection: (urls: [URL], rename: Bool)?
+    /// 마지막으로 목록에 반영한 폴더. 같은 폴더를 다시 읽으면 선택과 스크롤 위치를 지킨다.
+    private var shownURL: URL?
 
     private lazy var backButton: NSButton = makeButton(symbol: "chevron.left", tooltip: "뒤로", action: #selector(goBack(_:)))
     private lazy var forwardButton: NSButton = makeButton(symbol: "chevron.right", tooltip: "앞으로", action: #selector(goForward(_:)))
@@ -60,6 +72,22 @@ final class BrowserViewController: NSViewController {
         history.visit(url.standardizedFileURL)
         showCurrentDirectory()
     }
+
+    /// 글자를 편집하는 중인지(경로 입력, 이름 변경). 그동안 ⌘Z·⌘X 등은 글자 편집이 받는다.
+    var isEditingText: Bool {
+        view.window?.firstResponder is NSText
+    }
+
+    /// 글자를 편집하는 동안에는 실행 취소·복귀를 창(글자 편집의 실행 취소)에 넘긴다.
+    /// 오려두기·복사하기·붙여넣기는 입력란이 응답자 체인에서 먼저 받는다.
+    override func responds(to aSelector: Selector!) -> Bool {
+        if Self.textEditingActions.contains(aSelector), isEditingText {
+            return false
+        }
+        return super.responds(to: aSelector)
+    }
+
+    private static let textEditingActions: Set<Selector> = [#selector(BrowserViewController.undo(_:)), #selector(BrowserViewController.redo(_:))]
 
     /// 목록에 키보드 포커스를 준다.
     func focus() {
@@ -143,6 +171,7 @@ final class BrowserViewController: NSViewController {
             self?.updateStatus()
         }
         fileList.contextMenu = makeContextMenu()
+        bindFileList()
     }
 
     /// 숨김 파일 설정은 모든 탭이 같이 쓴다. 다른 탭에서 바꿔도 다시 읽는다.
@@ -166,6 +195,7 @@ final class BrowserViewController: NSViewController {
 
     /// 현재 위치를 화면에 반영한다. `child`가 있으면 목록에서 그 항목을 선택한다.
     func showCurrentDirectory(selecting child: URL? = nil) {
+        pendingSelection = nil
         let url = history.current
         pathBar.show(url)
         backButton.isEnabled = history.canGoBack
@@ -176,7 +206,11 @@ final class BrowserViewController: NSViewController {
     }
 
     /// 목록을 백그라운드에서 읽는다. 읽는 동안 위치가 바뀌면 결과를 버린다.
+    /// `child`가 있으면 읽은 뒤 그 항목을 선택한다.
     func reload(selecting child: URL? = nil) {
+        if let child {
+            pendingSelection = ([child], false)
+        }
         let url = history.current
         let includeHidden = settings.showHiddenFiles
         let loader = self.loader
@@ -188,18 +222,19 @@ final class BrowserViewController: NSViewController {
             let result = Result { try loader.load(url, includeHidden: includeHidden) }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
-                self.apply(result, selecting: child)
+                self.apply(result, for: url)
             }
         }
     }
 
-    private func apply(_ result: Result<[FileItem], Error>, selecting child: URL?) {
+    private func apply(_ result: Result<[FileItem], Error>, for url: URL) {
+        let isSameFolder = shownURL.map { $0.path == url.path } ?? false
+        shownURL = url
+        fileList.folderURL = url
         switch result {
         case .success(let items):
-            fileList.show(items)
-            if let child {
-                fileList.select(child)
-            }
+            fileList.show(items, keepingState: isSameFolder)
+            applyPendingSelection()
             updateStatus()
         case .failure(let error):
             fileList.show([])

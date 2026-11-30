@@ -1,0 +1,121 @@
+import AppKit
+import FinderPlusCore
+
+/// 파일 오려두기·복사하기·붙여넣기(⌘X/⌘C/⌘V, ⌥⌘V).
+///
+/// 클립보드에는 Finder와 같은 형식(항목마다 파일 URL)으로 올린다. 그래서 여기서 복사한 파일을 Finder에
+/// 붙여넣을 수 있고, Finder·다른 앱에서 복사한 파일을 여기에 붙여넣을 수 있다.
+/// 잘라내기는 클립보드에 올리는 내용은 복사와 같고, "잘라냈다"는 표시(`CutMarker`)만 이 앱이 따로 갖는다.
+/// 표시는 클립보드 변경 번호에 묶여 있어 누가 클립보드를 바꾸면 사라진다(Finder에 붙여넣으면 복사가 된다).
+///
+/// 앱에 하나만 두고 모든 창이 같이 쓴다. 메인 스레드에서만 쓴다.
+final class PasteboardService {
+    /// 잘라낸 항목이 바뀌었을 때(새로 잘라냄, 이동으로 붙여넣음, 클립보드가 다른 내용으로 바뀜).
+    /// 목록이 흐리게 그린 항목을 다시 그린다.
+    static let cutDidChangeNotification = Notification.Name("local.finderplus.PasteboardService.cutDidChange")
+
+    let pasteboard: NSPasteboard
+    private var marker: CutMarker? {
+        didSet {
+            guard marker != oldValue else { return }
+            updateWatch()
+            NotificationCenter.default.post(name: Self.cutDidChangeNotification, object: self)
+        }
+    }
+    /// 잘라낸 항목이 있는 동안만 클립보드 변경을 확인한다(`NSPasteboard`는 변경을 알려 주지 않는다).
+    private var watchTimer: Timer?
+    private var activationToken: NSObjectProtocol?
+
+    /// - Parameter pasteboard: 스냅샷 모드에서는 사용자의 클립보드를 건드리지 않게 이름 붙인 클립보드를 넘긴다.
+    init(pasteboard: NSPasteboard = .general) {
+        self.pasteboard = pasteboard
+        activationToken = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.checkForExternalChange()
+        }
+    }
+
+    deinit {
+        watchTimer?.invalidate()
+        if let activationToken {
+            NotificationCenter.default.removeObserver(activationToken)
+        }
+    }
+
+    // MARK: - 올리기
+
+    func copy(_ urls: [URL]) {
+        guard write(urls) != nil else { return }
+        marker = nil
+    }
+
+    func cut(_ urls: [URL]) {
+        guard let changeCount = write(urls) else { return }
+        marker = CutMarker(urls: urls, changeCount: changeCount)
+    }
+
+    /// 쓰고 난 뒤의 변경 번호. 쓰지 못했으면 nil.
+    private func write(_ urls: [URL]) -> Int? {
+        guard !urls.isEmpty else { return nil }
+        pasteboard.clearContents()
+        guard pasteboard.writeObjects(urls.map { $0 as NSURL }) else { return nil }
+        return pasteboard.changeCount
+    }
+
+    // MARK: - 붙여넣기
+
+    /// 클립보드에 있는 파일. 파일이 아닌 내용(글자 등)은 무시한다.
+    var fileURLs: [URL] {
+        let objects = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        return (objects as? [URL]) ?? []
+    }
+
+    /// 지금 붙여넣으면 할 일. 붙여넣을 파일이 없으면 nil.
+    /// - Parameter forceMove: ⌥⌘V("항목을 여기로 이동").
+    func pendingTransfer(forceMove: Bool) -> PendingTransfer? {
+        checkForExternalChange()
+        return PastePlanner.pendingTransfer(
+            fileURLs: fileURLs, cut: marker, changeCount: pasteboard.changeCount, forceMove: forceMove
+        )
+    }
+
+    /// 붙여넣기 작업을 큐에 넣은 뒤 부른다. 이동은 한 번만 붙여넣을 수 있어 잘라내기 표시를 지운다.
+    func didPaste(_ transfer: PendingTransfer) {
+        if transfer.clearsAfterPaste {
+            marker = nil
+        }
+    }
+
+    // MARK: - 잘라낸 항목
+
+    /// 목록에서 흐리게 그릴 항목인지.
+    func isCut(_ url: URL) -> Bool {
+        guard let marker, marker.isCurrent(changeCount: pasteboard.changeCount) else { return false }
+        return marker.contains(url)
+    }
+
+    var hasCutItems: Bool {
+        marker?.isCurrent(changeCount: pasteboard.changeCount) == true
+    }
+
+    /// 클립보드가 바뀌었으면 잘라내기 표시를 지운다.
+    func checkForExternalChange() {
+        if let marker, !marker.isCurrent(changeCount: pasteboard.changeCount) {
+            self.marker = nil
+        }
+    }
+
+    private func updateWatch() {
+        if marker == nil {
+            watchTimer?.invalidate()
+            watchTimer = nil
+        } else if watchTimer == nil {
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                self?.checkForExternalChange()
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            watchTimer = timer
+        }
+    }
+}

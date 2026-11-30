@@ -4,7 +4,8 @@ import FinderPlusCore
 /// 탐색 창 하나. 이 창의 `PaneLayout`을 갖고 있는 유일한 곳이다.
 ///
 /// 흐름: 사용자 동작 → `update`로 모델을 바꿈 → `PaneAreaViewController.render`가 뷰를 모델에 맞춤.
-/// 메뉴 명령은 `BrowserWindowController+Commands.swift`, 활성 칸 추적은 `+Focus.swift`에 있다.
+/// 메뉴 명령은 `BrowserWindowController+Commands.swift`, 활성 칸 추적은 `+Focus.swift`,
+/// 탭·사이드바에 파일을 놓는 처리는 `+FileDrop.swift`에 있다.
 final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private static let defaultContentSize = NSSize(width: 1100, height: 680)
 
@@ -15,6 +16,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     private(set) var layout: PaneLayout
     let favorites: FavoritesStore
+    /// 앱 전체의 파일 작업 창구. 탐색 화면마다 넘긴다.
+    let fileOperations: FileOperationCoordinator
     let sidebar: SidebarViewController
     let paneArea: PaneAreaViewController
     let splitController: WindowSplitViewController
@@ -22,9 +25,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private var isRendering = false
     private var needsRenderAgain = false
 
-    init(state: WindowState, favorites: FavoritesStore, volumes: VolumeMonitor) {
+    init(state: WindowState, favorites: FavoritesStore, volumes: VolumeMonitor, fileOperations: FileOperationCoordinator) {
         layout = state.layout
         self.favorites = favorites
+        self.fileOperations = fileOperations
         let sidebar = SidebarViewController(favorites: favorites, volumes: volumes)
         let paneArea = PaneAreaViewController()
         self.sidebar = sidebar
@@ -50,6 +54,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         bindPaneArea()
         bindSidebar()
+        bindFileDrops()
         bindWindow(window)
         window.contentViewController = splitController
         window.setContentSize(Self.defaultContentSize)
@@ -137,6 +142,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private func makeBrowser(for tab: PaneTab) -> BrowserViewController {
         let tabID = tab.id
         let browser = BrowserViewController(startURL: tab.url)
+        browser.fileOperations = fileOperations
         browser.onNavigate = { [weak self] url in self?.tab(tabID, didNavigateTo: url) }
         browser.onOpenInNewTab = { [weak self] url in self?.openInNewTab(url, besideTab: tabID) }
         browser.onOpenInSplit = { [weak self] url in self?.openInSplit(url, besideTab: tabID) }

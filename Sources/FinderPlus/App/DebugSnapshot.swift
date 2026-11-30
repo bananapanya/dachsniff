@@ -41,12 +41,35 @@ enum DebugSnapshot {
         environment["FINDERPLUS_SNAPSHOT_DELAY"].flatMap(TimeInterval.init) ?? 1.5
     }
 
+    /// 파일 작업이 쓸 클립보드. 스냅샷 모드에서는 사용자의 클립보드를 건드리지 않게 이 프로세스만의 것을 쓴다.
+    static let pasteboard: NSPasteboard = {
+        guard isActive else { return .general }
+        let name = NSPasteboard.Name("local.finderplus.snapshot.\(ProcessInfo.processInfo.processIdentifier)")
+        let pasteboard = NSPasteboard(name: name)
+        atExit { pasteboard.releaseGlobally() }
+        return pasteboard
+    }()
+
+    private static var exitHandlers: [() -> Void] = []
+
+    /// 찍고 종료하기 직전에 할 정리(시나리오가 만든 임시 폴더 지우기 등). 등록한 반대 순서로 한다.
+    static func atExit(_ handler: @escaping () -> Void) {
+        exitHandlers.append(handler)
+    }
+
+    /// 표준 오류에 한 줄 적는다(시나리오의 확인용 출력).
+    static func log(_ line: String) {
+        FileHandle.standardError.write(Data((line + "\n").utf8))
+    }
+
     /// 목록을 읽을 시간을 준 뒤 창을 찍고 종료한다. 확인용으로 창 제목과 배치를 표준 오류에 적는다.
     static func schedule(for controller: BrowserWindowController, to url: URL) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard let window = controller.window else { exit(1) }
             FileHandle.standardError.write(Data(describe(controller).utf8))
-            exit(write(window, to: url) ? 0 : 1)
+            let written = write(window, to: url)
+            exitHandlers.reversed().forEach { $0() }
+            exit(written ? 0 : 1)
         }
     }
 

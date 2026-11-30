@@ -1,0 +1,50 @@
+import Foundation
+
+/// ⌘X로 클립보드에 올린 항목의 표시. 클립보드에는 Finder와 같은 파일 URL만 올라가고,
+/// "잘라냈다"는 사실은 이 앱만 안다.
+///
+/// 표시는 그때의 클립보드 변경 번호(`NSPasteboard.changeCount`)에 묶인다. 그 뒤 누군가
+/// (이 앱의 복사하기, 다른 앱) 클립보드를 바꾸면 번호가 달라져 표시는 무효가 된다.
+public struct CutMarker: Equatable {
+    /// 잘라낸 항목의 표준화한 경로.
+    public let paths: Set<String>
+    public let changeCount: Int
+
+    public init(urls: [URL], changeCount: Int) {
+        paths = Set(urls.map(Self.key))
+        self.changeCount = changeCount
+    }
+
+    /// 클립보드가 표시한 뒤로 그대로인지.
+    public func isCurrent(changeCount current: Int) -> Bool {
+        current == changeCount
+    }
+
+    /// 목록에서 흐리게 그릴 항목인지.
+    public func contains(_ url: URL) -> Bool {
+        paths.contains(Self.key(url))
+    }
+
+    static func key(_ url: URL) -> String {
+        url.standardizedFileURL.path
+    }
+}
+
+/// 붙여넣기(⌘V)·여기로 이동(⌥⌘V)이 무엇을 할지 정한다.
+public enum PastePlanner {
+    /// 클립보드의 파일로 할 일. 파일이 없거나 모두 사라졌으면 nil(붙여넣기 메뉴를 끈다).
+    ///
+    /// - 이 앱이 잘라낸 항목이 그대로 클립보드에 있으면 이동, 아니면 복사(Finder·다른 앱에서 복사한 파일 포함).
+    /// - `forceMove`(⌥⌘V)면 어디서 왔든 이동한다(Finder의 "항목을 여기로 이동").
+    public static func pendingTransfer(
+        fileURLs: [URL],
+        cut: CutMarker?,
+        changeCount: Int,
+        forceMove: Bool
+    ) -> PendingTransfer? {
+        guard !fileURLs.isEmpty else { return nil }
+        let isCut = cut?.isCurrent(changeCount: changeCount) == true
+        let intent: TransferIntent = forceMove || isCut ? .move : .copy
+        return PendingTransfer(urls: fileURLs, intent: intent).existingOnly()
+    }
+}

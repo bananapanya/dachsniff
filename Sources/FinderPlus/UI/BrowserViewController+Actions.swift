@@ -92,6 +92,8 @@ extension BrowserViewController {
         menu.addItem(makeContextItem("오른쪽 분할에서 열기", #selector(openSelectionInSplit(_:))))
         menu.addItem(makeContextItem("터미널에서 열기", #selector(openTerminalForSelection(_:))))
         menu.addItem(.separator())
+        fileCommandContextItems(make: makeContextItem).forEach(menu.addItem)
+        menu.addItem(.separator())
         menu.addItem(makeContextItem("즐겨찾기에 추가", #selector(addToFavorites(_:))))
         menu.addItem(makeContextItem("Finder에서 보기", #selector(revealInFinder(_:))))
         menu.addItem(makeContextItem("경로 복사", #selector(copyPath(_:))))
@@ -157,7 +159,7 @@ extension BrowserViewController: NSMenuItemValidation {
             menuItem.state = settings.showHiddenFiles ? .on : .off
             return true
         default:
-            return true
+            return validateFileCommand(menuItem) ?? true
         }
     }
 }

@@ -3,20 +3,22 @@ import FinderPlusCore
 
 /// 앱의 모든 탐색 창을 관리한다: 시작할 때 복원, 새 창, 상태 저장.
 ///
-/// 즐겨찾기 저장소와 볼륨 감시는 여기에 하나만 두고 모든 창이 같이 쓴다.
+/// 즐겨찾기 저장소, 볼륨 감시, 파일 작업 창구는 앱에 하나만 두고 모든 창이 같이 쓴다.
 /// 상태는 바뀔 때마다 잠시 모았다가 저장하고(갑자기 종료돼도 잃지 않게), 종료할 때 한 번 더 저장한다.
 final class WorkspaceCoordinator {
     private let store: PaneLayoutStore?
     private let favorites: FavoritesStore
     private let volumes: VolumeMonitor
+    let fileOperations: FileOperationCoordinator
     private let saveDebouncer = Debouncer(delay: 1.0)
     private(set) var controllers: [BrowserWindowController] = []
 
     /// - Parameter store: nil이면 읽지도 저장하지도 않는다(스냅샷 모드).
-    init(store: PaneLayoutStore?, favorites: FavoritesStore, volumes: VolumeMonitor) {
+    init(store: PaneLayoutStore?, favorites: FavoritesStore, volumes: VolumeMonitor, fileOperations: FileOperationCoordinator) {
         self.store = store
         self.favorites = favorites
         self.volumes = volumes
+        self.fileOperations = fileOperations
     }
 
     private static var homeURL: URL {
@@ -56,7 +58,7 @@ final class WorkspaceCoordinator {
     }
 
     private func makeController(_ state: WindowState) -> BrowserWindowController {
-        let controller = BrowserWindowController(state: state, favorites: favorites, volumes: volumes)
+        let controller = BrowserWindowController(state: state, favorites: favorites, volumes: volumes, fileOperations: fileOperations)
         controller.onStateChange = { [weak self] in
             self?.scheduleSave()
         }

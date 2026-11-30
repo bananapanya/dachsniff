@@ -22,11 +22,48 @@ enum FileListKeyCommand {
 final class FileTableView: NSTableView {
     /// 처리했으면 true. false면 기본 동작으로 넘긴다.
     var onKeyCommand: ((FileListKeyCommand) -> Bool)?
+    /// 이미 혼자 선택된 행을 다시 누르고 두 번 누르기 간격이 지났을 때(Finder의 "천천히 두 번 누르기").
+    /// 인자는 행과 누른 점(표 좌표). 이름 글자 위인지는 받는 쪽이 판단한다.
+    var onSlowClick: ((_ row: Int, _ point: NSPoint) -> Void)?
+
+    private var pendingSlowClick: DispatchWorkItem?
+    /// 지금 누른 단추로 끌기가 시작됐는지. 끌었으면 천천히 두 번 누르기가 아니다.
+    var didBeginDrag = false
 
     override func keyDown(with event: NSEvent) {
+        cancelPendingRename()
         if let command = FileListKeyCommand(event: event), onKeyCommand?(command) == true {
             return
         }
         super.keyDown(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        cancelPendingRename()
+        let point = convert(event.locationInWindow, from: nil)
+        let row = row(at: point)
+        let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+        // 창이 앞에 있고 목록이 포커스를 가진 상태에서, 이미 혼자 선택된 행을 누른 경우만 해당한다.
+        let wasSoleSelection = row >= 0 && plain && event.clickCount == 1
+            && selectedRowIndexes == IndexSet(integer: row)
+            && window?.isKeyWindow == true && window?.firstResponder === self
+        didBeginDrag = false
+
+        super.mouseDown(with: event)   // 단추를 뗄 때까지(또는 끌기가 시작될 때까지) 여기서 돈다.
+
+        guard wasSoleSelection, !didBeginDrag, selectedRowIndexes == IndexSet(integer: row) else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.didBeginDrag, self.selectedRowIndexes == IndexSet(integer: row) else { return }
+            self.pendingSlowClick = nil
+            self.onSlowClick?(row, point)
+        }
+        pendingSlowClick = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
+    }
+
+    /// 기다리는 천천히 두 번 누르기를 버린다(두 번째 누름, 키 입력, 선택 변경, 끌기).
+    func cancelPendingRename() {
+        pendingSlowClick?.cancel()
+        pendingSlowClick = nil
     }
 }
