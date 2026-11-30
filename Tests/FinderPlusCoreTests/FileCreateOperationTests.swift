@@ -100,24 +100,31 @@ import Foundation
 
     // MARK: - 휴지통
 
+    /// 휴지통은 동시에 도는 다른 시험 프로세스와 함께 쓴다. 이름이 겹치지 않게 고유 이름을 쓰고,
+    /// 되돌린 뒤 같은 휴지통 이름을 남이 차지할 수 있으므로 "휴지통 자리가 비었다"가 아니라
+    /// "우리 항목이 휴지통에서 원래 자리로 왔다"를 확인한다.
     @Test func trashesAndRestores() async throws {
-        let file = try sandbox.file("a.txt", "에이")
+        let name = sandbox.uniqueName("a")
+        let file = try sandbox.file(name, "에이")
+        let identity = try #require(FileItemIdentity(file))
 
         let trashed = await sandbox.run(.moveToTrash([file]))
 
-        #expect(!sandbox.exists("a.txt"))
+        #expect(!sandbox.exists(name))
         guard case .trashed(let original, let trashURL) = trashed.record.effects.first else {
             Issue.record("휴지통 효과가 있어야 한다")
             return
         }
         #expect(original == file)
-        #expect(FileSystemPrimitives.exists(trashURL))
+        #expect(FileItemIdentity(trashURL) == identity)
 
         let restored = await sandbox.run(.restoreFromTrash([TrashedItem(trashURL: trashURL, originalURL: file)]))
 
-        #expect(sandbox.read("a.txt") == "에이")
+        #expect(restored.failures.isEmpty)
+        #expect(sandbox.read(name) == "에이")
+        #expect(FileItemIdentity(file) == identity)
         #expect(restored.resultURLs == [file])
-        #expect(!FileSystemPrimitives.exists(trashURL))
+        #expect(FileItemIdentity(trashURL) != identity)
     }
 
     @Test func restoreFailsWhenOriginalPlaceIsTaken() async throws {

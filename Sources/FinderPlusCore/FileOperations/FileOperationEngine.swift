@@ -103,11 +103,31 @@ final class FileOperationEngine {
         guard FileSystemPrimitives.exists(url) else { throw FileOperationError(.notFound, url: url) }
     }
 
+    /// 실행 취소가 치우거나 꺼내려는 항목이 엔진이 그 자리에 놓은 바로 그 항목인지.
+    /// 다른 항목으로 바뀌었으면 엔진의 항목은 찾을 수 없는 것으로 실패한다(남의 항목은 건드리지 않는다).
+    func requireOwnItem(_ url: URL) throws {
+        try requireExists(url)
+        guard FileIdentityLedger.shared.matches(url) else { throw FileOperationError(.notFound, url: url) }
+    }
+
+    /// 효과를 남긴다. 엔진이 놓은 항목은 정체를 기억해 두어 실행 취소가 남의 항목을 건드리지 않게 한다.
+    func record(_ effect: FileEffect) {
+        effects.append(effect)
+        switch effect {
+        case .created(let url), .createdEmptyFolder(let url), .restored(let url, _):
+            FileIdentityLedger.shared.remember(url)
+        case .trashed(_, let trashURL):
+            FileIdentityLedger.shared.remember(trashURL)
+        case .moved, .removedEmptyFolder, .deletedPermanently:
+            break
+        }
+    }
+
     /// 휴지통으로 보내고 효과를 남긴다.
     func trash(_ url: URL) throws {
         var resulting: NSURL?
         try fileManager.trashItem(at: url, resultingItemURL: &resulting)
-        effects.append(.trashed(original: url, trashURL: (resulting as URL?) ?? url))
+        record(.trashed(original: url, trashURL: (resulting as URL?) ?? url))
     }
 
     /// 대치할 때 기존 항목을 치운다. 휴지통이 없는 볼륨이면 Finder처럼 영구 삭제한다.
@@ -116,17 +136,13 @@ final class FileOperationEngine {
             try trash(url)
         } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFeatureUnsupportedError {
             try fileManager.removeItem(at: url)
-            effects.append(.deletedPermanently(url))
+            record(.deletedPermanently(url))
         }
     }
 
-    /// 실패·취소 뒤 임시 항목을 치운다. 잠긴 항목도 지울 수 있게 잠금을 먼저 푼다.
+    /// 실패·취소 뒤 임시 항목을 치운다. 안에 잠긴 항목이나 쓰기 금지 폴더가 있어도 남기지 않는다.
     func discardTemporary(_ url: URL) {
-        guard FileSystemPrimitives.exists(url) else { return }
-        if let info = FileSystemPrimitives.lstatInfo(url), info.st_flags & UInt32(UF_IMMUTABLE) != 0 {
-            _ = lchflags(url.path, 0)
-        }
-        try? fileManager.removeItem(at: url)
+        FileSystemPrimitives.removeTemporaryTree(url)
     }
 
     private func startPreflight(for operation: FileOperation) {

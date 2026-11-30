@@ -45,6 +45,14 @@ enum FileSystemPrimitives {
         return left.st_dev == right.st_dev && left.st_ino == right.st_ino
     }
 
+    /// 두 폴더 경로가 같은 폴더인지. 폴더 쪽 심볼릭 링크는 따라간다(링크로 가리킨 폴더 안에 놓이기 때문이다).
+    static func sameFolder(_ lhs: URL, _ rhs: URL) -> Bool {
+        var left = stat()
+        var right = stat()
+        guard stat(lhs.path, &left) == 0, stat(rhs.path, &right) == 0 else { return false }
+        return left.st_dev == right.st_dev && left.st_ino == right.st_ino
+    }
+
     /// `folder`가 `item` 자신이거나 그 하위인지. 폴더 쪽은 링크를 따라간 실제 경로로 올라가며 비교한다.
     static func isSameOrDescendant(_ folder: URL, of item: URL) -> Bool {
         guard let target = lstatInfo(item), (target.st_mode & S_IFMT) == S_IFDIR else { return false }
@@ -112,12 +120,48 @@ enum FileSystemPrimitives {
         NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSFilePathErrorKey: url.path])
     }
 
+    /// 엔진이 만든 임시 항목을 통째로 지운다. 복사본 안에 잠긴 항목이나 쓰기 금지 폴더가 있어도 지울 수 있게
+    /// 잠금과 쓰기 금지를 먼저 푼다. 심볼릭 링크는 따라가지 않는다. 사용자의 항목에는 쓰지 않는다.
+    static func removeTemporaryTree(_ url: URL) {
+        guard exists(url) else { return }
+        let fileManager = FileManager()
+        if (try? fileManager.removeItem(at: url)) != nil { return }
+        makeRemovable(url)
+        try? fileManager.removeItem(at: url)
+    }
+
+    private static func makeRemovable(_ url: URL) {
+        guard let info = lstatInfo(url) else { return }
+        let locks = UInt32(UF_IMMUTABLE | UF_APPEND)
+        if info.st_flags & locks != 0 {
+            _ = lchflags(url.path, info.st_flags & ~locks)
+        }
+        guard (info.st_mode & S_IFMT) == S_IFDIR else { return }
+        _ = chmod(url.path, (info.st_mode & 0o7777) | mode_t(S_IRWXU))
+        for child in (try? FileManager().contentsOfDirectory(atPath: url.path)) ?? [] {
+            makeRemovable(url.appendingPathComponent(child))
+        }
+    }
+
     /// 같은 폴더 안의 숨김 임시 이름. 취소·실패 때 지우고, 성공하면 최종 이름으로 바꾼다.
     static func temporarySibling(for destination: URL) -> URL {
         let token = UUID().uuidString.prefix(8)
-        // 이름 길이 제한(255바이트)을 넘지 않게 원래 이름은 앞부분만 쓴다.
-        let base = String(destination.lastPathComponent.prefix(60))
+        // 이름 길이 한도(NFD UTF-16 255단위)를 넘지 않게 원래 이름은 앞부분만 쓴다. 글자 수로 자르면
+        // 이모지처럼 한 글자가 여러 단위인 이름에서 한도를 넘어 복사 자체가 실패한다.
+        let base = FinderNaming.prefix(destination.lastPathComponent, fitting: 60)
         let name = ".\(base).finderplus-\(token)"
         return destination.deletingLastPathComponent().appendingPathComponent(name)
+    }
+}
+
+/// 항목의 정체(볼륨과 inode). 같은 경로에 다른 항목이 들어왔는지 가리는 데 쓴다.
+struct FileItemIdentity: Equatable {
+    let device: dev_t
+    let inode: ino_t
+
+    init?(_ url: URL) {
+        guard let info = FileSystemPrimitives.lstatInfo(url) else { return nil }
+        device = info.st_dev
+        inode = info.st_ino
     }
 }
