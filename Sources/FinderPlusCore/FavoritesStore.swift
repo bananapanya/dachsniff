@@ -24,9 +24,11 @@ public final class FavoritesStore {
     /// - Parameters:
     ///   - fileURL: 저장 파일 위치. 앱에서는 `AppStorage.fileURL("favorites.json")`.
     ///   - defaults: 저장 파일이 없거나 깨졌을 때 쓸 기본 폴더. 실제로 있는 폴더만 넣는다.
+    ///     패키지 검사는 하지 않는다: 기본 폴더는 패키지가 아니고, 그 검사(`isPackageKey`)는 개인정보 보호 동의를
+    ///     기다리는 폴더(데스크탑·문서·다운로드)에서 1분 넘게 멈춰 앱 시작을 막는다.
     public init(fileURL: URL, defaults: [URL] = FavoritesStore.standardDefaults()) {
         self.fileURL = fileURL
-        items = Self.load(from: fileURL) ?? Self.unique(defaults.filter(Self.isAddable))
+        items = Self.load(from: fileURL) ?? Self.unique(defaults.filter(Self.isExistingDirectory))
     }
 
     /// Finder의 기본 즐겨찾기: 홈, 데스크탑, 문서, 다운로드, 응용 프로그램.
@@ -144,12 +146,15 @@ public final class FavoritesStore {
 
     /// 안으로 들어갈 수 있는 폴더만 넣는다. `.app` 같은 패키지는 목록에서 파일로 다루므로 뺀다.
     private static func isAddable(_ url: URL) -> Bool {
-        guard url.isFileURL else { return false }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else { return false }
+        guard isExistingDirectory(url) else { return false }
         let resolved = url.resolvingSymlinksInPath()
         let isPackage = (try? resolved.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
         return !isPackage
+    }
+
+    private static func isExistingDirectory(_ url: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 }

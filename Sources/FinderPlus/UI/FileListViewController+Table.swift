@@ -75,7 +75,8 @@ extension FileListViewController: NSTableViewDelegate {
         cell.textField?.stringValue = formatter.text(for: column, item)
         cell.textField?.font = listFont
         if column == .name {
-            cell.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
+            // 아이콘은 백그라운드에서 읽는다(멈추는 항목이 있다). 늦으면 종류 아이콘을 그리고 읽히면 `refreshDecorations`로 바꾼다.
+            cell.imageView?.image = MetadataLookup.icons.icon(for: item)
             cell.toolTip = showsItemLocations ? item.url.deletingLastPathComponent().path : nil
             (cell as? FileNameCellView)?.decorationStack.apply(interactions.decorations.decoration(for: item.url))
         }
@@ -85,7 +86,7 @@ extension FileListViewController: NSTableViewDelegate {
         cell.alphaValue = isDimmed ? 0.5 : 1
     }
 
-    /// 장식이 바뀐 항목의 보이는 이름 칸만 고친다(행을 다시 읽지 않으므로 선택·이름 편집이 그대로다).
+    /// 장식(태그 점·iCloud 상태, 늦게 읽힌 아이콘)이 바뀐 항목의 보이는 이름 칸만 고친다(행을 다시 읽지 않으므로 선택·이름 편집이 그대로다).
     func refreshDecorations(_ keys: Set<String>) {
         let index = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(ListColumn.name.rawValue))
         guard index >= 0 else { return }
@@ -94,6 +95,7 @@ extension FileListViewController: NSTableViewDelegate {
             guard let item = item(at: row), keys.contains(ItemListDiff.key(for: item.url)),
                   let cell = tableView.view(atColumn: index, row: row, makeIfNecessary: false) as? FileNameCellView else { continue }
             cell.decorationStack.apply(interactions.decorations.decoration(for: item.url))
+            cell.imageView?.image = MetadataLookup.icons.icon(for: item)
         }
     }
 
