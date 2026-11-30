@@ -1,0 +1,168 @@
+import Foundation
+
+// MARK: - 지우기·옮기기·이름 바꾸기
+
+extension IndexStore {
+    /// 항목과 그 아래 전체를 지운다. 지운 칸은 다시 쓴다.
+    func removeSubtree(_ id: ID) {
+        guard isLive(id) else { return }
+        unlink(id)
+        if entryFlags(id).contains(.root) {
+            roots.removeAll { $0 == id }
+        }
+        var stack: [ID] = [id]
+        while let current = stack.popLast() {
+            var child = firstChild[Int(current)]
+            while child != Self.none {
+                stack.append(child)
+                child = nextSibling[Int(child)]
+            }
+            free(current)
+        }
+    }
+
+    private func free(_ id: ID) {
+        let index = Int(id)
+        discardName(id)
+        if !entryFlags(id).contains(.root) {
+            liveCount -= 1
+        }
+        flags[index] = 0
+        parent[index] = Self.none
+        firstChild[index] = Self.none
+        nextSibling[index] = Self.none
+        freeList.append(id)
+    }
+
+    /// 다른 부모 아래로 옮기고, `name`이 있으면 이름도 바꾼다. 아래 항목은 그대로 따라간다.
+    func move(_ id: ID, to newParent: ID, name: UnsafeBufferPointer<UInt8>?) {
+        guard isLive(id), isLive(newParent), id != newParent, !isAncestor(id, of: newParent) else { return }
+        unlink(id)
+        link(id, under: newParent)
+        if let name {
+            discardName(id)
+            storeName(id, name: name)
+            setSelfHidden(id, name.first == UInt8(ascii: "."))
+        }
+        refreshInheritedState(id)
+    }
+
+    func rename(_ id: ID, to name: UnsafeBufferPointer<UInt8>) {
+        guard isLive(id) else { return }
+        discardName(id)
+        storeName(id, name: name)
+        setSelfHidden(id, name.first == UInt8(ascii: "."))
+        refreshInheritedState(id)
+    }
+
+    /// 크기·수정일·종류를 고친다. 숨김이 바뀌면 아래 항목의 숨김 상태도 다시 계산한다.
+    func setAttributes(_ id: ID, kind: EntryFlags, size newSize: Int64, modified date: Int64) {
+        guard isLive(id) else { return }
+        let index = Int(id)
+        size[index] = newSize
+        modified[index] = date
+        var current = entryFlags(id)
+        let wasHidden = current.contains(.selfHidden)
+        current.subtract([.directory, .symlink, .selfHidden])
+        current.formUnion(kind.intersection([.directory, .symlink, .selfHidden]))
+        flags[index] = current.rawValue
+        if wasHidden != current.contains(.selfHidden) {
+            refreshInheritedState(id)
+        }
+    }
+
+    private func setSelfHidden(_ id: ID, _ hidden: Bool) {
+        var current = entryFlags(id)
+        if hidden { current.insert(.selfHidden) } else { current.remove(.selfHidden) }
+        flags[Int(id)] = current.rawValue
+    }
+
+    /// 부모에서 물려받는 깊이와 숨김 상태를 `id` 아래 전체에 다시 적용한다.
+    private func refreshInheritedState(_ id: ID) {
+        var stack: [ID] = [id]
+        while let current = stack.popLast() {
+            let index = Int(current)
+            let parentID = parent[index]
+            var entry = entryFlags(current)
+            if parentID != Self.none {
+                depth[index] = depth[Int(parentID)] == .max ? .max : depth[Int(parentID)] + 1
+                let inherited = entryFlags(parentID).contains(.hidden)
+                if entry.contains(.selfHidden) || inherited { entry.insert(.hidden) } else { entry.remove(.hidden) }
+                flags[index] = entry.rawValue
+            }
+            var child = firstChild[index]
+            while child != Self.none {
+                stack.append(child)
+                child = nextSibling[Int(child)]
+            }
+        }
+    }
+
+    /// `ancestor`가 `id`의 상위(자신 제외)인지.
+    func isAncestor(_ ancestor: ID, of id: ID) -> Bool {
+        var current = parent[Int(id)]
+        while current != Self.none {
+            if current == ancestor { return true }
+            current = parent[Int(current)]
+        }
+        return false
+    }
+
+    // MARK: - 이름 버퍼 정리
+
+    /// 버려진 이름 바이트와 배열의 여유 용량을 회수한다. ID는 바뀌지 않는다.
+    func compact() {
+        var compacted: [UInt8] = [0]
+        compacted.reserveCapacity(bytes.count - garbageBytes)
+        bytes.withUnsafeBufferPointer { old in
+            for index in 0..<slotCount where flags[index] & EntryFlags.live.rawValue != 0 {
+                let shared = foldOffset[index] == nameOffset[index]
+                let nameStart = Int(nameOffset[index])
+                nameOffset[index] = UInt32(compacted.count)
+                compacted.append(contentsOf: old[nameStart..<nameStart + Int(nameLength[index])])
+                if shared {
+                    foldOffset[index] = nameOffset[index]
+                } else {
+                    let foldStart = Int(foldOffset[index])
+                    foldOffset[index] = UInt32(compacted.count)
+                    compacted.append(contentsOf: old[foldStart..<foldStart + Int(foldLength[index])])
+                }
+            }
+        }
+        bytes = compacted
+        garbageBytes = 0
+        trimCapacity()
+    }
+
+    /// 배열이 자라며 남긴 여유 용량을 돌려준다(전체 색인 직후 30~40%).
+    private func trimCapacity() {
+        func trimmed<T>(_ array: [T]) -> [T] {
+            var copy: [T] = []
+            copy.reserveCapacity(array.count)
+            copy.append(contentsOf: array)
+            return copy
+        }
+        parent = trimmed(parent)
+        firstChild = trimmed(firstChild)
+        nextSibling = trimmed(nextSibling)
+        nameOffset = trimmed(nameOffset)
+        nameLength = trimmed(nameLength)
+        foldOffset = trimmed(foldOffset)
+        foldLength = trimmed(foldLength)
+        size = trimmed(size)
+        modified = trimmed(modified)
+        flags = trimmed(flags)
+        depth = trimmed(depth)
+        freeList = trimmed(freeList)
+    }
+
+    /// 배열이 차지하는 대략의 바이트 수.
+    var memoryFootprint: Int {
+        let idArrays = (parent.capacity + firstChild.capacity + nextSibling.capacity) * MemoryLayout<ID>.stride
+        let offsets = (nameOffset.capacity + foldOffset.capacity) * MemoryLayout<UInt32>.stride
+        let lengths = (nameLength.capacity + foldLength.capacity) * MemoryLayout<UInt16>.stride
+        let numbers = (size.capacity + modified.capacity) * MemoryLayout<Int64>.stride
+        let small = flags.capacity + depth.capacity + bytes.capacity
+        return idArrays + offsets + lengths + numbers + small + freeList.capacity * MemoryLayout<ID>.stride
+    }
+}

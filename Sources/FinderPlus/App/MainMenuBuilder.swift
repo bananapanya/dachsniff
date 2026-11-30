@@ -6,7 +6,8 @@ import AppKit
 /// - 탐색(뒤로, 상위 폴더, 경로 입력 등): 활성 칸의 `BrowserViewController`.
 ///   포커스가 사이드바에 있어도 창이 활성 칸으로 넘긴다.
 /// - 탭·분할·사이드바: 창의 `BrowserWindowController`(창의 delegate).
-/// - 새 윈도우: `AppDelegate`(창이 없어도 동작한다).
+/// - 새 윈도우, 퀵서치, 색인 다시 만들기: `AppDelegate`(창이 없어도 동작한다).
+/// - 찾기(⌘F)와 상위 폴더에서 보기: 활성 칸의 `BrowserViewController`(칸 안 검색).
 /// - 파일 작업(새 폴더, 이름 변경, 휴지통 등)과 편집 메뉴의 오려두기·복사하기·붙여넣기·실행 취소:
 ///   첫 응답자부터 찾는다. 경로·이름 입력란을 편집 중이면 입력란이 글자 편집으로 받고,
 ///   아니면 활성 칸의 `BrowserViewController`가 파일 작업으로 받는다.
@@ -40,6 +41,8 @@ struct MainMenuBuilder {
         let menu = NSMenu(title: "FinderPlus")
         menu.addItem(item("FinderPlus에 관하여", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         menu.addItem(.separator())
+        menu.addItem(item("퀵서치 색인 다시 만들기", #selector(AppDelegate.rebuildSearchIndex(_:))))
+        menu.addItem(.separator())
         menu.addItem(item("FinderPlus 가리기", #selector(NSApplication.hide(_:)), "h"))
         menu.addItem(item("기타 가리기", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
         menu.addItem(item("모두 보기", #selector(NSApplication.unhideAllApplications(_:))))
@@ -58,6 +61,11 @@ struct MainMenuBuilder {
         menu.addItem(item("새 탭에서 열기", #selector(BrowserViewController.openSelectionInNewTab(_:))))
         menu.addItem(item("오른쪽 분할에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:))))
         menu.addItem(item("훑어보기", #selector(BrowserViewController.togglePreview(_:)), "y"))
+        menu.addItem(.separator())
+        // ⌘F는 칸 안 Spotlight 검색(Finder의 찾기), ⌥⌘F는 앱 전체의 퀵서치 창(파일명 색인).
+        menu.addItem(item("찾기", #selector(BrowserViewController.findInPane(_:)), "f"))
+        menu.addItem(item("퀵서치", #selector(AppDelegate.toggleQuickSearch(_:)), "f", [.command, .option]))
+        menu.addItem(item("상위 폴더에서 보기", #selector(BrowserViewController.revealInEnclosingFolder(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
         // Return은 열기라(README) 이름 변경은 F2다. 이미 선택된 이름을 천천히 다시 눌러도 된다.
         menu.addItem(item("이름 변경", #selector(BrowserViewController.renameSelectedItem(_:)), Key.f2, []))

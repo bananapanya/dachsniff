@@ -6,6 +6,7 @@ import FinderPlusCore
 // - 작업은 앱 전체의 `FileOperationCoordinator`로 큐에 넣는다.
 // - 작업이 끝나면 이 화면이 그 폴더를 보고 있을 때 다시 읽는다(어느 창·탭에서 한 작업이든).
 // - 이 화면에서 시작한 작업의 결과 항목이 이 폴더에 생기면, 목록에 나타난 뒤 선택한다.
+//   검색 결과를 보는 중이면 결과 항목을 검색 결과에 더하고 선택한다(`+Search.swift`).
 
 extension BrowserViewController {
     /// `fileOperations`가 정해질 때 부른다. 바뀐 폴더 알림과 잘라내기 표시 변경을 구독한다.
@@ -62,6 +63,10 @@ extension BrowserViewController {
 
     /// 결과 항목 중 이 화면의 폴더에 있는 것을, 다시 읽은 목록에 나타나면 선택한다.
     func selectResults(_ urls: [URL], rename: Bool) {
+        guard !isShowingSearchResults else {
+            selectSearchResults(urls, rename: rename)
+            return
+        }
         let here = FileOperationCoordinator.folderKey(currentURL)
         let visible = urls.filter { FileOperationCoordinator.folderKey($0.deletingLastPathComponent()) == here }
         guard !visible.isEmpty else { return }
@@ -78,7 +83,12 @@ extension BrowserViewController {
         }
     }
 
+    /// 결과 모드에서는 어느 폴더가 바뀌었든 사라진 결과만 뺀다(결과는 여러 폴더에 흩어져 있다).
     private func reloadIfShowing(_ keys: Set<String>) {
+        if isShowingSearchResults {
+            search.prune()
+            return
+        }
         guard keys.contains(FileOperationCoordinator.folderKey(currentURL)) else { return }
         reload()
     }

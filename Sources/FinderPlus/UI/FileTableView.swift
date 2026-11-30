@@ -5,6 +5,7 @@ enum FileListKeyCommand {
     case open      // Return, Enter
     case preview   // Space
     case back      // Delete(Backspace)
+    case cancel    // Esc
 
     init?(event: NSEvent) {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -14,6 +15,7 @@ enum FileListKeyCommand {
         case 36, 76: self = .open
         case 49: self = .preview
         case 51: self = .back
+        case 53: self = .cancel
         default: return nil
         }
     }

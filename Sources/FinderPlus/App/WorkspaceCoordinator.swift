@@ -3,7 +3,7 @@ import FinderPlusCore
 
 /// 앱의 모든 탐색 창을 관리한다: 시작할 때 복원, 새 창, 상태 저장.
 ///
-/// 즐겨찾기 저장소, 볼륨 감시, 파일 작업 창구는 앱에 하나만 두고 모든 창이 같이 쓴다.
+/// 즐겨찾기 저장소, 볼륨 감시, 파일 작업 창구, 퀵서치 색인은 앱에 하나만 두고 모든 창이 같이 쓴다.
 /// 상태는 바뀔 때마다 잠시 모았다가 저장하고(갑자기 종료돼도 잃지 않게), 종료할 때 한 번 더 저장한다.
 final class WorkspaceCoordinator {
     private let store: PaneLayoutStore?
@@ -12,6 +12,8 @@ final class WorkspaceCoordinator {
     let fileOperations: FileOperationCoordinator
     private let saveDebouncer = Debouncer(delay: 1.0)
     private(set) var controllers: [BrowserWindowController] = []
+    /// 앱 전체의 퀵서치 색인. 창을 열기 전에 넣는다(그 뒤에 연 창의 탐색 화면부터 쓴다). 스냅샷 모드에서는 보통 nil.
+    var searchIndex: SearchIndexService?
 
     /// - Parameter store: nil이면 읽지도 저장하지도 않는다(스냅샷 모드).
     init(store: PaneLayoutStore?, favorites: FavoritesStore, volumes: VolumeMonitor, fileOperations: FileOperationCoordinator) {
@@ -46,19 +48,59 @@ final class WorkspaceCoordinator {
         }
     }
 
-    /// 새 창(⌘N). 홈 폴더로 열고 지금 창에서 조금 비켜 놓는다.
-    func openNewWindow() {
-        let controller = makeController(WindowState(layout: PaneLayout(url: Self.homeURL)))
+    /// 새 창(⌘N). 홈 폴더(또는 `url`)로 열고 지금 창에서 조금 비켜 놓는다.
+    @discardableResult
+    func openNewWindow(at url: URL? = nil) -> BrowserWindowController {
+        let controller = makeController(WindowState(layout: PaneLayout(url: url ?? Self.homeURL)))
         if let window = controller.window, let current = NSApp.keyWindow ?? controllers.first?.window, current !== window {
             window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: current.frame.minX, y: current.frame.maxY)))
         }
         controller.showWindow(nil)
         controller.focusActiveBrowser()
         scheduleSave()
+        return controller
+    }
+
+    // MARK: - 퀵서치에서 열기
+
+    /// 맨 앞 탐색 창의 활성 칸에서 항목의 상위 폴더를 열고 항목을 선택한다. 창이 없으면 그 폴더로 새 창을 연다.
+    func reveal(_ url: URL) {
+        guard let controller = frontmostController else {
+            openNewWindow(at: url.deletingLastPathComponent()).activeBrowser?.reveal([url])
+            return
+        }
+        controller.activeBrowser?.reveal([url])
+        bringToFront(controller)
+    }
+
+    /// 맨 앞 탐색 창의 활성 칸에서 폴더를 연다. 창이 없으면 그 폴더로 새 창을 연다.
+    func openFolder(_ url: URL) {
+        guard let controller = frontmostController else {
+            openNewWindow(at: url)
+            return
+        }
+        controller.activeBrowser?.navigate(to: url)
+        bringToFront(controller)
+    }
+
+    /// 화면 앞뒤 순서로 가장 앞에 있는 탐색 창. 모두 최소화돼 있으면 첫 창.
+    var frontmostController: BrowserWindowController? {
+        for window in NSApp.orderedWindows {
+            if let controller = controllers.first(where: { $0.window === window }) { return controller }
+        }
+        return controllers.first
+    }
+
+    private func bringToFront(_ controller: BrowserWindowController) {
+        if controller.window?.isMiniaturized == true { controller.window?.deminiaturize(nil) }
+        controller.showWindow(nil)
+        controller.focusActiveBrowser()
     }
 
     private func makeController(_ state: WindowState) -> BrowserWindowController {
-        let controller = BrowserWindowController(state: state, favorites: favorites, volumes: volumes, fileOperations: fileOperations)
+        let controller = BrowserWindowController(
+            state: state, favorites: favorites, volumes: volumes, fileOperations: fileOperations, searchIndex: searchIndex
+        )
         controller.onStateChange = { [weak self] in
             self?.scheduleSave()
         }

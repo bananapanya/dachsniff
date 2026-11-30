@@ -18,6 +18,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     let favorites: FavoritesStore
     /// 앱 전체의 파일 작업 창구. 탐색 화면마다 넘긴다.
     let fileOperations: FileOperationCoordinator
+    /// 앱 전체의 퀵서치 색인. 탐색 화면마다 넘겨 칸 안 검색(⌘F)이 쓴다. 없으면 Spotlight만 쓴다.
+    let searchIndex: SearchIndexService?
     let sidebar: SidebarViewController
     let paneArea: PaneAreaViewController
     let splitController: WindowSplitViewController
@@ -25,10 +27,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private var isRendering = false
     private var needsRenderAgain = false
 
-    init(state: WindowState, favorites: FavoritesStore, volumes: VolumeMonitor, fileOperations: FileOperationCoordinator) {
+    init(
+        state: WindowState,
+        favorites: FavoritesStore,
+        volumes: VolumeMonitor,
+        fileOperations: FileOperationCoordinator,
+        searchIndex: SearchIndexService? = nil
+    ) {
         layout = state.layout
         self.favorites = favorites
         self.fileOperations = fileOperations
+        self.searchIndex = searchIndex
         let sidebar = SidebarViewController(favorites: favorites, volumes: volumes)
         let paneArea = PaneAreaViewController()
         self.sidebar = sidebar
@@ -143,6 +152,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let tabID = tab.id
         let browser = BrowserViewController(startURL: tab.url)
         browser.fileOperations = fileOperations
+        browser.searchIndex = searchIndex
         browser.onNavigate = { [weak self] url in self?.tab(tabID, didNavigateTo: url) }
         browser.onOpenInNewTab = { [weak self] url in self?.openInNewTab(url, besideTab: tabID) }
         browser.onOpenInSplit = { [weak self] url in self?.openInSplit(url, besideTab: tabID) }

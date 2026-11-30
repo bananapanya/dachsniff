@@ -1,0 +1,223 @@
+import AppKit
+import Quartz
+import FinderPlusCore
+
+/// 퀵서치 창의 내용: 큰 검색 필드, 종류·정렬 줄, 결과 표, 상태 줄.
+/// 입력할 때마다 `searchLatest`로 검색하고(앞 검색은 취소), 끝까지 내리면 다음 페이지를 붙인다.
+/// 키 입력과 열기·보기 동작은 `QuickSearchViewController+Actions.swift`.
+final class QuickSearchViewController: NSViewController {
+    /// Esc 등으로 창을 닫을 때.
+    var onClose: (() -> Void)?
+    /// ⌘Return: 탐색 화면에서 보기(상위 폴더를 열고 그 항목을 선택). nil이면 Finder로 보여 준다.
+    var onReveal: ((URL) -> Void)?
+    /// 폴더에서 Return: 탐색 화면에서 그 폴더 열기. nil이면 `onReveal`과 같게 한다.
+    var onOpenFolder: ((URL) -> Void)?
+
+    let service: SearchIndexService
+    let field = NSTextField()
+    let results = QuickSearchResultsView()
+    let previewService = PreviewService()
+    let statusBar = QuickSearchStatusBar()
+    private let filterBar = QuickSearchFilterBar()
+
+    private let pageSize = 200
+    private var totalCount = 0
+    /// 다음 페이지의 시작 위치.
+    private var nextOffset = 0
+    private var isLoadingMore = false
+    /// 진행 중인 검색. 검색어를 지우면 취소한다.
+    private var currentSearch: SearchCancellation?
+    private var statusObservation: Observation?
+    private var lastEntryCount = 0
+    private let refreshDebouncer = Debouncer(delay: 0.7)
+    private static let lastQueryKey = "quickSearchLastQuery"
+
+    init(service: SearchIndexService) {
+        self.service = service
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    // MARK: - 화면
+
+    override func loadView() {
+        let root = QuickSearchBackgroundView(frame: NSRect(x: 0, y: 0, width: 780, height: 470))
+
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 20, weight: .regular)
+        icon.contentTintColor = .secondaryLabelColor
+
+        field.font = .systemFont(ofSize: 24, weight: .light)
+        field.placeholderString = "파일 이름 검색"
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.isScrollable = true
+        field.delegate = self
+        field.stringValue = AppStorage.defaults.string(forKey: Self.lastQueryKey) ?? ""
+
+        let header = NSStackView(views: [icon, field])
+        header.orientation = .horizontal
+        header.spacing = 10
+        header.edgeInsets = NSEdgeInsets(top: 18, left: 18, bottom: 10, right: 18)
+
+        let stack = NSStackView(views: [header, filterBar, separator(), results, separator(), statusBar])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(stack)
+        for view in stack.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        results.setContentHuggingPriority(.init(1), for: .vertical)
+        results.setContentCompressionResistancePriority(.init(1), for: .vertical)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: root.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            results.heightAnchor.constraint(greaterThanOrEqualToConstant: 120),
+        ])
+        view = root
+
+        filterBar.onChange = { [weak self] in self?.runSearch() }
+        results.onNeedsMore = { [weak self] in self?.loadMore() }
+        results.onOpen = { [weak self] in self?.openSelection() }
+        results.onKey = { [weak self] event in self?.handleTableKey(event) ?? false }
+        results.onSelectionChange = { [weak self] in self?.previewService.refresh() }
+        previewService.urlsProvider = { [weak self] in self?.results.selectedHits.map(\.url) ?? [] }
+        previewService.keyHandler = { [weak self] event in self?.handlePreviewKey(event) ?? false }
+        statusObservation = service.observeStatus { [weak self] status in self?.statusChanged(status) }
+    }
+
+    private func separator() -> NSView {
+        let box = NSBox()
+        box.boxType = .separator
+        return box
+    }
+
+    /// 창을 띄울 때. 필드에 포커스를 주고 지난 검색어를 모두 선택해 바로 새로 칠 수 있게 하며, 결과를 새로 고친다.
+    func prepareForShow() {
+        view.window?.makeFirstResponder(field)
+        field.currentEditor()?.selectAll(nil)
+        runSearch(keepingSelection: true)
+    }
+
+    /// 검색어를 바꾸고 검색한다(통합·스냅샷용).
+    func setQuery(_ text: String) {
+        field.stringValue = text
+        runSearch()
+    }
+
+    // MARK: - 검색
+
+    private var trimmedText: String {
+        field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func query(offset: Int) -> SearchQuery {
+        SearchQuery(
+            text: trimmedText,
+            kind: filterBar.kind,
+            includeHidden: BrowserSettings().showHiddenFiles,
+            sort: filterBar.sort,
+            offset: offset,
+            limit: pageSize
+        )
+    }
+
+    /// 첫 페이지부터 다시 찾는다. `keepingSelection`이면 선택했던 항목이 남아 있을 때 그대로 둔다.
+    func runSearch(keepingSelection: Bool = false) {
+        refreshDebouncer.cancel()
+        AppStorage.defaults.set(field.stringValue, forKey: Self.lastQueryKey)
+        isLoadingMore = false
+        let text = trimmedText
+        guard !text.isEmpty else {
+            // 빈 검색어로는 엔진에 묻지 않는다(전체 목록이 된다). 진행 중인 검색만 취소한다.
+            currentSearch?.cancel()
+            totalCount = 0
+            nextOffset = 0
+            results.show([], highlighting: "")
+            statusBar.show(totalCount: nil, elapsed: nil)
+            return
+        }
+        let keep = keepingSelection ? results.selectedHit?.path : nil
+        currentSearch = service.searchLatest(query(offset: 0)) { [weak self] page in
+            guard let self else { return }
+            self.totalCount = page.totalCount
+            self.nextOffset = page.hits.isEmpty ? page.totalCount : page.offset + page.hits.count
+            self.results.show(page.hits, highlighting: text, keepingSelectionOf: keep)
+            self.statusBar.show(totalCount: page.totalCount, elapsed: page.elapsed)
+            self.previewService.refresh()
+        }
+    }
+
+    /// 다음 페이지를 붙인다. 이미 다 받았거나 받는 중이면 아무 일도 하지 않는다.
+    private func loadMore() {
+        guard !isLoadingMore, nextOffset < totalCount, !trimmedText.isEmpty else { return }
+        isLoadingMore = true
+        currentSearch = service.searchLatest(query(offset: nextOffset)) { [weak self] page in
+            guard let self else { return }
+            self.isLoadingMore = false
+            self.totalCount = page.totalCount
+            self.nextOffset = page.hits.isEmpty ? page.totalCount : page.offset + page.hits.count
+            self.results.append(page.hits)
+        }
+    }
+
+    // MARK: - 색인 상태
+
+    private func statusChanged(_ status: SearchIndexService.Status) {
+        statusBar.show(status)
+        // 색인 중이거나 항목 수가 바뀌었으면, 창이 떠 있고 첫 페이지만 보는 중일 때 결과를 새로 고친다.
+        defer { lastEntryCount = status.entryCount }
+        guard view.window?.isVisible == true, !trimmedText.isEmpty, results.hits.count <= pageSize else { return }
+        let building: Bool
+        if case .building = status.state { building = true } else { building = false }
+        guard building || status.entryCount != lastEntryCount else { return }
+        refreshDebouncer.schedule { [weak self] in self?.runSearch(keepingSelection: true) }
+    }
+
+    // MARK: - Quick Look
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        true
+    }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        previewService.attach(to: panel)
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        previewService.detach(from: panel)
+    }
+}
+
+/// 창 배경. 내용 뷰가 직접 칠해 두어야 스냅샷(`cacheDisplay`)에도 배경이 담긴다.
+private final class QuickSearchBackgroundView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+    }
+}
+
+// MARK: - NSTextFieldDelegate
+
+extension QuickSearchViewController: NSTextFieldDelegate {
+    func controlTextDidChange(_ obj: Notification) {
+        runSearch()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        handleFieldCommand(commandSelector)
+    }
+}

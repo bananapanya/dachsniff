@@ -19,6 +19,12 @@ public struct DirectoryLoader {
         return urls.map(makeItem)
     }
 
+    /// 항목 하나를 읽는다(검색 결과, 작업 결과). 없으면 nil.
+    public func item(at url: URL) -> FileItem? {
+        guard (try? url.checkResourceIsReachable()) == true else { return nil }
+        return makeItem(url)
+    }
+
     private func makeItem(_ url: URL) -> FileItem {
         let values = try? url.resourceValues(forKeys: Self.keys)
         let isDirectory = (values?.isDirectory ?? false) || isLinkToDirectory(url, values)
