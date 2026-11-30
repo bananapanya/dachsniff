@@ -9,6 +9,8 @@ final class FileListColumns: NSObject, NSMenuDelegate {
     var onUserChange: ((ColumnLayout) -> Void)?
 
     private(set) var layout: ColumnLayout
+    /// 헤더에 표시할 정렬. 보기 설정의 정렬은 보이지 않는 컬럼의 키일 수도 있어 구성의 정렬과 따로 둔다.
+    private var displayedSort: (key: SortKey, ascending: Bool)
     private let tableView: NSTableView
     /// 구성을 테이블에 반영하는 중에는 테이블이 보내는 알림을 무시한다.
     private var isApplying = false
@@ -16,6 +18,7 @@ final class FileListColumns: NSObject, NSMenuDelegate {
     init(tableView: NSTableView, layout: ColumnLayout) {
         self.tableView = tableView
         self.layout = layout
+        displayedSort = (layout.sortKey, layout.sortAscending)
         super.init()
 
         tableView.allowsColumnReordering = true
@@ -33,9 +36,10 @@ final class FileListColumns: NSObject, NSMenuDelegate {
 
     // MARK: - 구성 반영
 
-    /// 구성을 테이블에 반영한다. 사용자 변경으로 취급하지 않는다.
-    func apply(_ newLayout: ColumnLayout) {
+    /// 구성을 테이블에 반영한다. 사용자 변경으로 취급하지 않는다. `sort`가 있으면 헤더에 그 정렬을 표시한다.
+    func apply(_ newLayout: ColumnLayout, sort: (key: SortKey, ascending: Bool)? = nil) {
         layout = newLayout
+        displayedSort = sort ?? (newLayout.sortKey, newLayout.sortAscending)
         rebuild()
     }
 
@@ -52,6 +56,7 @@ final class FileListColumns: NSObject, NSMenuDelegate {
     func userChangedSort(_ descriptor: NSSortDescriptor) {
         guard !isApplying, let key = descriptor.key.flatMap(SortKey.init(rawValue:)) else { return }
         layout.setSort(key, ascending: descriptor.ascending)
+        displayedSort = (key, descriptor.ascending)
         onUserChange?(layout)
     }
 
@@ -66,7 +71,7 @@ final class FileListColumns: NSObject, NSMenuDelegate {
         for entry in layout.entries {
             tableView.addTableColumn(makeTableColumn(entry))
         }
-        tableView.sortDescriptors = [NSSortDescriptor(key: layout.sortKey.rawValue, ascending: layout.sortAscending)]
+        tableView.sortDescriptors = [NSSortDescriptor(key: displayedSort.key.rawValue, ascending: displayedSort.ascending)]
         tableView.selectRowIndexes(selection, byExtendingSelection: false)
     }
 
@@ -132,6 +137,9 @@ final class FileListColumns: NSObject, NSMenuDelegate {
     @objc private func toggleColumn(_ sender: NSMenuItem) {
         guard let column = (sender.representedObject as? String).flatMap(ListColumn.init(rawValue:)) else { return }
         layout.toggle(column)
+        if column.sortKey == displayedSort.key, !layout.isVisible(column) {
+            displayedSort = (layout.sortKey, layout.sortAscending)
+        }
         rebuild()
         onUserChange?(layout)
     }

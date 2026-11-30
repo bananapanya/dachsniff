@@ -27,6 +27,13 @@ enum DebugSnapshotScenario: String {
     case filesDrop = "files-drop"
     /// 4단계: 임시 폴더(한국어 이름)에서 칸 안 검색(⌘F)과 퀵서치 창에서 열기를 차례로 한다. 색인은 그 임시 폴더만 한다.
     case search
+    /// 5단계: 임시 트리(그림, 한글 이름, 숨김 파일)에서 네 보기 방식, 선택을 지키는 전환, 폴더별 보기 기억(기본값·초기화),
+    /// 목록·아이콘의 그룹, 미리보기 패널, 컬럼 보기의 검색, 숨김 파일, 경로 자동완성을 차례로 한다.
+    case views
+    /// 5단계: 아이콘·컬럼 보기에서 복제·이름 변경·새 폴더·잘라내기·놓기·실행 취소를 한다.
+    case viewsFiles = "views-files"
+    /// 5단계: 앱 몰래 파일을 만들고·바꾸고·지워 실시간 갱신(목록·아이콘·컬럼)을 확인한다.
+    case viewsLive = "views-live"
 
     /// 띄울 작업 공간. `start`는 첫 탭의 폴더다(파일 작업 시나리오는 무시하고 임시 폴더를 쓴다).
     func workspace(start: URL) -> WorkspaceState {
@@ -35,6 +42,8 @@ enum DebugSnapshotScenario: String {
             return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: DebugFileScenario.sourceFolder))])
         case .search:
             return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: DebugSearchScenario.root))])
+        case .views, .viewsFiles, .viewsLive:
+            return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: DebugViewScenario.root))])
         case .filesSequence, .filesDrop:
             var layout = PaneLayout(url: DebugFileScenario.sourceFolder)
             layout.splitPane(layout.activePaneID, axis: .sideBySide, url: DebugFileScenario.targetFolder)
@@ -55,6 +64,8 @@ enum DebugSnapshotScenario: String {
             DebugFileScenario.run(self, on: controller, done: done)
         case .search:
             DebugSearchScenario.run(on: controller, done: done)
+        case .views, .viewsFiles, .viewsLive:
+            DebugViewScenario.run(self, on: controller, done: done)
         default:
             perform(on: controller)
             done()

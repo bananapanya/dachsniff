@@ -1,10 +1,9 @@
 import AppKit
 import FinderPlusCore
 
-/// 보기 설정(정렬·그룹·아이콘 크기·글자 크기)을 받는 화면. 아이콘·갤러리 보기가 따른다.
+/// 보기 설정(정렬·그룹·아이콘 크기·글자 크기)을 받는 화면. 네 보기 방식(목록·아이콘·컬럼·갤러리)이 모두 따른다.
 ///
-/// `FileBrowsingView`에는 설정 개념이 없어 따로 둔다. 통합 단계에서 목록 보기도 이 계약을 따르면
-/// BrowserViewController는 보기 방식과 무관하게 `apply`만 부르면 된다.
+/// `FileBrowsingView`에는 설정 개념이 없어 따로 둔다. BrowserViewController는 보기 방식과 무관하게 `apply`만 부른다.
 protocol ViewSettingsApplying: FileBrowsingView {
     /// 지금 적용된 설정.
     var viewSettings: ViewSettings { get }
@@ -21,7 +20,8 @@ protocol FileCollectionBrowsing: FileBrowsingView {
     var collectionView: FileCollectionView { get }
     /// 끌어 놓기 관련 `NSCollectionViewDelegate` 메서드를 넘겨받는 대상
     /// (pasteboardWriterForItemAt, canDragItemsAt, draggingSession willBegin/endedAt,
-    /// updateDraggingItemsForDrag, validateDrop, acceptDrop). 없으면 끌기·놓기를 하지 않는다.
+    /// updateDraggingItemsForDrag, validateDrop, acceptDrop). 화면이 뜰 때 따로 정해 두지 않았으면
+    /// 칸의 `interactions`로 잇는 기본 처리기(`CollectionDragDropHandler`)가 들어간다.
     var dragDropDelegate: NSCollectionViewDelegate? { get set }
     /// 잘라낸(⌘X) 항목. 흐리게 그린다.
     var cutURLs: Set<URL> { get set }

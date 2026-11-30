@@ -42,7 +42,7 @@ extension ColumnViewController {
         column.font = .systemFont(ofSize: textSize)
         column.cutKeys = Set(cutURLs.map(BrowserColumn.key))
         column.tableView.menu = contextMenu
-        column.dragDropDelegate = dragDropDelegate
+        column.interactions = interactions
         bind(column)
         strip.addSubview(column.view)
         columns.append(column)
@@ -75,6 +75,7 @@ extension ColumnViewController {
             if let error = column.loadError {
                 self.onLoadError?(column.directory, error)
             }
+            defer { self.onColumnLoad?(column.directory) }
             if selectionChanged {
                 self.columnSelectionDidChange(column)
             } else if column === self.columns.last {
@@ -133,7 +134,7 @@ extension ColumnViewController {
         columns.forEach { $0.sort = (sortKey, sortAscending) }
     }
 
-    private func notifyPathIfChanged() {
+    func notifyPathIfChanged() {
         guard let path = columnPath else { return }
         if let reportedPath, ColumnChain.isSame(reportedPath, path) { return }
         reportedPath = path
@@ -164,6 +165,7 @@ extension ColumnViewController {
             if !items.isEmpty { onOpen?(items) }
         case .preview: previewService.toggle()
         case .back: onBack?()
+        case .cancel: return onCancel?() ?? false
         case .left: moveLeft(from: index)
         case .right: moveRight(from: index)
         }

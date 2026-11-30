@@ -31,7 +31,16 @@ open build/FinderPlus.app
 | `PaneGeometry` | 분할 비율 ↔ 포인트, 탭을 놓을 위치 계산 |
 | `FavoritesStore` | 즐겨찾기 저장/복원 |
 | `VolumeLister`, `VolumeInfo` | 마운트된 볼륨 목록 |
-| `ColumnLayout`, `ColumnLayoutStore` | 목록 컬럼 표시·순서·너비·정렬 저장 |
+| `ColumnLayout` | 목록 컬럼 표시·순서·너비·정렬(보기 설정의 `listColumns`) |
+| `ColumnLayoutStore` | 2단계의 전역 목록 컬럼 저장. 이제는 첫 실행 때 보기 기본값으로 한 번 옮겨 오는 데만 쓴다 |
+| `ViewSettings` (`ViewMode`, `Grouping`) | 폴더 하나의 보기 설정: 보기 방식, 정렬, 그룹, 아이콘·글자 크기, 미리보기, 목록 컬럼 |
+| `ViewModeStore` | 폴더별 보기 기억(`view-settings.json`): 폴더마다의 설정과 전역 기본값, 오래 쓰지 않은 기억부터 버림 |
+| `ViewModeSwitch` | 보기 방식 전환의 결정: 실제로 띄울 화면(컬럼의 검색 결과는 목록), 옮길 선택, 컬럼 줄의 시작, 아이콘 크기 단계 |
+| `ItemGrouper`, `SectionedRows` | 종류·날짜·크기로 묶기(구간과 순서), 목록의 머리글 줄 |
+| `ItemListDiff`, `ItemListPatch`, `RowChanges` | 실시간 갱신: 다시 읽은 목록의 차이, 바뀐 이름만 고치기, 행 단위로 지우고 끼울 수 있는지 |
+| `DirectoryWatcher` (`DirectoryWatchCenter`) | FSEvents로 폴더 바로 아래의 변경 알림(스트림 하나를 나눠 씀, 몰린 변경은 모아서) |
+| `ColumnChain` | 컬럼 보기의 컬럼 줄 계산(첫 컬럼, 다시 쓸 컬럼) |
+| `PathCompleter`, `PathCompletionState` | 경로 자동완성 후보와 키 입력 규칙(Tab, ↑↓, Return, Esc) |
 | `FileOperations/` (`FileOperationQueue`, `FileOperation`, `FileUndoStack`, `FileConflict`) | 파일 작업 엔진: 복사·이동·이름 변경·새 폴더·복제·가상본·압축·휴지통, 볼륨별 큐, 진행률, 충돌, 실행 취소/복귀 |
 | `RenameValidator`, `FinderNaming` | 이름 검사(쓸 수 없는 이름, 확장자 변경 확인), Finder식 이름("복사본", "무제 폴더", "가상본") |
 | `TransferIntent`, `FileDropPlanner` | 끌어 놓기·붙여넣기가 복사인지 이동인지(같은 볼륨 이동, ⌥ 복사, ⌘ 이동), 놓을 수 없는 곳 |
@@ -45,9 +54,12 @@ open build/FinderPlus.app
 | `Sources/FinderPlus/Services` | 설정, 외부 앱 실행, Quick Look, 볼륨 감시(`VolumeMonitor`), 퀵서치 색인, Spotlight |
 | `FileOperationCoordinator` | 앱에 하나인 작업 큐·실행 취소 목록. 작업 뒤 열린 탭 다시 읽기, 실패 알림, 충돌 대화상자 연결 지점(`conflictPresenter`), 진행률 창이 관찰할 `queue` |
 | `PasteboardService` | 파일 오려두기·복사하기·붙여넣기. Finder와 같은 클립보드 형식, 잘라낸 항목 표시 |
+| `FolderViewSettings` | 앱에 하나인 폴더별 보기 기억(`ViewModeStore`). 바뀌면 같은 폴더를 보는 탭에 알림, 잇따르는 변경은 모아서 저장 |
+| `FolderWatchController` | 탐색 화면 하나가 보는 폴더들(컬럼 보기면 모든 컬럼)의 `DirectoryWatcher` |
+| `ThumbnailCache` | Quick Look 썸네일 생성과 메모리 캐시. 아이콘·갤러리·미리보기 컬럼·미리보기 패널이 같이 쓴다 |
 | `SearchIndexService`, `SearchIndexSettings` | 앱에 하나인 퀵서치 색인: 실행 뒤 백그라운드 시작, 종료 시 저장, 다시 만들기, 상태 관찰, 제외 폴더 |
 | `SpotlightSearch` | `NSMetadataQuery`로 이름·내용 검색(폴더 아래 또는 이 Mac), 찾는 대로 묶음 전달 |
-| `Sources/FinderPlus/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 목록, 경로 바, 검색 막대, 퀵서치 창 |
+| `Sources/FinderPlus/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 보기 방식 화면, 경로 바, 검색 막대, 퀵서치 창 |
 | `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적 |
 | `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
 | `SidebarViewController` | 사이드바(즐겨찾기·위치) 표시와 선택 |
@@ -55,9 +67,19 @@ open build/FinderPlus.app
 | `PaneSplitView` | 분할 노드 하나. 비율대로 배치, 구분선 끌기를 모델에 알림 |
 | `PaneViewController` | 칸 하나: 탭 막대 + 선택된 탭의 탐색 화면 |
 | `TabBarView`, `TabItemView` | 탭 막대와 탭: 선택, 닫기, 끌어서 순서 바꾸기·다른 칸으로 옮기기 |
-| `BrowserViewController` | 탐색 화면 하나(경로 바 + 목록 + 상태). 탭 하나가 이 컨트롤러 하나 |
-| `FileListViewController`, `FileListColumns` | 파일 목록과 컬럼 구성, 목록 끌어 놓기(`+DragDrop`) |
-| `FileRenameController` | 목록 안에서 이름 변경(확장자 뺀 선택, 검사, 확인, Esc 취소) |
+| `BrowserViewController` | 탐색 화면 하나(경로 바 + 보기 방식 화면 + 상태). 탭 하나가 이 컨트롤러 하나. 화면과는 `PaneContentView`로만 이야기한다 |
+| `BrowserViewController+ViewMode`, `+ViewMenu`, `+Loading` | 보기 방식 전환·폴더별 보기 기억 적용, 보기 메뉴 명령과 검사, 폴더 읽기와 실시간 갱신 |
+| `BrowserToolbar` | 위쪽 줄: 뒤로·앞으로·위로, 경로 바, 보기 방식 단추, 터미널 |
+| `BrowserContentController` | 내용 영역: 지금 보기 방식의 화면 하나(옛 화면은 버림)와 오른쪽 미리보기 패널(접기·너비 조절) |
+| `FileBrowsingView`, `PaneContentView`, `ColumnNavigatingView` | 모든 보기 방식의 계약(열기·선택·Quick Look, 설정 적용, 상태를 지키는 갱신, 이름 변경), 컬럼 보기의 탐색 계약 |
+| `FileItemInteractions` | 모든 보기 방식이 같이 쓰는 끌기·놓기 판정(`FileDropPlanner`), 그 자리 이름 변경, 잘라내기 표시 |
+| `FileListViewController`, `FileListColumns` | 목록 보기: 컬럼 구성, 그룹 머리글 줄, 행 단위 갱신, 끌어 놓기(`+DragDrop`) |
+| `FileCollectionController` (`IconViewController`, `GalleryViewController`) | 아이콘·갤러리 보기: 격자·필름 띠, 썸네일, 키보드, 이름 칸 위 입력란으로 이름 변경, 끌어 놓기 |
+| `ColumnViewController` (`BrowserColumn`) | 컬럼 보기: 컬럼 줄, 미리보기 컬럼, ←→, 컬럼마다 다시 읽기, 끌어 놓기·이름 변경 |
+| `PreviewPaneViewController` | 미리보기 패널: Quick Look·큰 썸네일, 정보, 폴더 크기 계산 |
+| `ViewOptionsPanelController`, `ViewOptionsCoordinator` | 보기 옵션 패널(⌘J)과, 그 패널을 활성 칸의 폴더 설정에 묶기 |
+| `PathCompletionController` (`PathCompletionPopup`) | 경로 바 입력의 자동완성 목록 |
+| `FileRenameController` | 그 자리 이름 변경(확장자 뺀 선택, 검사, 확인, Esc 취소). 모든 보기 방식이 같이 쓴다 |
 | `BrowserViewController+FileCommands` | 파일·편집·문맥 메뉴의 파일 작업 명령과 메뉴 검사 |
 | `FileDragSupport` | 목록·탭·사이드바가 같이 쓰는 파일 끌어 놓기 판정과 커서 표시 |
 | `FileOperationErrorPresenter` | 작업 실패를 시트로 알림(엔진의 한국어 메시지) |
@@ -76,6 +98,13 @@ open build/FinderPlus.app
 | 상위 폴더 | ⌘↑ |
 | 뒤로 / 앞으로 | Delete 또는 ⌘[ / ⌘] |
 | 경로 입력 | ⌘L, 경로 바의 빈 곳 클릭 |
+| 경로 자동완성: 채우기 / 후보 고르기 / 목록 닫기 | Tab / ↑↓ / Esc (한 번 더 Esc는 입력 취소) |
+| 아이콘 / 목록 / 컬럼 / 갤러리 보기 | ⌘1 / ⌘2 / ⌘3 / ⌘4, 위쪽 줄의 보기 방식 단추 |
+| 미리보기 보기/가리기 (컬럼 보기는 미리보기 컬럼) | ⇧⌘P |
+| 아이콘 크게 / 작게 (아이콘 보기) | ⌘+ / ⌘−, 트랙패드 확대·축소 |
+| 보기 옵션 보기/가리기 | ⌘J |
+| 정렬 기준·그룹 | 보기 메뉴 |
+| 컬럼 보기: 앞 컬럼 / 고른 폴더 안으로 | ← / → |
 | 훑어보기 | Space, ⌘Y |
 | 여기서 터미널 열기 | ⌥⌘T |
 | 경로 복사 | ⌥⌘C |
@@ -89,7 +118,7 @@ open build/FinderPlus.app
 | 탭 닫기 (마지막 탭이면 칸, 마지막 칸이면 창을 닫음) | ⌘W, 탭의 × 또는 가운데 단추 클릭 |
 | 윈도우 닫기 | ⇧⌘W |
 | 다음 탭 / 이전 탭 | ⌃Tab / ⌃⇧Tab |
-| 탭 1–8 / 마지막 탭 | ⌘1–⌘8 / ⌘9 |
+| 탭 1–8 / 마지막 탭 | ⌥⌘1–⌥⌘8 / ⌥⌘9 |
 | 오른쪽으로 분할 / 아래로 분할 | ⌘\\ / ⌥⌘\\ |
 | 칸 닫기 | ⌃⌘W |
 | 다음 칸 / 이전 칸 | ⌥⌘→ / ⌥⌘← |
@@ -142,6 +171,23 @@ open build/FinderPlus.app
 - 퀵서치(⌥⌘F): 자체 파일명 색인으로 디스크 전체를 바로 찾는다. 색인은 실행하고 잠시 뒤 백그라운드에서 시작하고(지난 스냅샷이 있으면 읽고
   그 뒤 변경분만 재생), 종료할 때 저장한다. 색인 상태는 퀵서치 창의 상태 줄에만 보인다. 전역 단축키는 7단계에서 붙인다.
 
+보기:
+
+- 보기 방식은 칸(탭)마다다. 보기 메뉴, ⌘1–⌘4, 위쪽 줄의 단추로 바꾸며 바꿔도 선택이 그대로다(지금 폴더 안의 항목).
+- 폴더별 보기 기억: 폴더에서 바꾼 보기 방식·정렬·그룹·아이콘 크기·목록 컬럼·미리보기는 그 폴더에 기억하고, 그 폴더로 다시 가면
+  적용한다. 기억이 없는 폴더는 전역 기본값을 쓴다. 보기 옵션(⌘J)의 "기본값으로 사용"은 지금 설정을 기본값으로, "이 폴더 초기화"는
+  그 폴더의 기억을 지운다. 2단계의 목록 컬럼 구성은 처음 실행할 때 기본값으로 옮겨 온다.
+  컬럼 보기에서 컬럼을 따라 들어가는 것은 "이동"이 아니라 보기 방식이 바뀌지 않는다(설정은 컬럼 보기로 들어온 폴더에 기억한다).
+- 정렬과 그룹은 모든 보기 방식에 적용된다. 그룹은 목록(머리글 줄)과 아이콘(구간 머리글)에서 쓰고, 컬럼·갤러리는 묶지 않는다.
+- 컬럼 보기: 홈 아래 폴더는 홈부터, 그 밖은 볼륨 맨 위부터 컬럼을 늘어놓는다. 숨김 폴더(예: ~/Library) 안을 보면 그 폴더도 앞 컬럼에 보인다.
+  칸 안 검색(⌘F)의 결과는 여러 폴더의 항목이라 결과를 보는 동안만 목록으로 보여 주고, 검색을 닫으면 컬럼으로 돌아온다.
+- 미리보기 패널(⇧⌘P)은 칸 오른쪽에 붙어 선택을 따라간다. 구분선을 끌어 너비를 바꾸고, 컬럼 보기에서는 같은 설정이 미리보기 컬럼이다.
+- 썸네일: 아이콘·갤러리 보기, 미리보기 컬럼, 미리보기 패널이 같은 캐시를 쓴다. 목록은 아이콘만 쓴다.
+- 실시간 갱신: 열린 폴더(컬럼 보기면 보이는 모든 컬럼)가 이 앱이나 다른 앱에서 바뀌면 바로 반영한다. 바뀐 항목만 고치므로
+  선택·스크롤 위치·고치던 이름이 그대로다. FSEvents가 오지 않는 볼륨은 파일 작업 뒤 다시 읽기와 ⌘R로 갱신한다.
+- 모든 보기 방식에서 열기·새 탭에서 열기·훑어보기·문맥 메뉴·이름 앞부분으로 고르기·파일 작업·그 자리 이름 변경·끌어 놓기·
+  잘라내기 표시가 같다(아이콘은 이름 칸 위에, 갤러리는 큰 미리보기 아래 이름에서 고친다).
+
 터미널 앱 변경(iTerm2 예):
 
 ```bash
@@ -163,7 +209,7 @@ defaults write local.finderplus.FinderPlus terminalBundleID com.googlecode.iterm
 | 2. 창 구조 (완료) | 사이드바(즐겨찾기·볼륨), 탭, 목록 컬럼 설정 | 자유 리사이징 N분할, 레이아웃 복원 |
 | 3. 파일 작업 (완료) | 복사·이동·이름 변경·새 폴더·복제·별칭·압축·휴지통, 드래그앤드롭, 실행 취소 | 잘라내기/붙여넣기(⌘X/⌘V), 작업 큐·진행률·충돌 처리 |
 | 4. 검색 (완료) | Spotlight 검색(내용 포함) | 퀵서치: 자체 파일명 인덱스 |
-| 5. 보기 | 아이콘·컬럼·갤러리 보기, 썸네일, 보기 옵션(정렬·그룹·크기), 미리보기 패널, 실시간 갱신 | 폴더별 보기 기억, 경로 자동완성 |
+| 5. 보기 (완료) | 아이콘·컬럼·갤러리 보기, 썸네일, 보기 옵션(정렬·그룹·크기), 미리보기 패널, 실시간 갱신 | 폴더별 보기 기억, 경로 자동완성 |
 | 6. 시스템 연동 | 정보 가져오기, 태그, 공유 메뉴, 다음으로 열기, 빠른 동작·서비스, iCloud 상태, 볼륨 꺼내기, 서버 연결 | |
 | 7. 대체 | | 기본 파일 뷰어 등록, 전역 단축키, 로그인 시 실행 |
 
@@ -175,11 +221,7 @@ defaults write local.finderplus.FinderPlus terminalBundleID com.googlecode.iterm
 
 ## 계획된 모듈
 
-| 단계 | 모듈 | 책임 |
-|---|---|---|
-| 5 | `DirectoryWatcher` | FSEvents로 열린 폴더 실시간 갱신 |
-| 5 | `ViewModeStore` | 폴더별 보기 방식·컬럼 설정 저장 |
-| 5 | `ThumbnailCache` | 썸네일 생성과 캐시 |
+5단계까지의 모듈은 모두 들어갔다. 6단계 모듈은 그 단계를 시작할 때 적는다.
 
 ## 설계 메모
 
@@ -202,3 +244,10 @@ Everything처럼 파일명을 즉시 검색한다. APFS에는 NTFS의 MFT·USN �
 ### 보기 방식을 5단계에 둔 이유
 
 아이콘·갤러리 보기는 썸네일 캐시가 있어야 쓸 만하고, 컬럼 보기는 선택·키보드·드래그 동작을 목록과 별도로 맞춰야 한다.
+
+통합할 때의 결정:
+
+- 탐색 화면은 보기 방식과 무관하게 `PaneContentView` 계약으로만 화면을 다룬다. 끌기·놓기·이름 변경·잘라내기 표시는 칸마다 하나인
+  `FileItemInteractions`에 모아 네 화면이 같이 쓴다(놓기 규칙은 모두 `FileDropPlanner`).
+- 보기 방식을 바꾸면 새 화면을 만들고 옛 화면은 버린다(한 칸에 화면 하나). 같은 폴더의 항목은 옮겨 담고, 컬럼 보기에서 나올 때는 다시 읽는다.
+- 실시간 갱신의 판단(무엇이 바뀌었나, 행 단위로 맞출 수 있나)은 Core에 있고 화면은 그 결과대로 바뀐 곳만 그린다.

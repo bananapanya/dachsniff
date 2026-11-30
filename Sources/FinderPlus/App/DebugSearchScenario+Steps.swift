@@ -48,7 +48,7 @@ extension DebugSearchScenario {
                 self.waitForResults(atLeast: 4) {
                     self.logList("결과")
                     self.logMenus(Self.menuChecks)
-                    DebugSnapshot.log("  목록 빈 곳에 놓을 폴더: \(self.browser.fileList.folderURL?.path ?? "없음(놓기 꺼짐)")")
+                    DebugSnapshot.log("  목록 빈 곳에 놓을 폴더: \(self.browser.interactions.folderURL?.path ?? "없음(놓기 꺼짐)")")
                     next()
                 }
             }),
@@ -103,7 +103,7 @@ extension DebugSearchScenario {
             }),
             ("Esc(목록에서): 폴더 목록과 그 전 선택으로", { next in
                 self.browser.focus()
-                let handled = self.browser.fileList.onCancel?() ?? false
+                let handled = self.browser.activeView.onCancel?() ?? false
                 self.after(0.5) {
                     DebugSnapshot.log("  Esc 처리: \(handled ? "예" : "아니오"), 막대: \(self.browser.isSearchBarVisible ? "보임" : "숨김")")
                     self.logList()

@@ -25,7 +25,8 @@ final class BrowserColumn: NSObject {
     var onFocus: ((BrowserColumn) -> Void)?
     /// 읽기가 끝났을 때(실패 포함). 선택 복원으로 선택이 달라졌으면 `selectionChanged`가 true.
     var onLoad: ((BrowserColumn, _ selectionChanged: Bool) -> Void)?
-    weak var dragDropDelegate: ColumnDragDropDelegate? {
+    /// 칸의 파일 조작 연결(끌어 놓기, 잘라내기 표시, 이름 변경 중 확인). 없으면 끌어 놓기를 하지 않는다.
+    weak var interactions: FileItemInteractions? {
         didSet { registerDragTypes() }
     }
 
@@ -47,7 +48,10 @@ final class BrowserColumn: NSObject {
     /// 읽기 전에 요청받은 선택. 읽은 뒤 적용한다.
     private var pendingSelection: [URL] = []
     private var pendingSelectFirst = false
-    private var isApplyingSelection = false
+    /// 선택을 코드로 바꾸는 중(알리지 않는다).
+    var isApplyingSelection = false
+    /// 이름을 고치는 동안 읽은 결과. 편집이 끝나면 반영한다(편집 중인 칸이 사라지지 않게).
+    private var deferredResult: Result<[FileItem], Error>?
 
     init(directory: URL, width: CGFloat, sort: (key: SortKey, ascending: Bool)) {
         self.directory = directory
@@ -109,8 +113,30 @@ final class BrowserColumn: NSObject {
         apply(.success(newItems))
     }
 
+    /// 이름 편집이 끝난 뒤 미뤄 둔 결과를 반영한다.
+    func applyDeferred() {
+        guard let result = deferredResult else { return }
+        deferredResult = nil
+        apply(result)
+    }
+
+    /// 읽은 결과를 반영한다. 이미 보여 준 컬럼을 다시 읽은 경우(실시간 갱신, ⌘R) 바뀐 것이 없으면 다시 그리지 않고,
+    /// 바뀌었으면 선택(URL로)과 스크롤 위치를 지킨다.
     private func apply(_ result: Result<[FileItem], Error>) {
+        if interactions?.isRenaming == true {
+            deferredResult = result
+            return
+        }
+        let result = result.map(includingPendingHiddenItems)
+        let wasLoaded = isLoaded
         let before = isLoaded ? selectedItems.map { Self.key($0.url) } : pendingSelection.map(Self.key)
+        if wasLoaded, loadError == nil, case .success(let loaded) = result,
+           ItemListDiff.between(items, loaded).isEmpty, !pendingSelectFirst {
+            pendingSelection = []
+            onLoad?(self, false)
+            return
+        }
+        let scrollOrigin = scrollView.contentView.bounds.origin
         switch result {
         case .success(let loaded):
             items = FileItemSorter.sorted(loaded, by: sort.key, ascending: sort.ascending)
@@ -130,10 +156,23 @@ final class BrowserColumn: NSObject {
         }
         let changed = pendingSelectFirst || before != selectedItems.map { Self.key($0.url) }
         pendingSelectFirst = false
-        if let first = tableView.selectedRowIndexes.first {
+        if wasLoaded && !changed {
+            tableView.scroll(scrollOrigin)
+        } else if let first = tableView.selectedRowIndexes.first {
             tableView.scrollRowToVisible(first)
         }
         onLoad?(self, changed)
+    }
+
+    /// 고르려는 항목(다음 컬럼의 폴더)이 숨김이라 목록에 없으면 그 항목만 더한다. 숨김 폴더(예: ~/Library) 안을
+    /// 컬럼으로 볼 때 그 폴더가 앞 컬럼에서 골라진 채로 보이게 하기 위해서다(Finder와 같다. 흐리게 그린다).
+    private func includingPendingHiddenItems(_ loaded: [FileItem]) -> [FileItem] {
+        let present = Set(loaded.map { Self.key($0.url) })
+        let directoryKey = Self.key(directory)
+        let missing = pendingSelection.filter {
+            !present.contains(Self.key($0)) && Self.key($0.deletingLastPathComponent()) == directoryKey
+        }
+        return loaded + missing.compactMap { DirectoryLoader().item(at: $0) }
     }
 
     // MARK: - 선택
@@ -190,7 +229,7 @@ final class BrowserColumn: NSObject {
         setSelection(rows: IndexSet(selected.compactMap(row(for:))))
     }
 
-    private func reloadKeepingSelection() {
+    func reloadKeepingSelection() {
         let selection = tableView.selectedRowIndexes
         tableView.reloadData()
         setSelection(rows: selection)
@@ -244,35 +283,5 @@ final class BrowserColumn: NSObject {
     @objc private func doubleClicked() {
         guard let item = item(at: tableView.clickedRow) else { return }
         onDoubleClick?(self, item)
-    }
-}
-
-// MARK: - NSTableViewDataSource, NSTableViewDelegate
-
-extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
-    func numberOfRows(in tableView: NSTableView) -> Int {
-        items.count
-    }
-
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard let item = item(at: row) else { return nil }
-        let cell = tableView.makeView(withIdentifier: ColumnCellView.identifier, owner: self) as? ColumnCellView
-            ?? ColumnCellView(frame: .zero)
-        cell.configure(
-            name: item.name,
-            icon: FilePreviewImages.icon(for: item.url),
-            isFolder: item.isBrowsable,
-            isDimmed: item.isHidden || cutKeys.contains(Self.key(item.url)),
-            font: font)
-        return cell
-    }
-
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !isApplyingSelection else { return }
-        onSelectionChange?(self)
-    }
-
-    func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
-        item(at: row)?.name
     }
 }

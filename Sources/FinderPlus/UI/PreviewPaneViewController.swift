@@ -19,7 +19,7 @@ final class PreviewPaneViewController: NSViewController {
     private lazy var quickLookView: QLPreviewView? = {
         let preview = QLPreviewView(frame: .zero, style: .normal)
         preview?.autostarts = false
-        preview?.shouldCloseWithWindow = false
+        preview?.shouldCloseWithWindow = true
         return preview
     }()
     private let nameLabel = NSTextField(wrappingLabelWithString: "")
@@ -31,9 +31,14 @@ final class PreviewPaneViewController: NSViewController {
     private var sizeTasks: [FolderSizeTask] = []
     private(set) var shownURLs: [URL] = []
 
+    /// Quick Look 보기를 만든 적이 있는지. 지연 생성 속성을 정리할 때 새로 만들지 않기 위해 둔다.
+    private var hasQuickLookView = false
+
     deinit {
         sizeTasks.forEach { $0.cancel() }
-        quickLookView?.close()
+        // `close()`는 활성화되지 않은 보기에서 Quick Look이 멈추게(assert) 한다. 항목만 비운다
+        // (`shouldCloseWithWindow`라 창이 닫힐 때 정리된다).
+        if hasQuickLookView { quickLookView?.previewItem = nil }
     }
 
     // MARK: - 외부 인터페이스
@@ -227,13 +232,16 @@ final class PreviewPaneViewController: NSViewController {
     // MARK: - 표시 보조
 
     private func showImage(_ image: NSImage) {
-        quickLookView?.previewItem = nil
-        quickLookView?.removeFromSuperview()
+        if hasQuickLookView {
+            quickLookView?.previewItem = nil
+            quickLookView?.removeFromSuperview()
+        }
         imageView.isHidden = false
         imageView.image = image
     }
 
     private func showQuickLook(_ url: URL) {
+        hasQuickLookView = true
         guard let quickLookView else { return }
         if quickLookView.superview == nil {
             quickLookView.translatesAutoresizingMaskIntoConstraints = false

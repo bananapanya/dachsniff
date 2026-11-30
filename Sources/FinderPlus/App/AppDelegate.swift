@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 스냅샷 모드: 저장된 작업 공간을 읽지도 쓰지도 않는다. 앱을 앞으로 가져오지 않고 찍은 뒤 종료한다.
             // 색인은 검색 시나리오만, 그 시나리오의 임시 폴더만 한다(사용자의 디스크를 색인하지 않는다).
             NSApp.appearance = DebugSnapshot.appearance
+            // 보기 부품을 따로 찍는 개발용 스냅샷(창 하나에 부품만 띄운다).
+            if DebugComponentSnapshot.runIfRequested() { return }
+            if ViewModeSnapshot.runIfRequested(output: snapshotURL) { return }
             let coordinator = WorkspaceCoordinator(store: nil, favorites: favorites, volumes: volumes, fileOperations: fileOperations)
             self.coordinator = coordinator
             let scenario = DebugSnapshot.scenario
@@ -59,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         coordinator?.saveNow()
+        FolderViewSettings.shared.flush()
         guard let searchIndex else { return }
         // 색인 저장은 디스크 크기에 따라 잠깐 걸린다. 창을 먼저 내려 종료가 바로 된 것처럼 보이게 한 뒤 기다린다.
         for window in NSApp.windows where window.isVisible {

@@ -5,11 +5,13 @@ import FinderPlusCore
 /// 아이콘·갤러리 보기의 공통 부분: 항목과 구간, 선택, 키보드, 문맥 메뉴, Quick Look, 썸네일 수명, 잘라내기 표시.
 ///
 /// 배치와 칸 모양은 하위 클래스가 정한다(`itemStyle`, `makeSections`, `navigationColumns`, `viewSettingsDidChange`).
-/// 데이터 소스·delegate는 `+DataSource`, 키 입력은 `+Keyboard`, 위치 조회는 `+Geometry`에 있다.
-class FileCollectionController: NSViewController, ViewSettingsApplying, FileCollectionBrowsing {
+/// 데이터 소스·delegate는 `+DataSource`, 키 입력은 `+Keyboard`, 위치 조회는 `+Geometry`,
+/// 항목 갱신은 `+Update`, 끌어 놓기는 `+DragDrop`, 그 자리 이름 변경은 `+Rename`에 있다.
+class FileCollectionController: NSViewController, PaneContentView, FileCollectionBrowsing {
     var onOpen: (([FileItem]) -> Void)?
     var onOpenInNewTab: (([FileItem]) -> Void)?
     var onBack: (() -> Void)?
+    var onCancel: (() -> Bool)?
     var onSelectionChange: (() -> Void)?
     var onViewSettingsChange: ((ViewSettings) -> Void)?
     var contextMenu: NSMenu? { didSet { collectionView.menu = contextMenu } }
@@ -20,26 +22,38 @@ class FileCollectionController: NSViewController, ViewSettingsApplying, FileColl
             refreshVisibleItems(fully: false)
         }
     }
+    let interactions: FileItemInteractions
+    /// 항목마다 있는 폴더를 칸의 도움말로 보여 줄지(검색 결과).
+    var showsItemLocations = false
 
     let collectionView = FileCollectionView()
     let scrollView = NSScrollView()
     let thumbnails: ThumbnailCache
     let previewService = PreviewService()
     private(set) var viewSettings: ViewSettings
-    private(set) var sections: [ItemSection] = []
+    var sections: [ItemSection] = []
     /// 화살표 이동의 기준(마지막으로 옮겨 가거나 클릭한 항목).
     var cursor: IndexPath?
     var typeSelectBuffer = TypeSelectBuffer()
 
-    private var allItems: [FileItem] = []
-    private var cutPaths: Set<String> = []
-    private var indexByPath: [String: IndexPath] = [:]
+    /// 받은 항목(정렬 전).
+    var allItems: [FileItem] = []
+    var cutPaths: Set<String> = []
+    var indexByPath: [String: IndexPath] = [:]
     /// 표시 순서대로의 위치. type-select에 쓴다.
-    private(set) var displayOrder: [IndexPath] = []
+    var displayOrder: [IndexPath] = []
+    /// 이름을 고치는 동안 받은 새 목록. 편집이 끝나면 반영한다.
+    var deferredShow: (items: [FileItem], keepingState: Bool)?
+    /// 이름 편집 입력란(아이콘 보기는 칸 이름 위에 얹는다).
+    var renameField: NSTextField?
+    /// 끌어 놓기를 `interactions`로 잇는 기본 처리기(`dragDropDelegate`를 따로 정하지 않았을 때).
+    lazy var defaultDragDrop = CollectionDragDropHandler(controller: self)
 
-    init(settings: ViewSettings = .standard, thumbnails: ThumbnailCache = .shared) {
+    init(settings: ViewSettings = .standard, thumbnails: ThumbnailCache = .shared,
+         interactions: FileItemInteractions? = nil) {
         viewSettings = settings
         self.thumbnails = thumbnails
+        self.interactions = interactions ?? FileItemInteractions()
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -66,6 +80,10 @@ class FileCollectionController: NSViewController, ViewSettingsApplying, FileColl
     func selectionDidChange() {}
     /// `show`로 항목을 새로 받은 뒤.
     func itemsDidLoad() {}
+    /// 그 자리 이름 변경에 쓸 입력란. 기본은 칸 이름 자리에 얹는 입력란(`+Rename`).
+    func renameField(for file: FileItem) -> NSTextField? { overlayRenameField(for: file) }
+    /// 이름 변경이 끝났을 때 입력란을 거둔다.
+    func renameFieldDidEnd() { removeOverlayRenameField() }
 
     // MARK: - 뷰 구성
 
@@ -96,6 +114,10 @@ class FileCollectionController: NSViewController, ViewSettingsApplying, FileColl
         collectionView.delegate = self
         bindCollectionView()
         configurePreview()
+        if dragDropDelegate == nil {
+            dragDropDelegate = defaultDragDrop
+            defaultDragDrop.register()
+        }
     }
 
     private func configurePreview() {
@@ -111,6 +133,8 @@ class FileCollectionController: NSViewController, ViewSettingsApplying, FileColl
 
     var itemCount: Int { allItems.count }
 
+    var items: [FileItem] { displayOrder.compactMap(item(at:)) }
+
     var selectedItems: [FileItem] {
         collectionView.selectionIndexPaths.sorted().compactMap(item(at:))
     }
@@ -121,22 +145,6 @@ class FileCollectionController: NSViewController, ViewSettingsApplying, FileColl
             return selectedItems
         }
         return [clicked]
-    }
-
-    func show(_ items: [FileItem]) {
-        allItems = items
-        rebuildSections()
-        collectionView.reloadData()
-        typeSelectBuffer.reset()
-        setSelection([], cursor: nil, scroll: false)
-        scrollView.contentView.scroll(to: .zero)
-        scrollView.reflectScrolledClipView(scrollView.contentView)
-        itemsDidLoad()
-    }
-
-    func select(_ url: URL) {
-        guard let path = indexPath(for: url) else { return }
-        setSelection([path], cursor: path, scroll: true)
     }
 
     func focus() {
@@ -197,7 +205,7 @@ class FileCollectionController: NSViewController, ViewSettingsApplying, FileColl
     // MARK: - 칸 구성
 
     func isDimmed(_ file: FileItem) -> Bool {
-        file.isHidden || cutPaths.contains(Self.pathKey(file.url))
+        file.isHidden || cutPaths.contains(Self.pathKey(file.url)) || interactions.isCut(file.url)
     }
 
     var backingScale: CGFloat {
@@ -210,6 +218,7 @@ class FileCollectionController: NSViewController, ViewSettingsApplying, FileColl
         let (image, isFinal) = thumbnails.image(for: file, pointSize: style.iconSize, scale: scale)
         cell.configure(file, style: style, image: image, isDimmed: isDimmed(file), isEmphasized: collectionView.isEmphasized)
         cell.setMenuTarget(collectionView.menuTargetIndexPath.map { item(at: $0) == file } ?? false)
+        cell.view.toolTip = showsItemLocations ? file.url.deletingLastPathComponent().path : nil
         guard !isFinal else {
             cell.thumbnailRequest = nil
             return
@@ -254,30 +263,6 @@ class FileCollectionController: NSViewController, ViewSettingsApplying, FileColl
             guard let cell = visible as? FileIconItem else { continue }
             cell.setMenuTarget(target != nil && collectionView.indexPath(for: visible) == target)
         }
-    }
-
-    private func rebuildSections() {
-        sections = makeSections(allItems)
-        indexByPath = [:]
-        indexByPath.reserveCapacity(allItems.count)
-        displayOrder = []
-        displayOrder.reserveCapacity(allItems.count)
-        for (sectionIndex, section) in sections.enumerated() {
-            for (itemIndex, item) in section.items.enumerated() {
-                let path = IndexPath(item: itemIndex, section: sectionIndex)
-                indexByPath[Self.pathKey(item.url)] = path
-                displayOrder.append(path)
-            }
-        }
-    }
-
-    private func regroupKeepingSelection() {
-        let selectedURLs = selectedItems.map(\.url)
-        let cursorURL = cursor.flatMap(item(at:))?.url
-        rebuildSections()
-        collectionView.reloadData()
-        let paths = Set(selectedURLs.compactMap(indexPath(for:)))
-        setSelection(paths, cursor: cursorURL.flatMap(indexPath(for:)), scroll: true)
     }
 
     static func pathKey(_ url: URL) -> String {

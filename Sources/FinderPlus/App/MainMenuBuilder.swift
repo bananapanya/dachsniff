@@ -1,4 +1,5 @@
 import AppKit
+import FinderPlusCore
 
 /// 메인 메뉴 구성.
 ///
@@ -8,6 +9,8 @@ import AppKit
 /// - 탭·분할·사이드바: 창의 `BrowserWindowController`(창의 delegate).
 /// - 새 윈도우, 퀵서치, 색인 다시 만들기: `AppDelegate`(창이 없어도 동작한다).
 /// - 찾기(⌘F)와 상위 폴더에서 보기: 활성 칸의 `BrowserViewController`(칸 안 검색).
+/// - 보기 메뉴(보기 방식, 정렬, 그룹, 미리보기, 아이콘 크기, 보기 옵션): 활성 칸의 `BrowserViewController`
+///   (그 칸의 폴더 설정을 바꾸고 기억한다).
 /// - 파일 작업(새 폴더, 이름 변경, 휴지통 등)과 편집 메뉴의 오려두기·복사하기·붙여넣기·실행 취소:
 ///   첫 응답자부터 찾는다. 경로·이름 입력란을 편집 중이면 입력란이 글자 편집으로 받고,
 ///   아니면 활성 칸의 `BrowserViewController`가 파일 작업으로 받는다.
@@ -106,11 +109,62 @@ struct MainMenuBuilder {
 
     private func viewMenu() -> NSMenu {
         let menu = NSMenu(title: "보기")
+        // ⌘1–⌘4는 Finder와 같은 보기 방식이다(탭 선택은 ⌥⌘1–⌥⌘9).
+        for (index, mode) in BrowserToolbar.modeOrder.enumerated() {
+            let modeItem = item(mode.title, #selector(BrowserViewController.selectViewMode(_:)), String(index + 1))
+            modeItem.tag = index + 1
+            menu.addItem(modeItem)
+        }
+        menu.addItem(.separator())
+        menu.addItem(sortMenuItem())
+        menu.addItem(groupMenuItem())
+        menu.addItem(.separator())
+        menu.addItem(item("미리보기 보기", #selector(BrowserViewController.togglePreviewPane(_:)), "p", [.command, .shift]))
+        menu.addItem(item("크게", #selector(BrowserViewController.increaseIconSize(_:)), "+"))
+        // 미국 자판에서 ⌘+는 ⌘=로 눌린다. 보이지 않는 항목이 그 키를 받는다.
+        let zoomIn = item("크게", #selector(BrowserViewController.increaseIconSize(_:)), "=")
+        zoomIn.isHidden = true
+        zoomIn.allowsKeyEquivalentWhenHidden = true
+        menu.addItem(zoomIn)
+        menu.addItem(item("작게", #selector(BrowserViewController.decreaseIconSize(_:)), "-"))
+        menu.addItem(item("보기 옵션 보기", #selector(BrowserViewController.toggleViewOptions(_:)), "j"))
+        menu.addItem(.separator())
         menu.addItem(item("사이드바 가리기", #selector(BrowserWindowController.toggleSidebarVisibility(_:)), "s", [.command, .control]))
         menu.addItem(.separator())
         menu.addItem(item("숨김 파일 보기", #selector(BrowserViewController.toggleHiddenFiles(_:)), ".", [.command, .shift]))
         menu.addItem(item("새로 고침", #selector(BrowserViewController.reloadDirectory(_:)), "r"))
         return menu
+    }
+
+    private func sortMenuItem() -> NSMenuItem {
+        let submenu = NSMenu(title: "정렬 기준")
+        let keys: [(SortKey, String)] = [(.name, "이름"), (.kind, "종류"), (.modified, "수정일"), (.created, "생성일"), (.size, "크기")]
+        for (key, title) in keys {
+            let sortItem = item(title, #selector(BrowserViewController.selectSortKey(_:)))
+            sortItem.representedObject = key.rawValue
+            submenu.addItem(sortItem)
+        }
+        submenu.addItem(.separator())
+        for (tag, title) in ["오름차순", "내림차순"].enumerated() {
+            let orderItem = item(title, #selector(BrowserViewController.selectSortOrder(_:)))
+            orderItem.tag = tag
+            submenu.addItem(orderItem)
+        }
+        let parent = NSMenuItem(title: "정렬 기준", action: nil, keyEquivalent: "")
+        parent.submenu = submenu
+        return parent
+    }
+
+    private func groupMenuItem() -> NSMenuItem {
+        let submenu = NSMenu(title: "그룹")
+        for grouping in Grouping.allCases {
+            let groupItem = item(grouping.title, #selector(BrowserViewController.selectGrouping(_:)))
+            groupItem.representedObject = grouping.rawValue
+            submenu.addItem(groupItem)
+        }
+        let parent = NSMenuItem(title: "그룹", action: nil, keyEquivalent: "")
+        parent.submenu = submenu
+        return parent
     }
 
     private func goMenu() -> NSMenu {
@@ -145,12 +199,13 @@ struct MainMenuBuilder {
         return menu
     }
 
-    /// ⌘1–⌘8은 그 순서의 탭, ⌘9는 마지막 탭(Safari와 같다). 번호는 `tag`로 넘긴다.
+    /// ⌥⌘1–⌥⌘8은 그 순서의 탭, ⌥⌘9는 마지막 탭. 번호는 `tag`로 넘긴다.
+    /// ⌘1–⌘4는 보기 방식(Finder와 같다)이라 ⌥를 더한다. ⌃1–⌃9는 시스템의 데스크탑 전환이라 피한다.
     private func tabNumberItem() -> NSMenuItem {
         let submenu = NSMenu(title: "탭 선택")
         for number in 1...9 {
             let title = number == 9 ? "마지막 탭" : "탭 \(number)"
-            let menuItem = item(title, #selector(BrowserWindowController.selectBrowserTabByNumber(_:)), String(number))
+            let menuItem = item(title, #selector(BrowserWindowController.selectBrowserTabByNumber(_:)), String(number), [.command, .option])
             menuItem.tag = number
             submenu.addItem(menuItem)
         }

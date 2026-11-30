@@ -66,7 +66,12 @@ extension BrowserViewController {
         pathBar.beginEditing()
     }
 
+    /// ⌘R. 컬럼 보기는 모든 컬럼을 다시 읽는다.
     @objc func reloadDirectory(_ sender: Any?) {
+        if let columns = columnView, !isShowingSearchResults {
+            columns.reload()
+            return
+        }
         reload()
     }
 
@@ -76,11 +81,11 @@ extension BrowserViewController {
     }
 
     @objc func openSelection(_ sender: Any?) {
-        open(fileList.actionItems)
+        open(activeView.actionItems)
     }
 
     @objc func openSelectionInNewTab(_ sender: Any?) {
-        openInNewTabs(fileList.actionItems)
+        openInNewTabs(activeView.actionItems)
     }
 
     @objc func openSelectionInSplit(_ sender: Any?) {
@@ -89,7 +94,7 @@ extension BrowserViewController {
     }
 
     @objc func togglePreview(_ sender: Any?) {
-        fileList.togglePreview()
+        activeView.togglePreview()
     }
 
     @objc func addToFavorites(_ sender: Any?) {
@@ -145,13 +150,13 @@ extension BrowserViewController {
 
     /// 액션 대상 URL. 선택이 없으면 현재 폴더.
     private var actionURLs: [URL] {
-        let urls = fileList.actionItems.map(\.url)
+        let urls = activeView.actionItems.map(\.url)
         return urls.isEmpty ? [history.current] : urls
     }
 
     /// 대상이 폴더 하나일 때 그 폴더.
     private var singleActionFolder: URL? {
-        let items = fileList.actionItems
+        let items = activeView.actionItems
         return items.count == 1 && items[0].isBrowsable ? items[0].url : nil
     }
 
@@ -180,16 +185,16 @@ extension BrowserViewController: NSMenuItemValidation {
         case #selector(findInPane(_:)):
             return true
         case #selector(revealInEnclosingFolder(_:)):
-            if menuItem.menu === fileList.contextMenu { menuItem.isHidden = !isShowingSearchResults }
-            return isShowingSearchResults && !fileList.actionItems.isEmpty
+            if menuItem.menu === activeView.contextMenu { menuItem.isHidden = !isShowingSearchResults }
+            return isShowingSearchResults && !activeView.actionItems.isEmpty
         case #selector(goForward(_:)):
             return history.canGoForward
         case #selector(goUp(_:)):
             return hasParent(history.current)
         case #selector(openSelection(_:)), #selector(togglePreview(_:)):
-            return !fileList.actionItems.isEmpty
+            return !activeView.actionItems.isEmpty
         case #selector(openSelectionInNewTab(_:)):
-            let items = fileList.actionItems
+            let items = activeView.actionItems
             return onOpenInNewTab != nil && items.contains(where: \.isBrowsable)
         case #selector(openSelectionInSplit(_:)):
             return onOpenInSplit != nil && singleActionFolder != nil
@@ -199,7 +204,7 @@ extension BrowserViewController: NSMenuItemValidation {
             menuItem.state = settings.showHiddenFiles ? .on : .off
             return true
         default:
-            return validateFileCommand(menuItem) ?? true
+            return validateViewCommand(menuItem) ?? validateFileCommand(menuItem) ?? true
         }
     }
 }

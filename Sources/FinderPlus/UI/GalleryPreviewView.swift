@@ -52,7 +52,9 @@ final class GalleryPreviewView: NSView {
     func close() {
         quickLookDebouncer.cancel()
         request = nil
-        quickLookView?.close()
+        // `close()`는 활성화되지 않은 보기에서 Quick Look이 멈추게(assert) 한다. 항목을 비우고 떼기만 한다
+        // (`shouldCloseWithWindow`라 창이 닫힐 때 정리된다).
+        quickLookView?.previewItem = nil
         quickLookView?.removeFromSuperview()
         quickLookView = nil
         // 다시 보일 때 같은 항목이어도 처음부터 그리도록 지운다.

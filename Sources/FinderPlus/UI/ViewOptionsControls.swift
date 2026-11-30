@@ -68,10 +68,11 @@ final class ViewOptionsControls: NSObject {
         if mode == .list || mode == .icon {
             rows.append([label("그룹:"), groupPopup])
         }
-        if mode == .icon || mode == .gallery {
+        // 갤러리의 필름 띠는 크기가 정해져 있어 아이콘 보기에서만 크기를 고른다.
+        if mode == .icon {
             let sliderRow = NSStackView(views: [iconSlider, iconValueLabel])
             sliderRow.spacing = 6
-            rows.append([label(mode == .gallery ? "썸네일 크기:" : "아이콘 크기:"), sliderRow])
+            rows.append([label("아이콘 크기:"), sliderRow])
         }
         if mode != .gallery {
             rows.append([label("텍스트 크기:"), textSizePopup])

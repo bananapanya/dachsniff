@@ -20,7 +20,7 @@ extension DebugFileScenario {
             }),
             ("입력란 확인 → Esc(취소)", { [self] in
                 logRenameField(0)
-                browser(0).fileList.renameController.cancel()
+                browser(0).interactions.renameController.cancel()
             }),
             ("새 폴더(⇧⌘N)", { [self] in
                 logListing(0)
@@ -124,7 +124,7 @@ extension DebugFileScenario {
             }),
             ("“a.md” 입력 → Return (확장자 변경 확인)", { [self] in
                 logRenameField(1)
-                browser(1).fileList.submitRename("a.md")
+                browser(1).interactions.renameController.submit("a.md")
             }),
             ("확인 시트에서 “.md” 사용", { [self] in
                 answerSheet(button: 1)
@@ -135,14 +135,14 @@ extension DebugFileScenario {
             }),
             ("잘못된 이름 “이름/잘못” 입력 → Return", { [self] in
                 logRenameField(1)
-                browser(1).fileList.submitRename("이름/잘못")
+                browser(1).interactions.renameController.submit("이름/잘못")
             }),
             ("오류 시트 확인 → 다시 편집", { [self] in
                 answerSheet(button: 0)
             }),
             ("“결과 폴더” 입력 → Return", { [self] in
                 logRenameField(1)
-                browser(1).fileList.submitRename("결과 폴더")
+                browser(1).interactions.renameController.submit("결과 폴더")
             }),
             ("원본 폴더 복사하기 → 그 폴더 안으로 들어가 붙여넣기(오류)", { [self] in
                 logListing(1)
@@ -169,8 +169,7 @@ extension DebugFileScenario {
 
     /// 편집 중인 이름 입력란의 글자와 선택 범위.
     func logRenameField(_ index: Int) {
-        let list = browser(index).fileList
-        guard let field = list.renamingField else {
+        guard let field = browser(index).interactions.renameController.activeField else {
             DebugSnapshot.log("  이름 입력란: 없음")
             return
         }

@@ -41,7 +41,8 @@ final class ThumbnailCache {
 
     private struct Pending {
         let request: QLThumbnailGenerator.Request
-        var waiters: [UUID: (NSImage) -> Void]
+        /// 만들면 이미지, 만들 수 없으면 nil로 부른다.
+        var waiters: [UUID: (NSImage?) -> Void]
     }
 
     private let generator: QLThumbnailGenerator
@@ -50,6 +51,8 @@ final class ThumbnailCache {
     private let failures = NSCache<KeyBox, NSNull>()
     private let icons = NSCache<NSString, NSImage>()
     private var pending: [Key: Pending] = [:]
+    /// `thumbnail(for:size:scale:completion:)`의 요청. 부른 쪽이 붙잡지 않으므로 끝날 때까지 여기서 붙잡는다.
+    private var detached: [UUID: ThumbnailRequest] = [:]
 
     init(costLimit: Int = 256 << 20, generator: QLThumbnailGenerator = .shared) {
         self.generator = generator
@@ -89,6 +92,30 @@ final class ThumbnailCache {
     func requestThumbnail(
         for item: FileItem, pointSize: CGFloat, scale: CGFloat,
         completion: @escaping (NSImage) -> Void
+    ) -> ThumbnailRequest? {
+        request(item, pointSize: pointSize, scale: scale) { image in
+            if let image { completion(image) }
+        }
+    }
+
+    /// `FilePreviewImages.provider` 모양의 요청(미리보기 컬럼·미리보기 패널). `completion`은 메인 스레드에서 한 번 불리며,
+    /// 썸네일이 없는 파일(폴더, Quick Look 실패)이면 nil이다. 요청은 끝날 때까지 캐시가 붙잡는다.
+    func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (NSImage?) -> Void) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let pointSize = max(size.width, size.height)
+        guard let item = DirectoryLoader().item(at: url), wantsThumbnail(item) else { return completion(nil) }
+        let key = self.key(for: item, pointSize: pointSize, scale: scale)
+        if let image = images.object(forKey: KeyBox(key)) { return completion(image) }
+        var token: ThumbnailRequest?
+        token = request(item, pointSize: pointSize, scale: scale) { [weak self] image in
+            if let id = token?.id { self?.detached[id] = nil }
+            completion(image)
+        }
+        if let token { detached[token.id] = token }
+    }
+
+    private func request(
+        _ item: FileItem, pointSize: CGFloat, scale: CGFloat, completion: @escaping (NSImage?) -> Void
     ) -> ThumbnailRequest? {
         dispatchPrecondition(condition: .onQueue(.main))
         guard wantsThumbnail(item) else { return nil }
@@ -150,6 +177,9 @@ final class ThumbnailCache {
             // 취소로 끝난 경우는 실패로 기억하지 않는다.
             if isCurrent {
                 failures.setObject(NSNull(), forKey: KeyBox(Key(path: key.path, modifiedAt: key.modifiedAt, pixels: 0)))
+            }
+            for completion in waiters.values {
+                completion(nil)
             }
             return
         }

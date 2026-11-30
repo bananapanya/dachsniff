@@ -1,6 +1,8 @@
 import AppKit
 
 /// 경로 바. 평소에는 브레드크럼, 편집 시에는 텍스트 입력으로 전환한다.
+/// 입력하는 동안 경로 자동완성(`PathCompletionController`) 목록을 경로 바 아래에 띄운다(Tab 채우기, ↑↓ 고르기,
+/// Return 이동, Esc 목록 닫기 → 한 번 더 Esc 편집 취소).
 final class PathBarController: NSViewController {
     /// 브레드크럼의 구성 요소를 클릭했을 때.
     var onSelect: ((URL) -> Void)?
@@ -11,6 +13,11 @@ final class PathBarController: NSViewController {
 
     private let pathControl = NSPathControl()
     private let textField = NSTextField()
+    private lazy var completion: PathCompletionController = {
+        let completion = PathCompletionController(textField: textField)
+        completion.anchorView = view
+        return completion
+    }()
     private var currentURL: URL?
     private var isEditingPath = false
 
@@ -28,6 +35,10 @@ final class PathBarController: NSViewController {
         setEditingVisible(true)
         view.window?.makeFirstResponder(textField)
     }
+
+    /// 스냅샷 시나리오용: 경로 입력란과 자동완성(키 입력을 delegate와 같은 경로로 흉내 낸다).
+    var inputField: NSTextField { textField }
+    var completionController: PathCompletionController { completion }
 
     // MARK: - 뷰 구성
 
@@ -95,7 +106,9 @@ final class PathBarController: NSViewController {
     }
 
     private func commit() {
-        guard onSubmit?(textField.stringValue) == true else {
+        // 자동완성이 방금 넣은 글자는 아직 필드 편집기에만 있을 수 있다.
+        let text = (textField.currentEditor() as? NSTextView)?.string ?? textField.stringValue
+        guard onSubmit?(text) == true else {
             NSSound.beep()
             return
         }
@@ -105,6 +118,7 @@ final class PathBarController: NSViewController {
     private func finishEditing(restoreFocus: Bool) {
         guard isEditingPath else { return }
         isEditingPath = false
+        completion.endEditing()
         // 입력 필드를 숨기기 전에 포커스를 먼저 옮긴다.
         if restoreFocus {
             onFinishEditing?()
@@ -121,7 +135,13 @@ final class PathBarController: NSViewController {
 // MARK: - NSTextFieldDelegate
 
 extension PathBarController: NSTextFieldDelegate {
+    func controlTextDidChange(_ notification: Notification) {
+        completion.textDidChange()
+    }
+
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        // 자동완성이 먼저 받는다(Tab, ↑↓, 목록이 열린 동안의 Esc). Return은 강조된 후보를 넣은 뒤 아래에서 이동한다.
+        if completion.handleCommand(commandSelector) { return true }
         if commandSelector == #selector(NSResponder.insertNewline(_:)) {
             commit()
             return true
@@ -135,6 +155,7 @@ extension PathBarController: NSTextFieldDelegate {
 
     /// 다른 곳을 클릭해 포커스를 잃은 경우. 포커스는 건드리지 않고 표시만 되돌린다.
     func controlTextDidEndEditing(_ notification: Notification) {
+        completion.endEditing()
         finishEditing(restoreFocus: false)
     }
 }

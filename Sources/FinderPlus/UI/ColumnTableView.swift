@@ -7,6 +7,7 @@ enum ColumnKeyCommand {
     case back      // Delete(Backspace)
     case left      // ←: 앞 컬럼으로
     case right     // →: 선택한 폴더 안으로
+    case cancel    // Esc
 
     init?(event: NSEvent) {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -18,6 +19,7 @@ enum ColumnKeyCommand {
         case 51: self = .back
         case 123: self = .left
         case 124: self = .right
+        case 53: self = .cancel
         default: return nil
         }
     }
@@ -86,6 +88,10 @@ final class ColumnCellView: NSTableCellView {
             chevron.centerYAnchor.constraint(equalTo: centerYAnchor),
             chevron.widthAnchor.constraint(equalToConstant: 10),
         ])
+        // 이름 칸은 남는 너비를 채운다(그 자리에서 이름을 고칠 때 입력란이 넓도록). 글자는 왼쪽 정렬이라 보기에는 같다.
+        let fill = label.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -4)
+        fill.priority = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue + 1)
+        fill.isActive = true
     }
 
     @available(*, unavailable)

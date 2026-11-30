@@ -24,11 +24,13 @@ extension BrowserViewController {
         search.bar.onMoveDown = { [weak self] in self?.focusSearchResults() }
         search.bar.onClose = { [weak self] in self?.closeSearch() }
         search.onChange = { [weak self] reset in self?.searchResultsChanged(reset: reset) }
-        fileList.onCancel = { [weak self] in
-            guard let self, self.isSearchBarVisible else { return false }
-            self.closeSearch()
-            return true
-        }
+    }
+
+    /// 화면에서 Esc: 검색 막대가 떠 있으면 검색을 닫는다. 처리했으면 true.
+    func cancelFromContent() -> Bool {
+        guard isSearchBarVisible else { return false }
+        closeSearch()
+        return true
     }
 
     // MARK: - 메뉴 액션
@@ -42,7 +44,7 @@ extension BrowserViewController {
 
     /// 결과 항목의 상위 폴더로 가서 그 항목을 선택한다(Finder의 "상위 폴더에서 보기"). 검색은 끝난다.
     @objc func revealInEnclosingFolder(_ sender: Any?) {
-        let urls = fileList.actionItems.map(\.url)
+        let urls = activeView.actionItems.map(\.url)
         guard !urls.isEmpty else { return }
         reveal(urls)
         focus()
@@ -74,10 +76,13 @@ extension BrowserViewController {
     func endSearchForNavigation() {
         guard isSearchBarVisible || isShowingSearchResults else { return }
         let hadFocusInBar = isFirstResponderInSearchBar
+        let wasShowingResults = isShowingSearchResults
         search.stop()
         search.savedSelection = []
-        fileList.showsItemLocations = false
+        activeView.showsItemLocations = false
         setSearchBarVisible(false, animated: false)
+        // 컬럼 보기가 결과를 목록으로 보여 주던 중이면 컬럼으로 돌린다(이어서 이동한 폴더를 읽는다).
+        if wasShowingResults { syncContentMode(populate: false) }
         if hadFocusInBar { focus() }
     }
 
@@ -90,14 +95,14 @@ extension BrowserViewController {
     func selectSearchResults(_ urls: [URL], rename: Bool) {
         search.add(urls) { [weak self] shown in
             guard let self, !shown.isEmpty else { return }
-            self.fileList.select(shown)
-            if rename, let first = shown.first { self.fileList.beginRenaming(first) }
+            self.activeView.select(shown)
+            if rename, let first = shown.first { self.activeView.beginRenaming(first) }
         }
     }
 
     /// 결과 모드의 상태 줄: 찾은 수, 진행, 선택한 항목의 위치.
     var searchStatusText: String {
-        let selected = fileList.selectedItems
+        let selected = activeView.selectedItems
         let location = selected.count == 1 ? selected.first.map { item in
             PaneSearchStatusText.location(
                 ofParent: item.url.deletingLastPathComponent().standardized.path,
@@ -120,12 +125,18 @@ extension BrowserViewController {
             leaveSearchResults()
             return
         }
-        if !isShowingSearchResults {
-            search.savedSelection = fileList.selectedItems.map(\.url)
-            fileList.folderURL = nil      // 목록 빈 곳에 놓기를 끈다.
-            fileList.showsItemLocations = true
+        let wasShowingResults = isShowingSearchResults
+        if !wasShowingResults {
+            search.savedSelection = activeView.selectedItems.map(\.url)
+            interactions.folderURL = nil      // 빈 곳에 놓기를 끈다.
+            activeView.showsItemLocations = true
         }
         search.start(request, includeHidden: settings.showHiddenFiles)
+        if !wasShowingResults {
+            // 컬럼 보기는 결과를 목록으로 보여 준다. 결과 모드에서는 폴더를 지켜보지 않는다.
+            syncContentMode(populate: true)
+            updateWatchedFolders()
+        }
     }
 
     /// 결과 모드를 끝내고 폴더 목록을 다시 읽어 그 전 선택을 되돌린다. 막대는 그대로 둔다.
@@ -134,25 +145,30 @@ extension BrowserViewController {
         let selection = search.savedSelection
         search.stop()
         search.savedSelection = []
-        fileList.showsItemLocations = false
-        fileList.show([])
+        activeView.showsItemLocations = false
         pendingSelection = selection.isEmpty ? nil : (selection, false)
+        if ViewModeSwitch.effectiveMode(viewSettings.mode, isShowingSearchResults: false) != content.mode {
+            syncContentMode(populate: false)
+        } else {
+            activeView.show([], keepingState: false)
+        }
+        shownFolder = nil
         reload()
     }
 
     private func searchResultsChanged(reset: Bool) {
-        guard isShowingSearchResults else { return }
-        fileList.show(search.results.items, keepingState: !reset)
+        // 컬럼 보기는 곧 목록으로 바뀐다(`searchCriteriaChanged`). 컬럼에 결과를 넣지 않는다.
+        guard isShowingSearchResults, columnView == nil else { return }
+        activeView.show(search.results.items, keepingState: !reset)
         updateStatus()
     }
 
     /// Return·↓: 결과 목록으로 포커스를 옮기고, 고른 것이 없으면 첫 행을 고른다.
     private func focusSearchResults() {
-        guard isShowingSearchResults, fileList.itemCount > 0 else { return }
+        guard isShowingSearchResults, let first = activeView.items.first else { return }
         focus()
-        if fileList.selectedItems.isEmpty {
-            fileList.tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-            fileList.tableView.scrollRowToVisible(0)
+        if activeView.selectedItems.isEmpty {
+            activeView.select([first.url])
         }
     }
 

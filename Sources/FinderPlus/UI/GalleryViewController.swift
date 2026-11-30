@@ -115,8 +115,17 @@ final class GalleryViewController: FileCollectionController {
         updatePreview()
     }
 
+    /// 갤러리는 큰 미리보기 아래 이름을 그 자리에서 고친다.
+    override func renameField(for file: FileItem) -> NSTextField? {
+        leadItem?.url == file.url ? nameLabel : nil
+    }
+
+    override func renameFieldDidEnd() {
+        updatePreview()
+    }
+
     private func updatePreview() {
-        guard isViewLoaded else { return }
+        guard isViewLoaded, !isRenaming else { return }
         let lead = leadItem
         preview.show(lead)
         let count = collectionView.selectionIndexPaths.count

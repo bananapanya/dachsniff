@@ -14,13 +14,20 @@ import FinderPlusCore
 ///   `onColumnPathChange`를 부르지 않는다. 지금 `rootURL`과 같거나 그 아래면 첫 컬럼을 유지하고, 아니면
 ///   그 폴더가 새 첫 컬럼이 된다.
 /// - `select(_:)`(코드에서 고르기)는 폴더를 골라도 다음 컬럼을 열지 않는다(현재 폴더가 바뀌지 않게).
-///   "위로" 뒤에 떠나온 폴더를 표시하는 용도다. 파일이면 미리보기 컬럼은 보여 준다.
-final class ColumnViewController: NSViewController, FileBrowsingView {
+///   "위로" 뒤에 떠나온 폴더나 작업 결과를 표시하는 용도다. 파일이면 미리보기 컬럼은 보여 준다.
+///   고른 항목이 더 깊은 컬럼 앞의 컬럼에 있으면 뒤 컬럼이 닫혀 가장 깊은 폴더가 바뀌므로 `onColumnPathChange`로 알린다.
+///
+/// 칸과의 연결(`PaneContentView`: 여러 항목 선택, 상태를 지키는 갱신, 이름 변경, 잘라내기 표시)은 `+Content.swift`에 있다.
+/// 끌어 놓기·이름 변경·잘라내기 표시는 칸이 넘겨 준 `interactions`로 목록·아이콘 보기와 같은 규칙을 따른다.
+final class ColumnViewController: NSViewController, ColumnNavigatingView {
     // MARK: - FileBrowsingView
 
     var onOpen: (([FileItem]) -> Void)?
     var onBack: (() -> Void)?
+    var onCancel: (() -> Bool)?
     var onSelectionChange: (() -> Void)?
+    /// 컬럼 보기는 화면 안에서 보기 설정을 바꾸지 않는다(계약을 맞추기 위해 둔다).
+    var onViewSettingsChange: ((ViewSettings) -> Void)?
     var contextMenu: NSMenu? {
         didSet { columns.forEach { $0.tableView.menu = contextMenu } }
     }
@@ -33,12 +40,14 @@ final class ColumnViewController: NSViewController, FileBrowsingView {
     var onColumnPathChange: ((URL) -> Void)?
     /// 컬럼을 읽지 못했을 때(상태 표시용).
     var onLoadError: ((URL, Error) -> Void)?
+    /// 컬럼 하나를 읽었을 때(그 컬럼의 폴더).
+    var onColumnLoad: ((URL) -> Void)?
     /// 컬럼 테이블을 새로 만들었을 때(끌어 놓기 형식 등록, 이름 바꾸기 준비 등).
     var onColumnTableCreated: ((NSTableView, URL) -> Void)?
-    /// 끌어 놓기를 맡는 쪽. 지정하면 모든 컬럼 테이블이 파일 URL 끌어 놓기를 받는다.
-    weak var dragDropDelegate: ColumnDragDropDelegate? {
-        didSet { columns.forEach { $0.dragDropDelegate = dragDropDelegate } }
-    }
+    /// 칸의 파일 조작 연결. 모든 컬럼 테이블이 이것으로 끌어 놓기를 하고 잘라낸 항목을 흐리게 그린다.
+    let interactions: FileItemInteractions
+    /// 검색 결과는 컬럼으로 보여 주지 않으므로(칸이 목록으로 바꾼다) 쓰지 않는다. 계약을 맞추기 위해 둔다.
+    var showsItemLocations = false
 
     // MARK: - 설정
 
@@ -79,13 +88,17 @@ final class ColumnViewController: NSViewController, FileBrowsingView {
     /// 마지막으로 알린(또는 칸이 정한) 현재 폴더.
     var reportedPath: URL?
     private(set) var rootURL: URL?
+    /// 마지막으로 적용한 보기 설정.
+    private(set) var viewSettings = ViewSettings(mode: .column)
 
     static let minColumnWidth: CGFloat = 120
     static let maxColumnWidth: CGFloat = 640
 
     /// - Parameter loader: 폴더를 읽는 함수. 백그라운드 스레드에서 불린다.
-    init(loader: @escaping BrowserColumn.Loader = { try DirectoryLoader().load($0, includeHidden: $1) }) {
+    init(loader: @escaping BrowserColumn.Loader = { try DirectoryLoader().load($0, includeHidden: $1) },
+         interactions: FileItemInteractions? = nil) {
         self.loader = loader
+        self.interactions = interactions ?? FileItemInteractions()
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -137,6 +150,7 @@ final class ColumnViewController: NSViewController, FileBrowsingView {
     /// 칸의 보기 설정 중 컬럼 보기에 해당하는 것(정렬, 글자 크기, 미리보기 컬럼)을 반영한다.
     /// 컬럼 보기에서 `showsPreview`는 "미리보기 컬럼 표시"다(보기 옵션 패널의 표기와 같다).
     func apply(_ settings: ViewSettings) {
+        viewSettings = settings
         if sortKey != settings.sortKey { sortKey = settings.sortKey }
         if sortAscending != settings.sortAscending { sortAscending = settings.sortAscending }
         if textSize != CGFloat(settings.textSize) { textSize = CGFloat(settings.textSize) }
@@ -167,25 +181,6 @@ final class ColumnViewController: NSViewController, FileBrowsingView {
             return column.tableView.selectedRowIndexes.contains(row) ? column.selectedItems : [clicked]
         }
         return selectedItems
-    }
-
-    /// 가장 깊은 폴더 컬럼의 항목을 바꾼다(칸이 그 폴더를 다시 읽었을 때). 선택은 URL로 유지한다.
-    func show(_ items: [FileItem]) {
-        columns.last?.setItems(items)
-    }
-
-    func select(_ url: URL) {
-        let parent = BrowserColumn.key(url.deletingLastPathComponent())
-        guard let index = columns.firstIndex(where: { BrowserColumn.key($0.directory) == parent }) else { return }
-        removeColumns(after: index)
-        reportedPath = columnPath
-        columns[index].select([url], notify: false)
-        if case .preview(let item) = ColumnFollower(selection: columns[index].selectedItems), showsPreviewColumn {
-            addPreview(item)
-        }
-        layoutColumns()
-        revealLastColumn()
-        onSelectionChange?()
     }
 
     func focus() {

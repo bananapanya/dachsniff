@@ -3,7 +3,7 @@ import FinderPlusCore
 
 // MARK: - 파일 작업 명령 (파일·편집 메뉴, 문맥 메뉴)
 //
-// 대상은 다른 명령과 같다: 선택되지 않은 행을 우클릭했으면 그 행, 아니면 선택 항목(`fileList.actionItems`).
+// 대상은 다른 명령과 같다: 선택되지 않은 항목을 우클릭했으면 그 항목, 아니면 선택 항목(`activeView.actionItems`).
 // 붙여넣기·새 폴더는 이 화면의 폴더에 한다. 검색 결과를 보는 동안에는 "이 폴더"가 없으므로 꺼진다.
 //
 // 오려두기·복사하기·붙여넣기·실행 취소는 표준 선택자(`cut:` 등)라 응답자 체인을 따른다.
@@ -19,7 +19,7 @@ extension BrowserViewController {
 
     @objc func renameSelectedItem(_ sender: Any?) {
         guard let item = singleActionItem else { return }
-        fileList.beginRenaming(item.url)
+        activeView.beginRenaming(item.url)
     }
 
     @objc func duplicateSelectedItems(_ sender: Any?) {
@@ -104,7 +104,7 @@ extension BrowserViewController {
     /// 파일 작업 메뉴면 켤지 여부, 아니면 nil. 글자를 편집하는 중에는 끈다(⌘⌫·F2가 입력란에 가도록).
     func validateFileCommand(_ menuItem: NSMenuItem) -> Bool? {
         guard let action = menuItem.action else { return nil }
-        let available = fileOperations != nil && !isEditingText && !fileList.isRenaming
+        let available = fileOperations != nil && !isEditingText && !interactions.isRenaming
         let hasFolder = available && !isShowingSearchResults
         switch action {
         case #selector(newFolderInCurrentDirectory(_:)):
@@ -135,17 +135,17 @@ extension BrowserViewController {
     // MARK: - 대상
 
     private var actionItemURLs: [URL] {
-        fileList.actionItems.map(\.url)
+        activeView.actionItems.map(\.url)
     }
 
     private var singleActionItem: FileItem? {
-        let items = fileList.actionItems
+        let items = activeView.actionItems
         return items.count == 1 ? items[0] : nil
     }
 
     /// Finder처럼 대상을 제목에 넣는다: "“a.txt” 압축", "3개 항목 압축".
     private var compressTitle: String {
-        let items = fileList.actionItems
+        let items = activeView.actionItems
         switch items.count {
         case 0: return "압축"
         case 1: return "“\(items[0].name)” 압축"

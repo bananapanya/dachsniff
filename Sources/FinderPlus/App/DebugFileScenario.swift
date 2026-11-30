@@ -114,19 +114,19 @@ final class DebugFileScenario {
     func select(_ names: [String], in index: Int) {
         let browser = browser(index)
         let urls = names.map { browser.currentURL.appendingPathComponent($0) }
-        browser.fileList.select(urls)
+        browser.activeView.select(urls)
         DebugSnapshot.log("  선택(칸 \(index + 1)): \(names.joined(separator: ", "))")
     }
 
     /// 목록이 보여 주는 항목(선택은 *, 잘라낸 항목은 ~)과 디스크의 실제 항목을 적는다.
     func logListing(_ index: Int) {
         let browser = browser(index)
-        let list = browser.fileList
-        let selected = Set(list.selectedItems.map(\.url.path))
-        let shown = list.items.map { item -> String in
+        let view = browser.activeView
+        let selected = Set(view.selectedItems.map(\.url.path))
+        let shown = view.items.map { item -> String in
             var name = item.name
             if selected.contains(item.url.path) { name = "*" + name }
-            if list.isCut?(item.url) == true { name += "~" }
+            if browser.interactions.isCut(item.url) { name += "~" }
             return name
         }
         let disk = ((try? FileManager.default.contentsOfDirectory(atPath: browser.currentURL.path)) ?? [])
@@ -189,5 +189,13 @@ final class DebugFileScenario {
             try? FileManager.default.removeItem(at: url)
             DebugSnapshot.log("휴지통 정리: \(url.lastPathComponent)")
         }
+    }
+}
+
+extension BrowserViewController {
+    /// 스냅샷 시나리오용: 목록 보기 화면(표에 직접 끌어 놓기를 부를 때). 목록 보기가 아니면 멈춘다.
+    var listView: FileListViewController {
+        guard let list = activeView as? FileListViewController else { fatalError("목록 보기가 아닙니다.") }
+        return list
     }
 }

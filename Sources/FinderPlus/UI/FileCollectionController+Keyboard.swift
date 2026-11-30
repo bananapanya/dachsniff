@@ -1,7 +1,8 @@
 import AppKit
 import FinderPlusCore
 
-/// 키 입력과 더블클릭: 목록 보기와 같은 규칙(Return 열기, Space 훑어보기, Delete 뒤로, 이름 앞부분으로 고르기).
+/// 키 입력과 더블클릭: 목록 보기와 같은 규칙(Return 열기, Space 훑어보기, Delete 뒤로, Esc 검색 닫기,
+/// 이름 앞부분으로 고르기).
 extension FileCollectionController {
     func handle(_ command: FileListKeyCommand) -> Bool {
         switch command {
@@ -12,6 +13,8 @@ extension FileCollectionController {
             previewService.toggle()
         case .back:
             onBack?()
+        case .cancel:
+            return onCancel?() ?? false
         }
         return true
     }

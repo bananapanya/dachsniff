@@ -25,6 +25,9 @@ final class FileRenameController: NSObject {
     /// 편집 중이거나 확인을 기다리는 중.
     var isActive: Bool { item != nil }
 
+    /// 편집 중인 입력란(시나리오가 보여 줄 상태를 적는 데 쓴다).
+    var activeField: NSTextField? { item == nil ? nil : field }
+
     // MARK: - 시작과 끝
 
     /// `field`에서 `item`의 이름 편집을 시작한다. `text`가 있으면 그 글자로 시작한다(검사에 걸려 돌아온 경우).

@@ -5,7 +5,7 @@ import FinderPlusCore
 
 extension FileListViewController: NSTableViewDataSource {
     func numberOfRows(in tableView: NSTableView) -> Int {
-        itemCount
+        rows.count
     }
 
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
@@ -18,12 +18,24 @@ extension FileListViewController: NSTableViewDataSource {
 
 extension FileListViewController: NSTableViewDelegate {
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if let section = rows.header(at: row) {
+            return tableColumn == nil ? headerCell(for: section) : nil
+        }
         guard let item = item(at: row),
               let column = columns.listColumn(for: tableColumn) else { return nil }
 
         let cell = dequeueCell(for: column)
         configure(cell, column: column, item: item)
         return cell
+    }
+
+    /// 그룹 머리글 줄은 컬럼을 가로질러 한 칸으로 그린다(`viewFor`가 컬럼 없이 불린다).
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+        rows.header(at: row) != nil
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        rows.header(at: row) == nil
     }
 
     func tableView(_ tableView: NSTableView, shouldReorderColumn columnIndex: Int, toColumn newColumnIndex: Int) -> Bool {
@@ -61,13 +73,24 @@ extension FileListViewController: NSTableViewDelegate {
 
     private func configure(_ cell: NSTableCellView, column: ListColumn, item: FileItem) {
         cell.textField?.stringValue = formatter.text(for: column, item)
+        cell.textField?.font = listFont
         if column == .name {
             cell.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
             cell.toolTip = showsItemLocations ? item.url.deletingLastPathComponent().path : nil
         }
         cell.textField?.textColor = column == .name ? .labelColor : .secondaryLabelColor
         // 숨김 항목과 잘라낸(⌘X) 항목은 흐리게 그린다(Finder와 같다).
-        let isDimmed = item.isHidden || (isCut?(item.url) ?? false)
+        let isDimmed = item.isHidden || interactions.isCut(item.url)
         cell.alphaValue = isDimmed ? 0.5 : 1
+    }
+
+    private func headerCell(for section: ItemSection) -> NSView {
+        let identifier = NSUserInterfaceItemIdentifier("groupHeader")
+        let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView
+            ?? FileCellFactory.makeCell(identifier: identifier, hasIcon: false, alignment: .left)
+        cell.textField?.font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize)
+        cell.textField?.textColor = .secondaryLabelColor
+        cell.textField?.stringValue = "\(section.title)  \(section.items.count)개"
+        return cell
     }
 }
