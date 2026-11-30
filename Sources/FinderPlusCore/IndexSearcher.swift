@@ -1,0 +1,228 @@
+import Foundation
+
+/// 인덱스 배열을 포인터로 본 것. 읽기 잠금을 잡은 동안만 유효하다.
+struct IndexScanView {
+    let flags: UnsafePointer<UInt8>
+    let foldOffset: UnsafePointer<UInt32>
+    let foldLength: UnsafePointer<UInt16>
+    let depth: UnsafePointer<UInt8>
+    let parent: UnsafePointer<UInt32>
+    let size: UnsafePointer<Int64>
+    let modified: UnsafePointer<Int64>
+    let bytes: UnsafePointer<UInt8>
+    let count: Int
+}
+
+extension IndexStore {
+    func withScanView<T>(_ body: (IndexScanView) throws -> T) rethrows -> T {
+        precondition(slotCount > 0, "빈 인덱스는 훑지 않는다")
+        return try flags.withUnsafeBufferPointer { flags in
+            try foldOffset.withUnsafeBufferPointer { foldOffset in
+                try foldLength.withUnsafeBufferPointer { foldLength in
+                    try depth.withUnsafeBufferPointer { depth in
+                        try parent.withUnsafeBufferPointer { parent in
+                            try size.withUnsafeBufferPointer { size in
+                                try modified.withUnsafeBufferPointer { modified in
+                                    try bytes.withUnsafeBufferPointer { bytes in
+                                        try body(IndexScanView(
+                                            flags: flags.baseAddress!,
+                                            foldOffset: foldOffset.baseAddress!,
+                                            foldLength: foldLength.baseAddress!,
+                                            depth: depth.baseAddress!,
+                                            parent: parent.baseAddress!,
+                                            size: size.baseAddress!,
+                                            modified: modified.baseAddress!,
+                                            bytes: bytes.baseAddress!,
+                                            count: flags.count
+                                        ))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 인덱스 전체를 여러 스레드로 나눠 훑는다. 호출자가 읽기 잠금을 잡고 부른다.
+enum IndexSearcher {
+    static let chunkSize = 32_768
+
+    private struct ChunkResult {
+        var count = 0
+        var top: TopKeys
+        var cancelled = false
+    }
+
+    static func search(_ query: SearchQuery, in store: IndexStore, cancellation: SearchCancellation?) throws -> SearchPage {
+        let started = DispatchTime.now()
+        let compiled = CompiledQuery(query, store: store)
+        let offset = max(0, query.offset)
+        let limit = max(0, query.limit)
+        guard !compiled.scopeMissing, store.slotCount > 0 else { return SearchPage(totalCount: 0, offset: offset, hits: [], elapsed: 0) }
+
+        // 낱말을 한 버퍼에 모아 포인터 하나로 넘긴다.
+        var termBytes: [UInt8] = []
+        var termRanges: [Range<Int>] = []
+        for term in compiled.terms {
+            termRanges.append(termBytes.count..<termBytes.count + term.count)
+            termBytes.append(contentsOf: term)
+        }
+        termBytes.append(0)
+
+        let keepCount = limit > Int.max - offset ? Int.max : offset + limit
+        let (total, keys) = try store.withScanView { view -> (Int, [RankKey]) in
+            let chunkCount = (view.count + chunkSize - 1) / chunkSize
+            var results = [ChunkResult](repeating: ChunkResult(top: TopKeys(capacity: keepCount)), count: chunkCount)
+            termBytes.withUnsafeBufferPointer { terms in
+                let scanner = ChunkScanner(
+                    view: view, query: compiled, terms: terms.baseAddress!, termRanges: termRanges,
+                    cancellation: cancellation
+                )
+                results.withUnsafeMutableBufferPointer { slots in
+                    DispatchQueue.concurrentPerform(iterations: chunkCount) { chunk in
+                        let start = chunk * chunkSize
+                        let range = start..<min(start + chunkSize, view.count)
+                        scanner.scan(range, into: &slots[chunk])
+                    }
+                }
+            }
+            if results.contains(where: \.cancelled) || cancellation?.isCancelled == true {
+                throw SearchError.cancelled
+            }
+            let merged = results.flatMap(\.top.keys).sorted()
+            return (results.reduce(0) { $0 + $1.count }, merged)
+        }
+
+        let pageKeys = keys.dropFirst(offset).prefix(limit)
+        let hits = pageKeys.map { makeHit($0, store: store, compiled: compiled) }
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1e9
+        return SearchPage(totalCount: total, offset: offset, hits: hits, elapsed: elapsed)
+    }
+
+    private static func makeHit(_ key: RankKey, store: IndexStore, compiled: CompiledQuery) -> SearchHit {
+        let entry = FileIndex.makeEntry(store, key.id)
+        let match: SearchHit.Match
+        if case .relevance = compiled.sort {
+            match = SearchHit.Match(rawValue: Int(key.primary >> 62)) ?? .substring
+        } else {
+            match = ChunkScanner.matchClass(of: key.id, store: store, compiled: compiled)
+        }
+        return SearchHit(
+            id: entry.id, name: entry.name, path: store.path(of: key.id),
+            isDirectory: entry.isDirectory, isSymlink: entry.isSymlink, isHidden: entry.isHidden,
+            size: entry.size, modificationDate: entry.modificationDate, match: match
+        )
+    }
+
+    private struct ChunkScanner {
+        let view: IndexScanView
+        let query: CompiledQuery
+        let terms: UnsafePointer<UInt8>
+        let termRanges: [Range<Int>]
+        let cancellation: SearchCancellation?
+
+        func scan(_ range: Range<Int>, into result: inout ChunkResult) {
+            let skipMask = EntryFlags.root.rawValue | (query.includeHidden ? 0 : EntryFlags.hidden.rawValue)
+            let live = EntryFlags.live.rawValue
+            let directory = EntryFlags.directory.rawValue
+            for index in range {
+                if index & 4095 == 0, cancellation?.isCancelled == true {
+                    result.cancelled = true
+                    return
+                }
+                let flags = view.flags[index]
+                guard flags & live != 0, flags & skipMask == 0 else { continue }
+                switch query.kind {
+                case .any: break
+                case .filesOnly: if flags & directory != 0 { continue }
+                case .foldersOnly: if flags & directory == 0 { continue }
+                }
+                let length = Int(view.foldLength[index])
+                let name = view.bytes + Int(view.foldOffset[index])
+                guard matchesTerms(name, length), matchesExtension(name, length), isInScope(index) else { continue }
+                result.count += 1
+                result.top.offer(key(index, name, length))
+            }
+        }
+
+        @inline(__always)
+        private func matchesTerms(_ name: UnsafePointer<UInt8>, _ length: Int) -> Bool {
+            for range in termRanges {
+                if range.count > length { return false }
+                if memmem(name, length, terms + range.lowerBound, range.count) == nil { return false }
+            }
+            return true
+        }
+
+        @inline(__always)
+        private func matchesExtension(_ name: UnsafePointer<UInt8>, _ length: Int) -> Bool {
+            guard !query.extensions.isEmpty else { return true }
+            for ext in query.extensions where ext.count <= length {
+                if ext.withUnsafeBufferPointer({ memcmp(name + length - $0.count, $0.baseAddress!, $0.count) }) == 0 {
+                    return true
+                }
+            }
+            return false
+        }
+
+        @inline(__always)
+        private func isInScope(_ index: Int) -> Bool {
+            guard let scope = query.scope else { return true }
+            var current = view.parent[index]
+            while current != IndexStore.none {
+                if current == scope { return true }
+                current = view.parent[Int(current)]
+            }
+            return false
+        }
+
+        private func key(_ index: Int, _ name: UnsafePointer<UInt8>, _ length: Int) -> RankKey {
+            let id = UInt32(index)
+            let namePrefix = RankKey.prefixValue(name, count: length)
+            switch query.sort {
+            case .relevance:
+                let match = UInt64(Self.matchClass(name, length, query).rawValue)
+                let depth = UInt64(view.depth[index])
+                let primary = match << 62 | depth << 54 | UInt64(min(length, 0xFFFF)) << 38
+                return RankKey(primary: primary, secondary: namePrefix, id: id)
+            case .name(let ascending):
+                let rest = RankKey.prefixValue(name, count: length, skip: 8)
+                return ascending
+                    ? RankKey(primary: namePrefix, secondary: rest, id: id)
+                    : RankKey(primary: ~namePrefix, secondary: ~rest, id: id)
+            case .modificationDate(let ascending):
+                return RankKey(primary: RankKey.ordered(view.modified[index], ascending: ascending), secondary: namePrefix, id: id)
+            case .size(let ascending):
+                return RankKey(primary: RankKey.ordered(view.size[index], ascending: ascending), secondary: namePrefix, id: id)
+            }
+        }
+
+        /// 정확히 같음(확장자를 뗀 이름이 같아도 포함) → 앞부분 일치 → 부분 일치.
+        static func matchClass(_ name: UnsafePointer<UInt8>, _ length: Int, _ query: CompiledQuery) -> SearchHit.Match {
+            guard let lead = query.leadTerm else { return .exact }
+            return lead.withUnsafeBufferPointer { term -> SearchHit.Match in
+                let termLength = term.count
+                guard termLength <= length, memcmp(name, term.baseAddress!, termLength) == 0 else { return .substring }
+                if query.terms.count == 1 {
+                    if termLength == length { return .exact }
+                    if name[termLength] == UInt8(ascii: "."),
+                       !UnsafeBufferPointer(start: name + termLength + 1, count: length - termLength - 1)
+                           .contains(UInt8(ascii: ".")) {
+                        return .exact
+                    }
+                }
+                return .prefix
+            }
+        }
+
+        static func matchClass(of id: UInt32, store: IndexStore, compiled: CompiledQuery) -> SearchHit.Match {
+            let index = Int(id)
+            let start = Int(store.foldOffset[index])
+            let length = Int(store.foldLength[index])
+            return store.bytes.withUnsafeBufferPointer { matchClass($0.baseAddress! + start, length, compiled) }
+        }
+    }
+}
