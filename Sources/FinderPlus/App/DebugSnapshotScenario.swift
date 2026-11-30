@@ -1,0 +1,95 @@
+import AppKit
+import FinderPlusCore
+
+/// 스냅샷 모드의 창 배치. `FINDERPLUS_SNAPSHOT_SCENARIO`로 고른다.
+///
+/// 저장된 작업 공간은 읽지 않고 여기서 만든 상태로 창을 띄운다(사용자 상태를 건드리지 않기 위해).
+enum DebugSnapshotScenario: String {
+    /// 칸 하나, 탭 하나(첫 실행과 같다).
+    case single
+    /// 왼쪽 칸(탭 3개)과, 위아래로 나뉜 오른쪽 칸 둘(탭 2개씩). 오른쪽 아래 칸이 활성이다.
+    case threePanes = "three-panes"
+    /// `single`로 띄운 뒤 메뉴 명령과 같은 경로로 탭·분할을 바꾼다. 다시 그리기(diff)를 확인한다.
+    case commands
+    /// `commands` 뒤에 칸 C의 마지막 탭을 닫아 칸을 없애고(위아래 분할이 접힌다) 크기를 균등하게 한다.
+    case commandsClose = "commands-close"
+    /// 사이드바를 접은 칸 하나로 띄운 뒤 오른쪽으로 분할한다(칸 하나 → 분할로 바뀌는 다시 그리기 확인).
+    case sidebarHidden = "sidebar-hidden"
+
+    /// 띄울 작업 공간. `start`는 첫 탭의 폴더다.
+    func workspace(start: URL) -> WorkspaceState {
+        switch self {
+        case .single, .commands, .commandsClose:
+            return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: start))])
+        case .threePanes:
+            return WorkspaceState(windows: [WindowState(layout: threePaneLayout(start: start), sidebarWidth: 230)])
+        case .sidebarHidden:
+            return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: start), isSidebarVisible: false)])
+        }
+    }
+
+    /// 창을 띄운 뒤 할 일.
+    func perform(on controller: BrowserWindowController) {
+        if self == .sidebarHidden {
+            controller.splitPaneRight(nil)
+            return
+        }
+        guard self == .commands || self == .commandsClose else { return }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+
+        controller.newBrowserTab(nil)                       // 칸 A: 탭 2개
+        controller.sidebar.onSelect?(home)                  // 사이드바 클릭 → 활성 탭 이동
+        controller.splitPaneRight(nil)                      // 칸 B (활성)
+        controller.splitPaneDown(nil)                       // 칸 B 아래에 칸 C (활성)
+        controller.sidebar.onOpenInNewTab?(Self.folder("/Applications"))   // 칸 C: 탭 2개
+        let movingTab = controller.layout.activeTab.id
+        controller.focusPreviousPane(nil)                   // 칸 B 활성
+        let paneB = controller.layout.activePaneID
+        controller.paneArea.onDropTab?(movingTab, paneB, 0) // C의 탭을 B 맨 앞으로 끌어 놓기
+        if let outer = controller.layout.root.split, let splitView = Self.splitView(outer.id, in: controller.paneArea.view) {
+            // 구분선 끌기: 마우스로 끌 때와 같은 경로로 옮기고, 모델이 따라오는지 본다.
+            splitView.moveDivider(0, to: (splitView.bounds.width * 0.35).rounded())
+        }
+        controller.selectBrowserTabByNumber(nil)            // tag 없음: 아무 일도 없어야 한다
+        controller.showNextBrowserTab(nil)                  // B: 다음 탭
+        guard self == .commandsClose else { return }
+
+        controller.focusNextPane(nil)                       // 칸 C 활성
+        controller.closeBrowserTab(nil)                     // C의 마지막 탭 → 칸 C 닫힘, B 활성
+        controller.equalizePaneSizes(nil)
+    }
+
+    private func threePaneLayout(start: URL) -> PaneLayout {
+        var layout = PaneLayout(url: start)
+        let left = layout.activePaneID
+        layout.addTab(url: Self.folder("/Applications"), selecting: false)
+        layout.addTab(url: FileManager.default.homeDirectoryForCurrentUser, selecting: false)
+
+        guard let right = layout.splitPane(left, axis: .sideBySide, url: Self.folder("/System"), activate: false) else {
+            return layout
+        }
+        layout.addTab(url: Self.folder("/Library"), toPane: right)
+        guard let bottom = layout.splitPane(right, axis: .stacked, url: Self.folder("/usr")) else { return layout }
+        layout.addTab(url: Self.folder("/Users"), toPane: bottom, selecting: false)
+
+        if let outer = layout.root.split {
+            layout.setFractions([0.42, 0.58], forSplit: outer.id)
+        }
+        if let inner = layout.parentSplit(of: bottom) {
+            layout.setFractions([0.6, 0.4], forSplit: inner.id)
+        }
+        return layout
+    }
+
+    private static func splitView(_ id: UUID, in view: NSView) -> PaneSplitView? {
+        if let splitView = view as? PaneSplitView, splitView.splitID == id { return splitView }
+        for subview in view.subviews {
+            if let found = splitView(id, in: subview) { return found }
+        }
+        return nil
+    }
+
+    private static func folder(_ path: String) -> URL {
+        URL(fileURLWithPath: path, isDirectory: true)
+    }
+}

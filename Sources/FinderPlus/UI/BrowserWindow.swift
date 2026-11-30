@@ -1,0 +1,46 @@
+import AppKit
+
+/// 탐색 창. 활성 칸을 따라가기 위해 클릭·포커스 변화를 창 컨트롤러에 알리고,
+/// 포커스가 칸 밖(사이드바 등)에 있어도 탐색 메뉴가 활성 칸에 가도록 액션을 넘긴다.
+final class BrowserWindow: NSWindow {
+    /// 마우스 단추를 누르기 직전(창 좌표). 누른 칸을 활성으로 만드는 데 쓴다.
+    var onMouseDown: ((NSPoint) -> Void)?
+    /// 마우스 단추를 누른 처리가 끝난 뒤. 포커스가 활성 칸 밖에 남았으면 옮기는 데 쓴다.
+    var onMouseDownHandled: ((NSPoint) -> Void)?
+    /// 첫 응답자가 바뀐 뒤.
+    var onFirstResponderChange: ((NSResponder?) -> Void)?
+    /// 응답자 체인에서 처리하지 못한 액션을 받을 대상(활성 칸의 탐색 화면).
+    var fallbackActionTarget: (() -> NSResponder?)?
+    /// ⌃Tab / ⌃⇧Tab. 키 처리 순서와 상관없이 탭 전환이 되도록 창에서 먼저 받는다.
+    var onControlTab: ((_ backwards: Bool) -> Void)?
+
+    override func sendEvent(_ event: NSEvent) {
+        let isMouseDown = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+        if isMouseDown { onMouseDown?(event.locationInWindow) }
+        super.sendEvent(event)
+        if isMouseDown { onMouseDownHandled?(event.locationInWindow) }
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let changed = super.makeFirstResponder(responder)
+        if changed { onFirstResponderChange?(firstResponder) }
+        return changed
+    }
+
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if let target = fallbackActionTarget?(), target.responds(to: action) {
+            return target
+        }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let tabKeyCode: UInt16 = 48
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.keyCode == tabKeyCode, modifiers == .control || modifiers == [.control, .shift], let onControlTab {
+            onControlTab(modifiers.contains(.shift))
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}

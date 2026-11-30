@@ -23,17 +23,35 @@ open build/FinderPlus.app
 | `FileItemSorter` | 정렬 (폴더 우선) |
 | `NavigationHistory` | 뒤로/앞으로 이력 |
 | `PathResolver` | 입력 경로 검증·변환 |
+| `PaneLayout` (`Pane`, `PaneSplit`, `PaneNode`, `PaneTab`) | 창 하나의 N분할 트리, 칸마다의 탭, 활성 칸, 분할 비율 |
+| `WorkspaceState`, `WindowState`, `PaneLayoutStore` | 모든 창의 배치·사이드바·창 위치 저장/복원, 사라진 폴더는 홈으로 |
+| `PaneGeometry` | 분할 비율 ↔ 포인트, 탭을 놓을 위치 계산 |
+| `FavoritesStore` | 즐겨찾기 저장/복원 |
+| `VolumeLister`, `VolumeInfo` | 마운트된 볼륨 목록 |
+| `ColumnLayout`, `ColumnLayoutStore` | 목록 컬럼 표시·순서·너비·정렬 저장 |
 | `Sources/FinderPlus/App` | 앱 시작, 메인 메뉴 |
-| `Sources/FinderPlus/Services` | 설정, 외부 앱 실행, Quick Look |
-| `Sources/FinderPlus/UI` | 창, 탐색 화면, 목록, 경로 바 |
+| `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시) |
+| `Sources/FinderPlus/Services` | 설정, 외부 앱 실행, Quick Look, 볼륨 감시(`VolumeMonitor`) |
+| `Sources/FinderPlus/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 목록, 경로 바 |
+| `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적 |
+| `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
+| `SidebarViewController` | 사이드바(즐겨찾기·위치) 표시와 선택 |
+| `PaneAreaViewController` | 분할 트리를 중첩 분할 뷰로 그림. 탭 id별 탐색 화면을 살려 둠 |
+| `PaneSplitView` | 분할 노드 하나. 비율대로 배치, 구분선 끌기를 모델에 알림 |
+| `PaneViewController` | 칸 하나: 탭 막대 + 선택된 탭의 탐색 화면 |
+| `TabBarView`, `TabItemView` | 탭 막대와 탭: 선택, 닫기, 끌어서 순서 바꾸기·다른 칸으로 옮기기 |
+| `BrowserViewController` | 탐색 화면 하나(경로 바 + 목록 + 상태). 탭 하나가 이 컨트롤러 하나 |
+| `FileListViewController`, `FileListColumns` | 파일 목록과 컬럼 구성 |
 
-`BrowserViewController`가 탐색 화면 하나를 조율한다. 2단계의 분할에서는 이 컨트롤러가 분할 한 칸이 된다.
+모델이 유일한 원본이다. 사용자 동작은 `BrowserWindowController.update`로 `PaneLayout`을 바꾸고, 칸 영역은 바뀐 레이아웃과 지금 뷰를 id로 맞춰 바뀐 곳만 다시 그린다.
 
 ## 단축키
 
 | 동작 | 키 |
 |---|---|
 | 열기 | Return, 더블클릭, ⌘↓ |
+| 새 탭에서 열기 (폴더) | ⌘-더블클릭, 문맥 메뉴 |
+| 오른쪽 분할에서 열기 (폴더) | 문맥 메뉴, 파일 메뉴 |
 | 상위 폴더 | ⌘↑ |
 | 뒤로 / 앞으로 | Delete 또는 ⌘[ / ⌘] |
 | 경로 입력 | ⌘L, 경로 바의 빈 곳 클릭 |
@@ -43,6 +61,21 @@ open build/FinderPlus.app
 | 숨김 파일 보기 | ⇧⌘. |
 | 새로 고침 | ⌘R |
 | 홈 | ⇧⌘H |
+| 즐겨찾기에 추가 (선택한 폴더, 없으면 현재 폴더) | ⌃⌘T |
+| 사이드바 가리기/보기 | ⌃⌘S |
+| 새 윈도우 | ⌘N |
+| 새 탭 (현재 폴더) | ⌘T, 탭 막대의 + 또는 빈 곳 두 번 클릭 |
+| 탭 닫기 (마지막 탭이면 칸, 마지막 칸이면 창을 닫음) | ⌘W, 탭의 × 또는 가운데 단추 클릭 |
+| 윈도우 닫기 | ⇧⌘W |
+| 다음 탭 / 이전 탭 | ⌃Tab / ⌃⇧Tab |
+| 탭 1–8 / 마지막 탭 | ⌘1–⌘8 / ⌘9 |
+| 오른쪽으로 분할 / 아래로 분할 | ⌘\\ / ⌥⌘\\ |
+| 칸 닫기 | ⌃⌘W |
+| 다음 칸 / 이전 칸 | ⌥⌘→ / ⌥⌘← |
+| 칸 크기 균등하게 | ⌥⌘= |
+
+탭은 끌어서 순서를 바꾸고, 다른 칸의 탭 막대에 놓으면 그 칸으로 옮긴다. 칸 사이 구분선은 끌어서 크기를 바꾼다.
+창 배치(분할, 탭의 폴더, 활성 칸, 크기, 사이드바, 창 위치)는 종료할 때 저장하고 다음 실행 때 복원한다.
 
 터미널 앱 변경(iTerm2 예):
 
@@ -62,7 +95,7 @@ defaults write local.finderplus.FinderPlus terminalBundleID com.googlecode.iterm
 | 단계 | 동등 (Finder에 있는 것) | 플러스 (불편 해소·추가) |
 |---|---|---|
 | 1. 뼈대 (완료) | 목록 보기, 탐색, 아이콘, Quick Look | 편집 가능한 경로 바, 터미널 열기, 폴더 우선 정렬, Return으로 열기 |
-| 2. 창 구조 | 사이드바(즐겨찾기·볼륨), 탭, 목록 컬럼 설정 | 자유 리사이징 N분할, 레이아웃 복원 |
+| 2. 창 구조 (완료) | 사이드바(즐겨찾기·볼륨), 탭, 목록 컬럼 설정 | 자유 리사이징 N분할, 레이아웃 복원 |
 | 3. 파일 작업 | 복사·이동·이름 변경·새 폴더·복제·별칭·압축·휴지통, 드래그앤드롭, 실행 취소 | 잘라내기/붙여넣기(⌘X/⌘V), 작업 큐·진행률·충돌 처리 |
 | 4. 검색 | Spotlight 검색(내용 포함) | 퀵서치: 자체 파일명 인덱스 |
 | 5. 보기 | 아이콘·컬럼·갤러리 보기, 썸네일, 보기 옵션(정렬·그룹·크기), 미리보기 패널, 실시간 갱신 | 폴더별 보기 기억, 경로 자동완성 |
@@ -79,10 +112,6 @@ defaults write local.finderplus.FinderPlus terminalBundleID com.googlecode.iterm
 
 | 단계 | 모듈 | 책임 |
 |---|---|---|
-| 2 | `SidebarViewController` | 사이드바 표시와 선택 |
-| 2 | `FavoritesStore` | 즐겨찾기 저장/복원 |
-| 2 | `VolumeMonitor` | 볼륨 마운트·해제 감지 |
-| 2 | `PaneLayoutStore` | 분할 트리, 탭, 크기 상태 저장/복원 |
 | 3 | `FileOperationQueue` | 복사·이동·휴지통, 진행률, 충돌 처리, 실행 취소 |
 | 3 | `PasteboardService` | 잘라내기·복사·붙여넣기 (Finder와 호환) |
 | 4 | `FileIndex` | 파일명 인메모리 인덱스, 스냅샷 저장/복원 |

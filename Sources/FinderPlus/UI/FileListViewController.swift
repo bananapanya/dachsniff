@@ -5,6 +5,8 @@ import FinderPlusCore
 /// 파일 목록 표시, 정렬, 선택.
 final class FileListViewController: NSViewController {
     var onOpen: (([FileItem]) -> Void)?
+    /// ⌘-더블클릭. 없으면 `onOpen`으로 연다.
+    var onOpenInNewTab: (([FileItem]) -> Void)?
     var onBack: (() -> Void)?
     var onSelectionChange: (() -> Void)?
     var contextMenu: NSMenu? {
@@ -153,7 +155,12 @@ final class FileListViewController: NSViewController {
 
     @objc private func openClickedRow() {
         guard let item = item(at: tableView.clickedRow) else { return }
-        onOpen?([item])
+        let commandHeld = NSApp.currentEvent?.modifierFlags.contains(.command) == true
+        if commandHeld, let onOpenInNewTab {
+            onOpenInNewTab([item])
+        } else {
+            onOpen?([item])
+        }
     }
 
     private func handle(_ command: FileListKeyCommand) -> Bool {

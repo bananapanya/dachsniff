@@ -34,10 +34,26 @@ swift build && FINDERPLUS_SNAPSHOT=/tmp/finderplus.png FINDERPLUS_START_PATH=/Ap
 ```
 
 - 창 내용을 PNG로 저장하고 스스로 종료한다. 저장한 PNG를 열어 확인한다.
+- 창 제목, 칸별 크기(포인트)와 탭(선택된 탭은 `[ ]`, 활성 칸은 `*`), 분할 비율, 사이드바 상태를 표준 오류에 적는다.
 - `FINDERPLUS_SNAPSHOT_DELAY`(초, 기본 1.5)로 대기 시간을 바꾼다.
+- `FINDERPLUS_SNAPSHOT_APPEARANCE`를 `light` 또는 `dark`로 주면 그 외관으로 찍는다. 없으면 시스템 설정을 따른다.
+- `FINDERPLUS_SNAPSHOT_SCENARIO`로 창 배치를 고른다(`App/DebugSnapshotScenario.swift`). `FINDERPLUS_START_PATH`는 첫 탭의 폴더다.
+
+| 시나리오 | 내용 |
+|---|---|
+| `single` (기본) | 칸 하나, 탭 하나. 첫 실행과 같다. |
+| `three-panes` | 왼쪽 칸(탭 3개) + 위아래로 나뉜 오른쪽 칸 둘(탭 2개씩), 비율 0.42/0.58·0.6/0.4, 사이드바 너비 230. 오른쪽 아래 칸이 활성. |
+| `commands` | `single`에서 시작해 메뉴 명령과 같은 경로로 새 탭, 사이드바 이동, 오른쪽·아래 분할, 탭 끌어 놓기, 구분선 끌기, 다음 탭을 차례로 한다. |
+| `commands-close` | `commands` 뒤에 칸의 마지막 탭을 닫아 칸을 없애고 크기를 균등하게 한다. |
+| `sidebar-hidden` | 사이드바를 접은 칸 하나로 띄운 뒤 오른쪽으로 분할한다(칸 하나 → 분할 다시 그리기 확인). |
+
+```bash
+FINDERPLUS_SNAPSHOT=/tmp/three.png FINDERPLUS_SNAPSHOT_SCENARIO=three-panes FINDERPLUS_SNAPSHOT_APPEARANCE=dark "$(swift build --show-bin-path)/FinderPlus"
+```
+
 - PNG는 레티나 해상도라 크다. 열기 전에 `sips -Z 1200 파일.png`으로 줄인다.
 - 상태 파일은 `AppStorage.fileURL(_:)`, 설정은 `AppStorage.defaults`를 쓴다. 스냅샷 모드에서는 이 둘이 임시 위치를 가리킨다.
-- 스냅샷 모드에서는 저장된 레이아웃·설정을 읽지도 쓰지도 않게 한다(사용자 설정을 건드리지 않기 위해).
+- 스냅샷 모드에서는 저장된 레이아웃·설정을 읽지도 쓰지도 않게 한다(사용자 설정을 건드리지 않기 위해). 창 배치는 시나리오로만 정하고 `workspace.json`은 읽지도 쓰지도 않는다.
 - 그 밖의 방법으로 앱을 띄우거나(`open`), 사용자의 실제 파일을 옮기거나 지우는 검증은 하지 않는다. 파일을 바꾸는 검증은 임시 디렉터리 안에서만 한다.
 
 ## 작업 범위와 보고
