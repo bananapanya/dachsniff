@@ -7,7 +7,40 @@ import FinderPlusCore
 // 창이 활성 칸의 컨트롤러로 넘겨 준다(`BrowserWindow.supplementalTarget`).
 
 extension BrowserViewController {
+    /// 폴더 하나면 들어가고(검색 중이면 검색이 끝난다), 그 외에는 파일을 기본 앱으로 연다.
+    func open(_ items: [FileItem]) {
+        if items.count == 1, let folder = items.first, folder.isBrowsable {
+            navigate(to: folder.url)
+            return
+        }
+        for item in items where !item.isBrowsable {
+            launcher.open(item.url)
+        }
+    }
+
+    /// 폴더는 각각 새 탭에서, 파일은 기본 앱으로 연다. 새 탭을 열 수 없으면 일반 열기와 같다.
+    func openInNewTabs(_ items: [FileItem]) {
+        guard let onOpenInNewTab else {
+            open(items)
+            return
+        }
+        for item in items {
+            if item.isBrowsable {
+                onOpenInNewTab(item.url)
+            } else {
+                launcher.open(item.url)
+            }
+        }
+    }
+
+    // MARK: - 탐색
+
+    /// 검색 막대가 떠 있으면 검색을 닫고 폴더로 돌아간다(Finder에서 검색이 이력 한 칸인 것과 같다).
     @objc func goBack(_ sender: Any?) {
+        if isSearchBarVisible {
+            closeSearch()
+            return
+        }
         let from = history.current
         guard history.goBack() != nil else { return }
         showCurrentDirectory(selecting: from)
@@ -91,6 +124,8 @@ extension BrowserViewController {
         menu.addItem(makeContextItem("새 탭에서 열기", #selector(openSelectionInNewTab(_:))))
         menu.addItem(makeContextItem("오른쪽 분할에서 열기", #selector(openSelectionInSplit(_:))))
         menu.addItem(makeContextItem("터미널에서 열기", #selector(openTerminalForSelection(_:))))
+        // 검색 결과에서만 보인다(검사에서 숨긴다).
+        menu.addItem(makeContextItem("상위 폴더에서 보기", #selector(revealInEnclosingFolder(_:))))
         menu.addItem(.separator())
         fileCommandContextItems(make: makeContextItem).forEach(menu.addItem)
         menu.addItem(.separator())
@@ -141,7 +176,12 @@ extension BrowserViewController: NSMenuItemValidation {
 
         switch action {
         case #selector(goBack(_:)):
-            return history.canGoBack
+            return history.canGoBack || isSearchBarVisible
+        case #selector(findInPane(_:)):
+            return true
+        case #selector(revealInEnclosingFolder(_:)):
+            if menuItem.menu === fileList.contextMenu { menuItem.isHidden = !isShowingSearchResults }
+            return isShowingSearchResults && !fileList.actionItems.isEmpty
         case #selector(goForward(_:)):
             return history.canGoForward
         case #selector(goUp(_:)):

@@ -63,6 +63,7 @@ extension FileListViewController: NSTableViewDelegate {
         cell.textField?.stringValue = formatter.text(for: column, item)
         if column == .name {
             cell.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
+            cell.toolTip = showsItemLocations ? item.url.deletingLastPathComponent().path : nil
         }
         cell.textField?.textColor = column == .name ? .labelColor : .secondaryLabelColor
         // 숨김 항목과 잘라낸(⌘X) 항목은 흐리게 그린다(Finder와 같다).

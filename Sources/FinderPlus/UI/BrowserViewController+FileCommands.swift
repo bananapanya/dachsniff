@@ -4,7 +4,7 @@ import FinderPlusCore
 // MARK: - 파일 작업 명령 (파일·편집 메뉴, 문맥 메뉴)
 //
 // 대상은 다른 명령과 같다: 선택되지 않은 행을 우클릭했으면 그 행, 아니면 선택 항목(`fileList.actionItems`).
-// 붙여넣기·새 폴더는 이 화면의 폴더에 한다.
+// 붙여넣기·새 폴더는 이 화면의 폴더에 한다. 검색 결과를 보는 동안에는 "이 폴더"가 없으므로 꺼진다.
 //
 // 오려두기·복사하기·붙여넣기·실행 취소는 표준 선택자(`cut:` 등)라 응답자 체인을 따른다.
 // 경로 입력란이나 이름 입력란을 편집하는 중에는 그 입력란이 먼저 받으므로 글자 편집이 그대로 된다.
@@ -13,6 +13,7 @@ extension BrowserViewController {
     // MARK: - 파일 메뉴
 
     @objc func newFolderInCurrentDirectory(_ sender: Any?) {
+        guard !isShowingSearchResults else { return NSSound.beep() }
         perform(.newFolder(in: currentURL, name: nil), renameResult: true)
     }
 
@@ -69,7 +70,7 @@ extension BrowserViewController {
     }
 
     private func paste(forceMove: Bool) {
-        guard let pasteboard = fileOperations?.pasteboard,
+        guard !isShowingSearchResults, let pasteboard = fileOperations?.pasteboard,
               let transfer = pasteboard.pendingTransfer(forceMove: forceMove) else {
             NSSound.beep()
             return
@@ -104,9 +105,10 @@ extension BrowserViewController {
     func validateFileCommand(_ menuItem: NSMenuItem) -> Bool? {
         guard let action = menuItem.action else { return nil }
         let available = fileOperations != nil && !isEditingText && !fileList.isRenaming
+        let hasFolder = available && !isShowingSearchResults
         switch action {
         case #selector(newFolderInCurrentDirectory(_:)):
-            return available
+            return hasFolder
         case #selector(renameSelectedItem(_:)):
             return available && singleActionItem != nil
         case #selector(compressSelectedItems(_:)):
@@ -116,9 +118,9 @@ extension BrowserViewController {
              #selector(moveSelectedItemsToTrash(_:)), #selector(cut(_:)), #selector(copy(_:)):
             return available && !actionItemURLs.isEmpty
         case #selector(paste(_:)):
-            return available && fileOperations?.pasteboard.pendingTransfer(forceMove: false) != nil
+            return hasFolder && fileOperations?.pasteboard.pendingTransfer(forceMove: false) != nil
         case #selector(moveCopiedItemsHere(_:)):
-            return available && fileOperations?.pasteboard.pendingTransfer(forceMove: true) != nil
+            return hasFolder && fileOperations?.pasteboard.pendingTransfer(forceMove: true) != nil
         case #selector(undo(_:)):
             menuItem.title = fileOperations?.undoMenuTitle ?? "실행 취소"
             return fileOperations?.canUndo ?? false

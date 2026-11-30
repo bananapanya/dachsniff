@@ -12,6 +12,8 @@ final class FileListViewController: NSViewController {
     var onOpenInNewTab: (([FileItem]) -> Void)?
     var onBack: (() -> Void)?
     var onSelectionChange: (() -> Void)?
+    /// Esc. 처리했으면 true(검색 닫기). 없거나 false면 기본 동작.
+    var onCancel: (() -> Bool)?
     /// 그 자리 이름 변경을 확정했을 때. 이름은 이미 `RenameValidator`로 검사했고 필요한 확인도 받았다.
     var onRename: ((FileItem, String) -> Void)?
     /// 파일을 놓았을 때: 놓은 파일, 넣을 폴더(폴더 행 또는 지금 폴더), 복사·이동.
@@ -27,6 +29,8 @@ final class FileListViewController: NSViewController {
     }
     /// 지금 보여 주는 폴더. 목록 빈 곳에 놓은 파일이 들어갈 곳이다.
     var folderURL: URL?
+    /// 항목마다 있는 폴더를 이름 칸의 도움말로 보여 줄지(검색 결과처럼 여러 폴더의 항목이 섞일 때).
+    var showsItemLocations = false
 
     let tableView = FileTableView()
     let formatter = FileItemFormatter()
@@ -218,6 +222,7 @@ final class FileListViewController: NSViewController {
         case .open: onOpen?(selectedItems)
         case .preview: previewService.toggle()
         case .back: onBack?()
+        case .cancel: return onCancel?() ?? false
         }
         return true
     }

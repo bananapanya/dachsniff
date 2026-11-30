@@ -5,7 +5,8 @@ import FinderPlusCore
 ///
 /// 탭·분할·즐겨찾기는 모른다. 그런 요청은 `onXxx` 콜백으로 창에 넘긴다.
 /// 메뉴·버튼 액션은 `+Actions.swift`, 파일 작업 명령은 `+FileCommands.swift`,
-/// 파일 작업 연결(작업 뒤 다시 읽기·선택, 끌어 놓기)은 `+FileOperations.swift`에 있다.
+/// 파일 작업 연결(작업 뒤 다시 읽기·선택, 끌어 놓기)은 `+FileOperations.swift`,
+/// 칸 안 검색(⌘F)은 `+Search.swift`와 `PaneSearchController`에 있다.
 final class BrowserViewController: NSViewController {
     /// 현재 위치가 바뀔 때마다 호출된다(처음 표시할 때 포함).
     var onNavigate: ((URL) -> Void)?
@@ -20,6 +21,8 @@ final class BrowserViewController: NSViewController {
     let pathBar = PathBarController()
     let fileList = FileListViewController()
     let statusLabel = NSTextField(labelWithString: "")
+    /// 이 탭의 칸 안 검색(막대, 결과).
+    let search = PaneSearchController()
 
     private let loader = DirectoryLoader()
     private let resolver = PathResolver()
@@ -35,6 +38,11 @@ final class BrowserViewController: NSViewController {
         didSet { observeFileOperations() }
     }
     var fileObservations: [Any] = []
+    /// 앱 전체의 퀵서치 색인. 칸 안 검색이 이름 결과를 바로 보여 주는 데 쓴다. 없으면 Spotlight만 쓴다.
+    var searchIndex: SearchIndexService? {
+        get { search.searchIndex }
+        set { search.searchIndex = newValue }
+    }
     /// 다음에 목록을 읽은 뒤 선택할 항목(작업 결과, 상위로 올라간 뒤의 원래 폴더 등).
     /// 목록에 나타날 때까지 유지하고, 다른 폴더로 가면 버린다.
     var pendingSelection: (urls: [URL], rename: Bool)?
@@ -106,6 +114,7 @@ final class BrowserViewController: NSViewController {
         addChild(fileList)
         layoutContents()
         bindChildren()
+        configureSearch()
         observeSettings()
         showCurrentDirectory()
     }
@@ -126,18 +135,28 @@ final class BrowserViewController: NSViewController {
         statusLabel.lineBreakMode = .byTruncatingMiddle
         statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+        // 경로 줄 아래에 검색 막대(⌘F)가 내려온다. 숨긴 막대는 쌓인 뷰가 자리를 접는다.
+        let header = NSStackView(views: [toolbar, search.bar])
+        header.orientation = .vertical
+        header.alignment = .leading
+        header.spacing = 0
+        header.setHuggingPriority(.defaultHigh, for: .vertical)
+        for row in header.arrangedSubviews {
+            row.widthAnchor.constraint(equalTo: header.widthAnchor).isActive = true
+        }
+
         let listView = fileList.view
-        let contents: [NSView] = [toolbar, listView, statusLabel]
+        let contents: [NSView] = [header, listView, statusLabel]
         for content in contents {
             content.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(content)
         }
         NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: view.topAnchor),
-            toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            header.topAnchor.constraint(equalTo: view.topAnchor),
+            header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            listView.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+            listView.topAnchor.constraint(equalTo: header.bottomAnchor),
             listView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             listView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
@@ -195,6 +214,7 @@ final class BrowserViewController: NSViewController {
 
     /// 현재 위치를 화면에 반영한다. `child`가 있으면 목록에서 그 항목을 선택한다.
     func showCurrentDirectory(selecting child: URL? = nil) {
+        endSearchForNavigation()
         pendingSelection = nil
         let url = history.current
         pathBar.show(url)
@@ -208,6 +228,10 @@ final class BrowserViewController: NSViewController {
     /// 목록을 백그라운드에서 읽는다. 읽는 동안 위치가 바뀌면 결과를 버린다.
     /// `child`가 있으면 읽은 뒤 그 항목을 선택한다.
     func reload(selecting child: URL? = nil) {
+        guard !isShowingSearchResults else {
+            refreshSearch()
+            return
+        }
         if let child {
             pendingSelection = ([child], false)
         }
@@ -228,6 +252,8 @@ final class BrowserViewController: NSViewController {
     }
 
     private func apply(_ result: Result<[FileItem], Error>, for url: URL) {
+        // 읽는 사이 검색 결과를 보여 주기 시작했으면 폴더 목록은 버린다.
+        guard !isShowingSearchResults else { return }
         let isSameFolder = shownURL.map { $0.path == url.path } ?? false
         shownURL = url
         fileList.folderURL = url
@@ -252,33 +278,11 @@ final class BrowserViewController: NSViewController {
         }
     }
 
-    /// 폴더 하나면 들어가고, 그 외에는 파일을 기본 앱으로 연다.
-    func open(_ items: [FileItem]) {
-        if items.count == 1, let folder = items.first, folder.isBrowsable {
-            navigate(to: folder.url)
-            return
-        }
-        for item in items where !item.isBrowsable {
-            launcher.open(item.url)
-        }
-    }
-
-    /// 폴더는 각각 새 탭에서, 파일은 기본 앱으로 연다. 새 탭을 열 수 없으면 일반 열기와 같다.
-    func openInNewTabs(_ items: [FileItem]) {
-        guard let onOpenInNewTab else {
-            open(items)
-            return
-        }
-        for item in items {
-            if item.isBrowsable {
-                onOpenInNewTab(item.url)
-            } else {
-                launcher.open(item.url)
-            }
-        }
-    }
-
     func updateStatus() {
+        guard !isShowingSearchResults else {
+            statusLabel.stringValue = searchStatusText
+            return
+        }
         let total = fileList.itemCount
         let selected = fileList.selectedItems.count
         statusLabel.stringValue = selected > 0 ? "\(total)개 중 \(selected)개 선택" : "\(total)개 항목"

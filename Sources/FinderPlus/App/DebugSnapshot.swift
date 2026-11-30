@@ -97,7 +97,15 @@ enum DebugSnapshot {
         return ([own] + children).joined(separator: " ")
     }
 
-    private static func write(_ window: NSWindow, to url: URL) -> Bool {
+    /// 중간 상태를 따로 찍는다. 출력 파일 이름 뒤에 `-이름`을 붙인 PNG(예: `out-results.png`)로 저장한다.
+    static func capture(_ window: NSWindow?, name: String) {
+        guard let window, let output = outputURL else { return }
+        let base = output.deletingPathExtension().lastPathComponent
+        let url = output.deletingLastPathComponent().appendingPathComponent("\(base)-\(name).png")
+        log(write(window, to: url) ? "  찍음: \(url.path)" : "  찍지 못함: \(url.path)")
+    }
+
+    static func write(_ window: NSWindow, to url: URL) -> Bool {
         guard let view = window.contentView else { return false }
         view.layoutSubtreeIfNeeded()
         guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }

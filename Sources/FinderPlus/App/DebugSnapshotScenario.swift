@@ -25,12 +25,16 @@ enum DebugSnapshotScenario: String {
     /// 3단계: `files-sequence`와 같은 두 칸에서 가짜 끌기로 목록(빈 곳·폴더 행·자기 자신)·탭·사이드바(행 위·행 사이)에
     /// 놓는다. 놓기 검사·받기를 실제 끌기와 같은 메서드로 부른다.
     case filesDrop = "files-drop"
+    /// 4단계: 임시 폴더(한국어 이름)에서 칸 안 검색(⌘F)과 퀵서치 창에서 열기를 차례로 한다. 색인은 그 임시 폴더만 한다.
+    case search
 
     /// 띄울 작업 공간. `start`는 첫 탭의 폴더다(파일 작업 시나리오는 무시하고 임시 폴더를 쓴다).
     func workspace(start: URL) -> WorkspaceState {
         switch self {
         case .filesRename, .filesCut:
             return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: DebugFileScenario.sourceFolder))])
+        case .search:
+            return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: DebugSearchScenario.root))])
         case .filesSequence, .filesDrop:
             var layout = PaneLayout(url: DebugFileScenario.sourceFolder)
             layout.splitPane(layout.activePaneID, axis: .sideBySide, url: DebugFileScenario.targetFolder)
@@ -49,6 +53,8 @@ enum DebugSnapshotScenario: String {
         switch self {
         case .filesRename, .filesCut, .filesSequence, .filesDrop:
             DebugFileScenario.run(self, on: controller, done: done)
+        case .search:
+            DebugSearchScenario.run(on: controller, done: done)
         default:
             perform(on: controller)
             done()

@@ -5,8 +5,8 @@ import FinderPlusCore
 ///
 /// - 루트는 기본 `/`다. 엔진은 볼륨을 건너가지 않으므로 외장 볼륨은 나중에 루트로 따로 더한다.
 /// - 제외 폴더는 엔진 기본값에 사용자가 추가한 폴더(`SearchIndexSettings`)를 더한 것이다.
-/// - 스냅샷 모드(`DebugSnapshot.isActive`)에서는 실제 디스크를 색인하지 않는다.
-///   `DebugSnapshot.startURL`(없으면 빈 임시 폴더)만 색인하고 스냅샷 파일을 읽지도 쓰지도 않는다.
+/// - 스냅샷 모드(`DebugSnapshot.isActive`)에서는 실제 디스크를 색인하지 않는다. 시나리오가 준 `roots`(임시 폴더),
+///   없으면 `DebugSnapshot.startURL`(없으면 빈 임시 폴더)만 색인하고 스냅샷 파일을 읽지도 쓰지도 않는다.
 ///
 /// 메인 스레드에서만 쓴다. 엔진을 바꾸는(재색인, 제외 폴더 변경) 동안에도 옛 엔진으로 검색할 수 있다.
 final class SearchIndexService {
@@ -29,7 +29,7 @@ final class SearchIndexService {
     private let lifecycleQueue = DispatchQueue(label: "FinderPlus.SearchIndexService", qos: .utility)
 
     /// - Parameters:
-    ///   - roots: 색인할 폴더. nil이면 `/`. 스냅샷 모드에서는 무시한다.
+    ///   - roots: 색인할 폴더. nil이면 `/`(스냅샷 모드에서는 시작 폴더나 빈 임시 폴더).
     ///   - snapshotURL: 인덱스 스냅샷 위치. 스냅샷 모드에서는 무시한다(쓰지 않는다).
     init(
         settings: SearchIndexSettings = SearchIndexSettings(),
@@ -38,7 +38,7 @@ final class SearchIndexService {
     ) {
         self.settings = settings
         if DebugSnapshot.isActive {
-            self.roots = [Self.debugRoot()]
+            self.roots = roots ?? [Self.debugRoot()]
             self.snapshotURL = nil
         } else {
             self.roots = roots ?? ["/"]
@@ -92,6 +92,22 @@ final class SearchIndexService {
     @discardableResult
     func searchLatest(_ query: SearchQuery, completion: @escaping (SearchPage) -> Void) -> SearchCancellation {
         engine.searchLatest(query, on: .main, completion: completion)
+    }
+
+    /// 다른 검색을 취소하지 않는 검색. 칸 안 검색처럼 여러 곳이 동시에 물을 때 쓴다
+    /// (`searchLatest`는 엔진 하나에 "마지막 검색"이 하나라 퀵서치 창과 칸들이 서로 취소한다).
+    /// 결과는 메인 스레드에서 준다. 돌려준 취소 표시로 멈추면 완료는 불리지 않는다.
+    @discardableResult
+    func search(_ query: SearchQuery, completion: @escaping (SearchPage) -> Void) -> SearchCancellation {
+        let cancellation = SearchCancellation()
+        let engine = self.engine
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let page = try? engine.search(query, cancellation: cancellation) else { return }
+            DispatchQueue.main.async {
+                if !cancellation.isCancelled { completion(page) }
+            }
+        }
+        return cancellation
     }
 
     // MARK: - 제외 폴더
