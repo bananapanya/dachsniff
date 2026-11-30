@@ -6,10 +6,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MainMenuBuilder().build()
 
-        let controller = BrowserWindowController(startURL: FileManager.default.homeDirectoryForCurrentUser)
-        controller.showWindow(nil)
+        let startURL = DebugSnapshot.startURL ?? FileManager.default.homeDirectoryForCurrentUser
+        let controller = BrowserWindowController(startURL: startURL)
         windowController = controller
 
+        if let snapshotURL = DebugSnapshot.outputURL, let window = controller.window {
+            // 스냅샷 모드: 앱을 앞으로 가져오지 않고 찍은 뒤 종료한다.
+            window.orderBack(nil)
+            DebugSnapshot.schedule(for: window, to: snapshotURL)
+            return
+        }
+
+        controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 

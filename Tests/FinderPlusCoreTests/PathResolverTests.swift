@@ -1,58 +1,59 @@
-import XCTest
+import Testing
+import Foundation
 @testable import FinderPlusCore
 
-final class PathResolverTests: XCTestCase {
+@Suite final class PathResolverTests {
     private let resolver = PathResolver()
-    private var root: URL!
+    private let root: URL
 
-    override func setUpWithError() throws {
+    init() throws {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("finderplus-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: root.appendingPathComponent("file.txt"))
     }
 
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: root)
+    deinit {
+        try? FileManager.default.removeItem(at: root)
     }
 
-    func testResolvesExistingDirectory() throws {
+    @Test func resolvesExistingDirectory() throws {
         let resolved = try resolver.resolveDirectory("  \(root.path)  ")
 
-        XCTAssertEqual(resolved.lastPathComponent, root.lastPathComponent)
+        #expect(resolved.lastPathComponent == root.lastPathComponent)
     }
 
-    func testExpandsTilde() throws {
+    @Test func expandsTilde() throws {
         let resolved = try resolver.resolveDirectory("~")
 
-        XCTAssertEqual(resolved.path, NSHomeDirectory())
+        #expect(resolved.path == NSHomeDirectory())
     }
 
-    func testRejectsEmptyInput() {
-        XCTAssertThrowsError(try resolver.resolveDirectory("   ")) { error in
-            XCTAssertEqual(error as? PathResolutionError, .empty)
+    @Test func rejectsEmptyInput() {
+        #expect(throws: PathResolutionError.empty) {
+            try resolver.resolveDirectory("   ")
         }
     }
 
-    func testRejectsRelativePath() {
-        XCTAssertThrowsError(try resolver.resolveDirectory("some/dir")) { error in
-            XCTAssertEqual(error as? PathResolutionError, .notAbsolute("some/dir"))
+    @Test func rejectsRelativePath() {
+        #expect(throws: PathResolutionError.notAbsolute("some/dir")) {
+            try resolver.resolveDirectory("some/dir")
         }
     }
 
-    func testRejectsMissingPath() {
+    @Test func rejectsMissingPath() {
         let missing = root.appendingPathComponent("missing").path
 
-        XCTAssertThrowsError(try resolver.resolveDirectory(missing)) { error in
-            XCTAssertEqual(error as? PathResolutionError, .notFound(missing))
+        #expect(throws: PathResolutionError.notFound(missing)) {
+            try resolver.resolveDirectory(missing)
         }
     }
 
-    func testRejectsFilePath() {
+    @Test func rejectsFilePath() {
         let filePath = root.appendingPathComponent("file.txt").path
 
-        XCTAssertThrowsError(try resolver.resolveDirectory(filePath)) { error in
-            XCTAssertEqual(error as? PathResolutionError, .notDirectory(filePath))
+        #expect(throws: PathResolutionError.notDirectory(filePath)) {
+            try resolver.resolveDirectory(filePath)
         }
     }
 }

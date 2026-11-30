@@ -10,7 +10,7 @@ open build/FinderPlus.app
 ```
 
 - Xcode에서 열려면 `open Package.swift`
-- 단위 테스트: `swift test` (XCTest가 필요하므로 Xcode 설치 필요)
+- 단위 테스트: `swift test` (Swift Testing을 쓰므로 Xcode 없이도 실행된다)
 - 임시(ad-hoc) 서명이라 다시 빌드하면 문서/데스크탑/다운로드 폴더 접근 권한을 다시 물을 수 있다.
 
 ## 구조

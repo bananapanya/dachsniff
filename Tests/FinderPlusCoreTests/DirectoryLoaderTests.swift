@@ -1,11 +1,12 @@
-import XCTest
+import Testing
+import Foundation
 @testable import FinderPlusCore
 
-final class DirectoryLoaderTests: XCTestCase {
+@Suite final class DirectoryLoaderTests {
     private let loader = DirectoryLoader()
-    private var root: URL!
+    private let root: URL
 
-    override func setUpWithError() throws {
+    init() throws {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("finderplus-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(
@@ -16,36 +17,36 @@ final class DirectoryLoaderTests: XCTestCase {
         try Data().write(to: root.appendingPathComponent(".hidden"))
     }
 
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: root)
+    deinit {
+        try? FileManager.default.removeItem(at: root)
     }
 
-    func testSkipsHiddenFilesByDefault() throws {
+    @Test func skipsHiddenFilesByDefault() throws {
         let names = try loader.load(root, includeHidden: false).map(\.name).sorted()
 
-        XCTAssertEqual(names, ["file.txt", "folder"])
+        #expect(names == ["file.txt", "folder"])
     }
 
-    func testIncludesHiddenFilesWhenRequested() throws {
+    @Test func includesHiddenFilesWhenRequested() throws {
         let names = try loader.load(root, includeHidden: true).map(\.name).sorted()
 
-        XCTAssertEqual(names, [".hidden", "file.txt", "folder"])
+        #expect(names == [".hidden", "file.txt", "folder"])
     }
 
-    func testReadsFileAndFolderAttributes() throws {
+    @Test func readsFileAndFolderAttributes() throws {
         let items = try loader.load(root, includeHidden: false)
-        let file = try XCTUnwrap(items.first(where: { $0.name == "file.txt" }))
-        let folder = try XCTUnwrap(items.first(where: { $0.name == "folder" }))
+        let file = try #require(items.first(where: { $0.name == "file.txt" }))
+        let folder = try #require(items.first(where: { $0.name == "folder" }))
 
-        XCTAssertEqual(file.size, 3)
-        XCTAssertFalse(file.isBrowsable)
-        XCTAssertNil(folder.size)
-        XCTAssertTrue(folder.isBrowsable)
+        #expect(file.size == 3)
+        #expect(!file.isBrowsable)
+        #expect(folder.size == nil)
+        #expect(folder.isBrowsable)
     }
 
-    func testThrowsForMissingDirectory() {
+    @Test func throwsForMissingDirectory() {
         let missing = root.appendingPathComponent("missing", isDirectory: true)
 
-        XCTAssertThrowsError(try loader.load(missing, includeHidden: false))
+        #expect(throws: (any Error).self) { try loader.load(missing, includeHidden: false) }
     }
 }

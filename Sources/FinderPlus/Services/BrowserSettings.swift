@@ -9,7 +9,7 @@ struct BrowserSettings {
 
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = AppStorage.defaults) {
         self.defaults = defaults
     }
 
