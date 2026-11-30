@@ -1,0 +1,300 @@
+import AppKit
+import Quartz
+import FinderPlusCore
+
+/// 아이콘·갤러리 보기의 공통 부분: 항목과 구간, 선택, 키보드, 문맥 메뉴, Quick Look, 썸네일 수명, 잘라내기 표시.
+///
+/// 배치와 칸 모양은 하위 클래스가 정한다(`itemStyle`, `makeSections`, `navigationColumns`, `viewSettingsDidChange`).
+/// 데이터 소스·delegate는 `+DataSource`, 키 입력은 `+Keyboard`, 위치 조회는 `+Geometry`에 있다.
+class FileCollectionController: NSViewController, ViewSettingsApplying, FileCollectionBrowsing {
+    var onOpen: (([FileItem]) -> Void)?
+    var onOpenInNewTab: (([FileItem]) -> Void)?
+    var onBack: (() -> Void)?
+    var onSelectionChange: (() -> Void)?
+    var onViewSettingsChange: ((ViewSettings) -> Void)?
+    var contextMenu: NSMenu? { didSet { collectionView.menu = contextMenu } }
+    weak var dragDropDelegate: NSCollectionViewDelegate?
+    var cutURLs: Set<URL> = [] {
+        didSet {
+            cutPaths = Set(cutURLs.map(Self.pathKey))
+            refreshVisibleItems(fully: false)
+        }
+    }
+
+    let collectionView = FileCollectionView()
+    let scrollView = NSScrollView()
+    let thumbnails: ThumbnailCache
+    let previewService = PreviewService()
+    private(set) var viewSettings: ViewSettings
+    private(set) var sections: [ItemSection] = []
+    /// 화살표 이동의 기준(마지막으로 옮겨 가거나 클릭한 항목).
+    var cursor: IndexPath?
+    var typeSelectBuffer = TypeSelectBuffer()
+
+    private var allItems: [FileItem] = []
+    private var cutPaths: Set<String> = []
+    private var indexByPath: [String: IndexPath] = [:]
+    /// 표시 순서대로의 위치. type-select에 쓴다.
+    private(set) var displayOrder: [IndexPath] = []
+
+    init(settings: ViewSettings = .standard, thumbnails: ThumbnailCache = .shared) {
+        viewSettings = settings
+        self.thumbnails = thumbnails
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    // MARK: - 하위 클래스가 정하는 것
+
+    /// 칸의 치수.
+    var itemStyle: FileIconStyle { .icon(size: viewSettings.iconSize, textSize: viewSettings.textSize) }
+    /// 컬렉션 뷰의 배치. `viewDidLoad`에서 한 번 부른다.
+    func makeCollectionLayout() -> NSCollectionViewLayout { NSCollectionViewFlowLayout() }
+    /// 위/아래 화살표가 건너뛸 열 수.
+    var navigationColumns: Int { 1 }
+    func makeSections(_ items: [FileItem]) -> [ItemSection] {
+        ItemGrouper.sections(for: items, grouping: viewSettings.grouping,
+                             sortKey: viewSettings.sortKey, ascending: viewSettings.sortAscending)
+    }
+    /// `apply` 뒤에 불린다. 정렬·그룹 변경은 이미 반영된 뒤다.
+    func viewSettingsDidChange(from old: ViewSettings) {}
+    /// 선택이 바뀔 때마다(사용자·프로그램 모두) `onSelectionChange`보다 먼저 불린다.
+    func selectionDidChange() {}
+    /// `show`로 항목을 새로 받은 뒤.
+    func itemsDidLoad() {}
+
+    // MARK: - 뷰 구성
+
+    override func loadView() {
+        configureScrollView()
+        view = scrollView
+    }
+
+    /// 스크롤 뷰와 컬렉션 뷰를 묶는다. `loadView`를 바꾸는 하위 클래스도 부른다.
+    func configureScrollView() {
+        scrollView.documentView = collectionView
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = .controlBackgroundColor
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // 배치는 등록·데이터 소스보다 먼저 정한다(배치가 없으면 컬렉션 뷰가 옛 방식으로 동작해 등록이 무시된다).
+        collectionView.collectionViewLayout = makeCollectionLayout()
+        collectionView.isSelectable = true
+        collectionView.allowsMultipleSelection = true
+        collectionView.allowsEmptySelection = true
+        collectionView.backgroundColors = [.controlBackgroundColor]
+        collectionView.register(FileIconItem.self, forItemWithIdentifier: FileIconItem.identifier)
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        bindCollectionView()
+        configurePreview()
+    }
+
+    private func configurePreview() {
+        previewService.urlsProvider = { [weak self] in
+            self?.selectedItems.map(\.url) ?? []
+        }
+        previewService.keyHandler = { [weak self] event in
+            self?.forwardPreviewKey(event) ?? false
+        }
+    }
+
+    // MARK: - FileBrowsingView
+
+    var itemCount: Int { allItems.count }
+
+    var selectedItems: [FileItem] {
+        collectionView.selectionIndexPaths.sorted().compactMap(item(at:))
+    }
+
+    var actionItems: [FileItem] {
+        guard let target = collectionView.menuTargetIndexPath, let clicked = item(at: target),
+              !collectionView.selectionIndexPaths.contains(target) else {
+            return selectedItems
+        }
+        return [clicked]
+    }
+
+    func show(_ items: [FileItem]) {
+        allItems = items
+        rebuildSections()
+        collectionView.reloadData()
+        typeSelectBuffer.reset()
+        setSelection([], cursor: nil, scroll: false)
+        scrollView.contentView.scroll(to: .zero)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        itemsDidLoad()
+    }
+
+    func select(_ url: URL) {
+        guard let path = indexPath(for: url) else { return }
+        setSelection([path], cursor: path, scroll: true)
+    }
+
+    func focus() {
+        view.window?.makeFirstResponder(collectionView)
+    }
+
+    func togglePreview() {
+        previewService.toggle()
+    }
+
+    // MARK: - ViewSettingsApplying
+
+    func apply(_ settings: ViewSettings) {
+        let old = viewSettings
+        guard settings != old else { return }
+        viewSettings = settings
+        if old.sortKey != settings.sortKey || old.sortAscending != settings.sortAscending
+            || old.grouping != settings.grouping {
+            regroupKeepingSelection()
+        }
+        viewSettingsDidChange(from: old)
+    }
+
+    /// 화면 안 조작으로 설정을 바꾼다. `finished`면 `onViewSettingsChange`로 알린다(제스처 끝).
+    func applyFromUser(_ settings: ViewSettings, finished: Bool) {
+        apply(settings)
+        if finished { onViewSettingsChange?(viewSettings) }
+    }
+
+    // MARK: - FileCollectionBrowsing
+
+    func item(at indexPath: IndexPath) -> FileItem? {
+        guard sections.indices.contains(indexPath.section) else { return nil }
+        let items = sections[indexPath.section].items
+        return items.indices.contains(indexPath.item) ? items[indexPath.item] : nil
+    }
+
+    func indexPath(for url: URL) -> IndexPath? {
+        indexByPath[Self.pathKey(url)]
+    }
+
+    // MARK: - 선택
+
+    /// 선택을 바꾸고 알린다. `scroll`이면 `cursor` 항목이 보이게 스크롤한다.
+    func setSelection(_ paths: Set<IndexPath>, cursor: IndexPath?, scroll: Bool) {
+        collectionView.selectionIndexPaths = paths
+        self.cursor = cursor
+        if scroll, let cursor { scrollToVisible(cursor) }
+        selectionChanged()
+    }
+
+    func selectionChanged() {
+        previewService.refresh()
+        selectionDidChange()
+        onSelectionChange?()
+    }
+
+    // MARK: - 칸 구성
+
+    func isDimmed(_ file: FileItem) -> Bool {
+        file.isHidden || cutPaths.contains(Self.pathKey(file.url))
+    }
+
+    var backingScale: CGFloat {
+        view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+    }
+
+    /// 칸에 항목을 채운다. 캐시에 있는 이미지(없으면 아이콘)를 바로 넣고, 필요하면 썸네일을 요청한다.
+    func configure(_ cell: FileIconItem, with file: FileItem) {
+        let style = itemStyle, scale = backingScale
+        let (image, isFinal) = thumbnails.image(for: file, pointSize: style.iconSize, scale: scale)
+        cell.configure(file, style: style, image: image, isDimmed: isDimmed(file), isEmphasized: collectionView.isEmphasized)
+        cell.setMenuTarget(collectionView.menuTargetIndexPath.map { item(at: $0) == file } ?? false)
+        guard !isFinal else {
+            cell.thumbnailRequest = nil
+            return
+        }
+        cell.thumbnailRequest = thumbnails.requestThumbnail(for: file, pointSize: style.iconSize, scale: scale) { [weak cell] image in
+            guard let cell, cell.file?.url == file.url else { return }
+            cell.setImage(image)
+        }
+    }
+
+    /// 보이는 칸을 다시 그린다. `fully`면 크기·이미지까지, 아니면 흐림·강조만.
+    func refreshVisibleItems(fully: Bool) {
+        let emphasized = collectionView.isEmphasized
+        for visible in collectionView.visibleItems() {
+            guard let cell = visible as? FileIconItem, let path = collectionView.indexPath(for: visible),
+                  let file = item(at: path) else { continue }
+            if fully {
+                configure(cell, with: file)
+            } else {
+                cell.setDimmed(isDimmed(file))
+                cell.setEmphasized(emphasized)
+            }
+        }
+    }
+
+    // MARK: - 내부
+
+    private func bindCollectionView() {
+        collectionView.onKeyCommand = { [weak self] command in self?.handle(command) ?? false }
+        collectionView.onArrow = { [weak self] direction, extending in
+            self?.moveSelection(direction, extending: extending) ?? false
+        }
+        collectionView.onTypeSelect = { [weak self] text in self?.typeSelect(text) ?? false }
+        collectionView.onDoubleClick = { [weak self] path, commandHeld in self?.open(at: path, commandHeld: commandHeld) }
+        collectionView.onEmphasisChange = { [weak self] in self?.refreshVisibleItems(fully: false) }
+        collectionView.onBackingScaleChange = { [weak self] in self?.refreshVisibleItems(fully: true) }
+        collectionView.onMenuTargetChange = { [weak self] target in self?.showMenuTarget(target) }
+    }
+
+    private func showMenuTarget(_ target: IndexPath?) {
+        for visible in collectionView.visibleItems() {
+            guard let cell = visible as? FileIconItem else { continue }
+            cell.setMenuTarget(target != nil && collectionView.indexPath(for: visible) == target)
+        }
+    }
+
+    private func rebuildSections() {
+        sections = makeSections(allItems)
+        indexByPath = [:]
+        indexByPath.reserveCapacity(allItems.count)
+        displayOrder = []
+        displayOrder.reserveCapacity(allItems.count)
+        for (sectionIndex, section) in sections.enumerated() {
+            for (itemIndex, item) in section.items.enumerated() {
+                let path = IndexPath(item: itemIndex, section: sectionIndex)
+                indexByPath[Self.pathKey(item.url)] = path
+                displayOrder.append(path)
+            }
+        }
+    }
+
+    private func regroupKeepingSelection() {
+        let selectedURLs = selectedItems.map(\.url)
+        let cursorURL = cursor.flatMap(item(at:))?.url
+        rebuildSections()
+        collectionView.reloadData()
+        let paths = Set(selectedURLs.compactMap(indexPath(for:)))
+        setSelection(paths, cursor: cursorURL.flatMap(indexPath(for:)), scroll: true)
+    }
+
+    static func pathKey(_ url: URL) -> String {
+        url.standardizedFileURL.path
+    }
+
+    // MARK: - Quick Look 응답자 체인
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        true
+    }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        previewService.attach(to: panel)
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        previewService.detach(from: panel)
+    }
+}
