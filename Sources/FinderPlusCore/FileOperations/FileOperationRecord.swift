@@ -33,7 +33,8 @@ public enum FileEffect: Equatable {
         lhs.comparisonKey == rhs.comparisonKey
     }
 
-    private var comparisonKey: [String] {
+    /// 경로로 만든 비교 키. 실행 취소의 항목 확인(`FileIdentityLedger`)에도 쓴다.
+    var comparisonKey: [String] {
         func key(_ url: URL) -> String { url.standardizedFileURL.path }
         switch self {
         case .created(let url): return ["created", key(url)]

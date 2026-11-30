@@ -41,16 +41,36 @@ import Foundation
         let file = try sandbox.file(name, "우리 것")
         let trashed = await sandbox.run(.moveToTrash([file]))
         let trashURL = try trashURL(in: trashed)
-        // 사용자가 휴지통을 비운 뒤 같은 이름의 다른 항목을 휴지통에 넣었다.
+        // 사용자가 휴지통을 비운 뒤 같은 이름의 다른 항목을 휴지통에 넣었다(다른 프로세스의 것을 덮어쓰지 않게).
         try FileManager.default.removeItem(at: trashURL)
-        try Data("남의 것".utf8).write(to: trashURL)
+        try Data("남의 것".utf8).write(to: trashURL, options: .withoutOverwriting)
         sandbox.adoptTrashed(trashURL)
+        let foreign = try #require(FileItemIdentity(trashURL))
 
         let undo = try #require(await sandbox.undo())
 
         #expect(undo.failures.map(\.kind) == [.notFound])
         #expect(!sandbox.exists(name))
-        #expect((try? String(contentsOf: trashURL, encoding: .utf8)) == "남의 것")
+        #expect(FileItemIdentity(trashURL) == foreign)
+    }
+
+    /// 두 폴더의 같은 이름 항목이 차례로 같은 휴지통 이름을 쓴 경우(앞의 것은 휴지통에서 지워졌다).
+    /// 앞 작업의 되돌리기가 뒤 작업이 보낸 항목을 제 것으로 알고 꺼내 오면 안 된다.
+    @Test func revertDoesNotRestoreItemTrashedByAnotherOperation() async throws {
+        let name = sandbox.uniqueName("same")
+        let first = try sandbox.file("one/\(name)", "하나")
+        let second = try sandbox.file("two/\(name)", "둘")
+        let firstTrash = await sandbox.run(.moveToTrash([first]))
+        let trashURL = try trashURL(in: firstTrash)
+        try FileManager.default.removeItem(at: trashURL)
+        let secondTrash = await sandbox.run(.moveToTrash([second]))
+        try #require(try self.trashURL(in: secondTrash) == trashURL)
+
+        let revert = await sandbox.run(.revert(firstTrash.record), options: FileOperationOptions(registersUndo: false))
+
+        #expect(revert.failures.map(\.kind) == [.notFound])
+        #expect(sandbox.names(in: "one").isEmpty)
+        #expect((try? String(contentsOf: trashURL, encoding: .utf8)) == "둘")
     }
 
     /// 복사본 자리에 사용자가 다른 항목을 놓았다면 실행 취소는 그것을 휴지통으로 보내지 않는다.
@@ -70,8 +90,9 @@ import Foundation
     /// 대치한 복사를 실행 취소할 때, 밀려난 항목을 휴지통에서 되돌릴 수 없으면 새 항목도 치우지 않는다
     /// (둘 다 치워 자리가 비는 일이 없게).
     @Test func undoReplaceKeepsNewItemWhenDisplacedItemIsGone() async throws {
-        let source = try sandbox.file("src/a.txt", "새것")
-        try sandbox.file("dest/a.txt", "헌것")
+        let name = sandbox.uniqueName("a")
+        let source = try sandbox.file("src/\(name)", "새것")
+        try sandbox.file("dest/\(name)", "헌것")
         let copy = await sandbox.run(
             .copy([source], to: sandbox.url("dest")),
             options: FileOperationOptions(defaultConflictAction: .replace)
@@ -82,13 +103,14 @@ import Foundation
         let undo = try #require(await sandbox.undo())
 
         #expect(!undo.failures.isEmpty)
-        #expect(sandbox.read("dest/a.txt") == "새것")
+        #expect(sandbox.read("dest/\(name)") == "새것")
     }
 
     /// 대치한 이동도 마찬가지: 밀려난 항목이 없으면 옮긴 항목을 되돌리지 않고 둘 다 그대로 둔다.
     @Test func undoReplacingMoveKeepsItemWhenDisplacedItemIsGone() async throws {
-        let source = try sandbox.file("src/a.txt", "새것")
-        try sandbox.file("dest/a.txt", "헌것")
+        let name = sandbox.uniqueName("a")
+        let source = try sandbox.file("src/\(name)", "새것")
+        try sandbox.file("dest/\(name)", "헌것")
         let move = await sandbox.run(
             .move([source], to: sandbox.url("dest")),
             options: FileOperationOptions(defaultConflictAction: .replace)
@@ -98,8 +120,8 @@ import Foundation
         let undo = try #require(await sandbox.undo())
 
         #expect(!undo.failures.isEmpty)
-        #expect(sandbox.read("dest/a.txt") == "새것")
-        #expect(!sandbox.exists("src/a.txt"))
+        #expect(sandbox.read("dest/\(name)") == "새것")
+        #expect(!sandbox.exists("src/\(name)"))
     }
 
     /// 되돌릴 자리가 차 있으면 실행 취소는 덮어쓰지 않는다(다른 볼륨 이동의 되돌리기 포함).

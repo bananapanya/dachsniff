@@ -103,11 +103,13 @@ final class FileOperationEngine {
         guard FileSystemPrimitives.exists(url) else { throw FileOperationError(.notFound, url: url) }
     }
 
-    /// 실행 취소가 치우거나 꺼내려는 항목이 엔진이 그 자리에 놓은 바로 그 항목인지.
+    /// 실행 취소가 치우거나 꺼내려는 `url`의 항목이 `effect`로 엔진이 놓은 바로 그 항목인지.
     /// 다른 항목으로 바뀌었으면 엔진의 항목은 찾을 수 없는 것으로 실패한다(남의 항목은 건드리지 않는다).
-    func requireOwnItem(_ url: URL) throws {
+    func requireOwnItem(_ url: URL, placedBy effect: FileEffect) throws {
         try requireExists(url)
-        guard FileIdentityLedger.shared.matches(url) else { throw FileOperationError(.notFound, url: url) }
+        guard FileIdentityLedger.shared.matches(effect, placedAt: url) else {
+            throw FileOperationError(.notFound, url: url)
+        }
     }
 
     /// 효과를 남긴다. 엔진이 놓은 항목은 정체를 기억해 두어 실행 취소가 남의 항목을 건드리지 않게 한다.
@@ -115,9 +117,9 @@ final class FileOperationEngine {
         effects.append(effect)
         switch effect {
         case .created(let url), .createdEmptyFolder(let url), .restored(let url, _):
-            FileIdentityLedger.shared.remember(url)
+            FileIdentityLedger.shared.remember(effect, placedAt: url)
         case .trashed(_, let trashURL):
-            FileIdentityLedger.shared.remember(trashURL)
+            FileIdentityLedger.shared.remember(effect, placedAt: trashURL)
         case .moved, .removedEmptyFolder, .deletedPermanently:
             break
         }

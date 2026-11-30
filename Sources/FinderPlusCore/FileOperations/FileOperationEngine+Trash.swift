@@ -21,7 +21,7 @@ extension FileOperationEngine {
     /// 휴지통의 항목을 원래 자리로. 원래 자리가 차 있거나 원래 폴더가 사라졌으면 실패한다.
     /// 엔진이 휴지통으로 보낸 항목이면, 그 휴지통 이름에 지금 있는 것이 바로 그 항목일 때만 꺼낸다.
     private func restore(_ item: TrashedItem) throws {
-        try requireOwnItem(item.trashURL)
+        try requireOwnItem(item.trashURL, placedBy: .trashed(original: item.originalURL, trashURL: item.trashURL))
         guard !FileSystemPrimitives.exists(item.originalURL) else {
             throw FileOperationError(.alreadyExists, url: item.originalURL)
         }
@@ -90,7 +90,8 @@ extension FileOperationEngine {
         }
         guard let later = displaced[vacated.standardizedFileURL.path], later > index,
               case .trashed(_, let trashURL) = ordered[later] else { return }
-        guard FileSystemPrimitives.exists(trashURL), FileIdentityLedger.shared.matches(trashURL) else {
+        guard FileSystemPrimitives.exists(trashURL),
+              FileIdentityLedger.shared.matches(ordered[later], placedAt: trashURL) else {
             throw FileOperationError(.notFound, url: trashURL)
         }
     }
@@ -98,7 +99,7 @@ extension FileOperationEngine {
     private func revert(_ effect: FileEffect) throws {
         switch effect {
         case .created(let url):
-            try requireOwnItem(url)
+            try requireOwnItem(url, placedBy: effect)
             try trash(url)
         case .moved(let from, let to):
             try requireExists(to)
@@ -115,7 +116,7 @@ extension FileOperationEngine {
         case .trashed(let original, let trashURL):
             try restore(TrashedItem(trashURL: trashURL, originalURL: original))
         case .restored(let original, _):
-            try requireOwnItem(original)
+            try requireOwnItem(original, placedBy: effect)
             try trash(original)
         case .removedEmptyFolder(let url):
             guard !FileSystemPrimitives.exists(url) else { throw FileOperationError(.alreadyExists, url: url) }
