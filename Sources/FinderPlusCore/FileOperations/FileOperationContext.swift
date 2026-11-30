@@ -1,0 +1,180 @@
+import Foundation
+
+/// 사용자가 취소했다.
+struct FileOperationCancelled: Error {}
+/// 충돌에서 "중단"을 골랐다.
+struct FileOperationStopped: Error {}
+
+/// 작업 하나가 실행되는 동안의 공유 상태: 취소·일시 정지, 진행률, 충돌 질문.
+/// 작업 스레드, 미리 세기 스레드, 큐(취소 요청)가 함께 쓰므로 모든 상태를 잠금으로 보호한다.
+final class FileOperationContext {
+    /// 테스트에서 경로를 강제하기 위한 설정. 앱에서는 기본값을 쓴다.
+    struct Tuning {
+        /// false면 APFS 복제(clone)를 쓰지 않고 데이터를 실제로 복사한다(진행 중 취소 시험용).
+        var allowsCloning = true
+        /// true면 같은 볼륨이어도 다른 볼륨처럼 "복사 후 삭제"로 옮긴다.
+        var forcesCrossVolumeMoves = false
+        /// 데이터 조각을 복사할 때마다 불린다(작업 스레드).
+        var onDataChunk: (() -> Void)?
+    }
+
+    let kind: FileOperationKind
+    let tuning: Tuning
+    /// 작업 스레드에서 불린다. 받는 쪽이 원하는 큐로 넘긴다.
+    var onProgress: ((FileOperationProgress) -> Void)?
+    var onStateChange: ((FileOperationSnapshot.State) -> Void)?
+
+    private let condition = NSCondition()
+    private var cancelled = false
+    private var paused = false
+    private var progress = FileOperationProgress()
+    private var lastPublished = Date.distantPast
+    private var memory = ConflictMemory()
+    private var pendingAnswer: ConflictResolution?
+    private var questionToken = 0
+    private let resolver: FileConflictResolver?
+    private let defaultAction: ConflictAction
+    private let deliver: (@escaping () -> Void) -> Void
+
+    init(
+        kind: FileOperationKind,
+        resolver: FileConflictResolver?,
+        defaultAction: ConflictAction,
+        tuning: Tuning = Tuning(),
+        deliver: @escaping (@escaping () -> Void) -> Void
+    ) {
+        self.kind = kind
+        self.resolver = resolver
+        self.defaultAction = defaultAction
+        self.tuning = tuning
+        self.deliver = deliver
+    }
+
+    // MARK: - 취소와 일시 정지
+
+    var isCancelled: Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return cancelled
+    }
+
+    func cancel() {
+        condition.lock()
+        cancelled = true
+        condition.broadcast()
+        condition.unlock()
+        onStateChange?(.cancelling)
+    }
+
+    func setPaused(_ value: Bool) {
+        condition.lock()
+        guard !cancelled, paused != value else {
+            condition.unlock()
+            return
+        }
+        paused = value
+        condition.broadcast()
+        condition.unlock()
+        onStateChange?(value ? .paused : .running)
+    }
+
+    /// 항목 사이와 복사 조각 사이에서 부른다. 일시 정지 중이면 기다리고, 취소됐으면 던진다.
+    func checkpoint() throws {
+        condition.lock()
+        defer { condition.unlock() }
+        while paused, !cancelled {
+            condition.wait()
+        }
+        if cancelled { throw FileOperationCancelled() }
+    }
+
+    // MARK: - 충돌
+
+    /// 충돌 하나를 해결한다. 해결자가 있으면 답이 올 때까지 이 스레드를 막는다.
+    func resolve(_ conflict: FileConflict) throws -> ConflictAction {
+        condition.lock()
+        let remembered = memory.remembered(for: conflict)
+        condition.unlock()
+        if let remembered { return ConflictMemory.normalized(remembered, for: conflict) }
+        guard let resolver else { return ConflictMemory.normalized(defaultAction, for: conflict) }
+
+        condition.lock()
+        questionToken += 1
+        let token = questionToken
+        pendingAnswer = nil
+        condition.unlock()
+        onStateChange?(.waitingForConflict)
+
+        deliver { [weak self] in
+            resolver(conflict) { resolution in
+                guard let self else { return }
+                self.condition.lock()
+                if self.questionToken == token, self.pendingAnswer == nil {
+                    self.pendingAnswer = resolution
+                    self.condition.broadcast()
+                }
+                self.condition.unlock()
+            }
+        }
+
+        condition.lock()
+        while pendingAnswer == nil, !cancelled {
+            condition.wait()
+        }
+        let answer = pendingAnswer
+        pendingAnswer = nil
+        questionToken += 1
+        let wasCancelled = cancelled
+        let isPaused = paused
+        if let answer { memory.remember(answer) }
+        condition.unlock()
+
+        guard let answer, !wasCancelled else { throw FileOperationCancelled() }
+        onStateChange?(isPaused ? .paused : .running)
+        return ConflictMemory.normalized(answer.action, for: conflict)
+    }
+
+    // MARK: - 진행률
+
+    func setCurrentItem(_ url: URL?) {
+        update { $0.currentItem = url }
+    }
+
+    func addCompleted(items: Int = 0, bytes: Int64 = 0) {
+        update {
+            $0.completedItems += items
+            $0.completedBytes += bytes
+        }
+    }
+
+    /// 미리 세기가 끝나면 부른다(다른 스레드).
+    func setTotals(items: Int, bytes: Int64) {
+        update(force: true) {
+            $0.totalItems = items
+            $0.totalBytes = bytes
+        }
+    }
+
+    var currentProgress: FileOperationProgress {
+        condition.lock()
+        defer { condition.unlock() }
+        return progress
+    }
+
+    /// 마지막 상태를 무조건 알린다.
+    func flushProgress() {
+        update(force: true) { _ in }
+    }
+
+    /// 알림은 0.1초에 한 번으로 줄인다. 큰 폴더 복사에서 메인 스레드가 넘치지 않게 하기 위해서다.
+    private func update(force: Bool = false, _ change: (inout FileOperationProgress) -> Void) {
+        condition.lock()
+        change(&progress)
+        let now = Date()
+        let shouldPublish = force || now.timeIntervalSince(lastPublished) >= 0.1
+        if shouldPublish { lastPublished = now }
+        let snapshot = progress
+        condition.unlock()
+        if shouldPublish { onProgress?(snapshot) }
+    }
+}
