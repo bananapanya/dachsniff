@@ -34,6 +34,20 @@ import Foundation
         #expect(names == ["big", "mid", "small"])
     }
 
+    @Test func createdSortsByCreationDateAndMissingComesFirst() {
+        func item(_ name: String, created: Date?) -> FileItem {
+            FileItem(url: URL(fileURLWithPath: "/tmp/\(name)"), name: name, isDirectory: false, createdAt: created)
+        }
+        let items = [
+            item("new", created: Date(timeIntervalSince1970: 300)),
+            item("none", created: nil),
+            item("old", created: Date(timeIntervalSince1970: 100)),
+        ]
+
+        #expect(FileItemSorter.sorted(items, by: .created, ascending: true).map(\.name) == ["none", "old", "new"])
+        #expect(FileItemSorter.sorted(items, by: .created, ascending: false).map(\.name) == ["new", "old", "none"])
+    }
+
     @Test func packageIsTreatedAsFile() {
         let app = FileItem(url: URL(fileURLWithPath: "/tmp/A.app"), name: "A.app", isDirectory: true, isPackage: true)
 

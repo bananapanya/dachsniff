@@ -1,7 +1,7 @@
 import Foundation
 
-public enum SortKey: String {
-    case name, modified, size, kind
+public enum SortKey: String, Codable {
+    case name, modified, created, size, kind
 }
 
 /// 목록 정렬. 폴더를 항상 먼저 두고, 같은 값이면 이름순으로 둔다.
@@ -24,6 +24,8 @@ public enum FileItemSorter {
             return lhs.name.localizedStandardCompare(rhs.name)
         case .modified:
             return order(lhs.modifiedAt ?? .distantPast, rhs.modifiedAt ?? .distantPast)
+        case .created:
+            return order(lhs.createdAt ?? .distantPast, rhs.createdAt ?? .distantPast)
         case .size:
             return order(lhs.size ?? -1, rhs.size ?? -1)
         case .kind:

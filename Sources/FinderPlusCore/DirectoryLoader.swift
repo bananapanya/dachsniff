@@ -4,7 +4,7 @@ import Foundation
 public struct DirectoryLoader {
     private static let keys: Set<URLResourceKey> = [
         .nameKey, .isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey,
-        .fileSizeKey, .contentModificationDateKey, .localizedTypeDescriptionKey,
+        .fileSizeKey, .contentModificationDateKey, .creationDateKey, .localizedTypeDescriptionKey,
     ]
 
     public init() {}
@@ -32,6 +32,7 @@ public struct DirectoryLoader {
             isHidden: values?.isHidden ?? false,
             size: isDirectory ? nil : fileSize,
             modifiedAt: values?.contentModificationDate,
+            createdAt: values?.creationDate,
             kind: values?.localizedTypeDescription
         )
     }

@@ -11,38 +11,43 @@ final class FileListViewController: NSViewController {
         didSet { tableView.menu = contextMenu }
     }
 
-    private enum Column: String, CaseIterable {
-        case name, modified, size, kind
-
-        var identifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier(rawValue) }
-
-        var title: String {
-            switch self {
-            case .name: return "이름"
-            case .modified: return "수정일"
-            case .size: return "크기"
-            case .kind: return "종류"
-            }
-        }
-
-        var width: CGFloat {
-            switch self {
-            case .name: return 420
-            case .modified: return 170
-            case .size: return 90
-            case .kind: return 160
-            }
-        }
-    }
-
     private let tableView = FileTableView()
     private let formatter = FileItemFormatter()
     private let previewService = PreviewService()
     private var items: [FileItem] = []
-    private var sortKey: SortKey = .name
-    private var ascending = true
+    private let layoutStore: ColumnLayoutStore?
+    private let initialLayout: ColumnLayout
+    private lazy var columns = FileListColumns(tableView: tableView, layout: initialLayout)
+    /// `items`가 지금 어떤 정렬로 놓여 있는지. 구성이 바뀔 때 다시 정렬할지 판단한다.
+    private var appliedSort: (key: SortKey, ascending: Bool)
+
+    /// - Parameter layoutStore: 컬럼 구성을 읽고 쓰는 저장소. 시작 구성은 여기서 읽는다.
+    ///   nil이면 기본 구성으로 시작하고 저장하지 않는다(구성 관리를 호출자가 맡는 경우).
+    init(layoutStore: ColumnLayoutStore? = ColumnLayoutStore(defaults: AppStorage.defaults)) {
+        self.layoutStore = layoutStore
+        initialLayout = layoutStore?.load() ?? .standard
+        appliedSort = (initialLayout.sortKey, initialLayout.sortAscending)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
 
     // MARK: - 외부 인터페이스
+
+    /// 사용자가 컬럼 표시·순서·너비·정렬을 바꿨을 때 호출된다. 저장소가 있으면 이미 저장된 뒤다.
+    var onLayoutChange: ((ColumnLayout) -> Void)?
+
+    /// 현재 컬럼 구성. 대입하면 테이블에 반영하고 목록을 다시 정렬한다(저장하지 않고 `onLayoutChange`도 부르지 않는다).
+    var layout: ColumnLayout {
+        get { columns.layout }
+        set {
+            columns.apply(newValue)
+            resort()
+        }
+    }
 
     var itemCount: Int { items.count }
 
@@ -60,7 +65,8 @@ final class FileListViewController: NSViewController {
     }
 
     func show(_ newItems: [FileItem]) {
-        items = FileItemSorter.sorted(newItems, by: sortKey, ascending: ascending)
+        items = FileItemSorter.sorted(newItems, by: columns.layout.sortKey, ascending: columns.layout.sortAscending)
+        appliedSort = (columns.layout.sortKey, columns.layout.sortAscending)
         tableView.reloadData()
         tableView.deselectAll(nil)
         if !items.isEmpty {
@@ -101,11 +107,12 @@ final class FileListViewController: NSViewController {
     }
 
     private func configureTable() {
-        for column in Column.allCases {
-            tableView.addTableColumn(makeTableColumn(column))
-        }
         tableView.dataSource = self
         tableView.delegate = self
+        columns.apply(columns.layout)
+        columns.onUserChange = { [weak self] layout in
+            self?.userChangedLayout(layout)
+        }
         tableView.style = .fullWidth
         tableView.rowHeight = 22
         tableView.allowsMultipleSelection = true
@@ -113,19 +120,24 @@ final class FileListViewController: NSViewController {
         tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         tableView.target = self
         tableView.doubleAction = #selector(openClickedRow)
-        tableView.sortDescriptors = [NSSortDescriptor(key: sortKey.rawValue, ascending: ascending)]
         tableView.onKeyCommand = { [weak self] command in
             self?.handle(command) ?? false
         }
     }
 
-    private func makeTableColumn(_ column: Column) -> NSTableColumn {
-        let tableColumn = NSTableColumn(identifier: column.identifier)
-        tableColumn.title = column.title
-        tableColumn.width = column.width
-        tableColumn.minWidth = 60
-        tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: true)
-        return tableColumn
+    private func userChangedLayout(_ layout: ColumnLayout) {
+        if appliedSort != (layout.sortKey, layout.sortAscending) {
+            resort()
+        }
+        layoutStore?.save(layout)
+        onLayoutChange?(layout)
+    }
+
+    private func resort() {
+        let layout = columns.layout
+        items = FileItemSorter.sorted(items, by: layout.sortKey, ascending: layout.sortAscending)
+        appliedSort = (layout.sortKey, layout.sortAscending)
+        tableView.reloadData()
     }
 
     private func configurePreview() {
@@ -188,13 +200,8 @@ extension FileListViewController: NSTableViewDataSource {
     }
 
     func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
-        guard let descriptor = tableView.sortDescriptors.first,
-              let key = descriptor.key.flatMap({ SortKey(rawValue: $0) }) else { return }
-
-        sortKey = key
-        ascending = descriptor.ascending
-        items = FileItemSorter.sorted(items, by: sortKey, ascending: ascending)
-        tableView.reloadData()
+        guard let descriptor = tableView.sortDescriptors.first else { return }
+        columns.userChangedSort(descriptor)
     }
 }
 
@@ -203,11 +210,15 @@ extension FileListViewController: NSTableViewDataSource {
 extension FileListViewController: NSTableViewDelegate {
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let item = item(at: row),
-              let column = tableColumn.flatMap({ Column(rawValue: $0.identifier.rawValue) }) else { return nil }
+              let column = columns.listColumn(for: tableColumn) else { return nil }
 
         let cell = dequeueCell(for: column)
         configure(cell, column: column, item: item)
         return cell
+    }
+
+    func tableView(_ tableView: NSTableView, shouldReorderColumn columnIndex: Int, toColumn newColumnIndex: Int) -> Bool {
+        columns.allowsReorder(from: columnIndex, to: newColumnIndex)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -219,28 +230,22 @@ extension FileListViewController: NSTableViewDelegate {
         item(at: row)?.name
     }
 
-    private func dequeueCell(for column: Column) -> NSTableCellView {
-        if let reused = tableView.makeView(withIdentifier: column.identifier, owner: self) as? NSTableCellView {
+    private func dequeueCell(for column: ListColumn) -> NSTableCellView {
+        let identifier = NSUserInterfaceItemIdentifier(column.rawValue)
+        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
             return reused
         }
         return FileCellFactory.makeCell(
-            identifier: column.identifier,
+            identifier: identifier,
             hasIcon: column == .name,
             alignment: column == .size ? .right : .left
         )
     }
 
-    private func configure(_ cell: NSTableCellView, column: Column, item: FileItem) {
-        switch column {
-        case .name:
-            cell.textField?.stringValue = item.name
+    private func configure(_ cell: NSTableCellView, column: ListColumn, item: FileItem) {
+        cell.textField?.stringValue = formatter.text(for: column, item)
+        if column == .name {
             cell.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
-        case .modified:
-            cell.textField?.stringValue = formatter.modified(item)
-        case .size:
-            cell.textField?.stringValue = formatter.size(item)
-        case .kind:
-            cell.textField?.stringValue = formatter.kind(item)
         }
         cell.textField?.textColor = column == .name ? .labelColor : .secondaryLabelColor
         cell.alphaValue = item.isHidden ? 0.5 : 1

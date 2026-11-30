@@ -44,6 +44,14 @@ import Foundation
         #expect(folder.isBrowsable)
     }
 
+    @Test func readsCreationDate() throws {
+        let items = try loader.load(root, includeHidden: false)
+        let file = try #require(items.first(where: { $0.name == "file.txt" }))
+        let created = try #require(file.createdAt)
+
+        #expect(abs(created.timeIntervalSinceNow) < 60)
+    }
+
     @Test func throwsForMissingDirectory() {
         let missing = root.appendingPathComponent("missing", isDirectory: true)
 
