@@ -1,0 +1,212 @@
+import AppKit
+import FinderPlusCore
+
+/// 퀵서치 결과 표: 아이콘과 이름(맞은 부분 굵게), 위치(가운데 줄임), 크기, 수정일.
+/// 끝 가까이 보이면 `onNeedsMore`로 다음 페이지를 부탁한다. 행을 끌어 파일 URL을 내보낸다.
+final class QuickSearchResultsView: NSView {
+    /// 다음 페이지가 필요할 때(끝에서 `prefetchDistance`행 안쪽이 보일 때).
+    var onNeedsMore: (() -> Void)?
+    /// 더블클릭.
+    var onOpen: (() -> Void)?
+    /// 표에 포커스가 있을 때의 키 입력. 처리했으면 true.
+    var onKey: ((NSEvent) -> Bool)?
+    var onSelectionChange: (() -> Void)?
+
+    let tableView = QuickSearchTableView()
+    private(set) var hits: [SearchHit] = []
+    private var highlightText = ""
+    private let prefetchDistance = 40
+    private let formatter = QuickSearchResultFormatter()
+
+    private enum Column: String, CaseIterable {
+        case name, location, size, modified
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setUp()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    // MARK: - 내용
+
+    /// 결과를 바꾼다. `keepingSelectionOf` 경로가 새 결과에 있으면 그 행을 선택하고, 아니면 첫 행.
+    func show(_ newHits: [SearchHit], highlighting text: String, keepingSelectionOf path: String? = nil) {
+        hits = newHits
+        highlightText = text
+        tableView.reloadData()
+        let row = path.flatMap { path in hits.firstIndex { $0.path == path } } ?? 0
+        if hits.isEmpty {
+            tableView.deselectAll(nil)
+        } else {
+            select(row: row)
+        }
+    }
+
+    /// 다음 페이지를 붙인다. 이미 있는 경로는 뺀다(페이지 사이에 인덱스가 바뀐 경우).
+    func append(_ more: [SearchHit]) {
+        let known = Set(hits.map(\.path))
+        let fresh = more.filter { !known.contains($0.path) }
+        guard !fresh.isEmpty else { return }
+        let start = hits.count
+        hits.append(contentsOf: fresh)
+        tableView.insertRows(at: IndexSet(start..<hits.count), withAnimation: [])
+    }
+
+    var selectedHit: SearchHit? {
+        let row = tableView.selectedRow
+        return hits.indices.contains(row) ? hits[row] : nil
+    }
+
+    var selectedHits: [SearchHit] {
+        tableView.selectedRowIndexes.compactMap { hits.indices.contains($0) ? hits[$0] : nil }
+    }
+
+    /// 선택을 `delta`행 옮긴다(끝에서 멈춘다).
+    func moveSelection(by delta: Int) {
+        guard !hits.isEmpty else { return }
+        let current = tableView.selectedRow
+        let target = current < 0 ? (delta > 0 ? 0 : hits.count - 1) : current + delta
+        select(row: max(0, min(hits.count - 1, target)))
+    }
+
+    /// 한 화면에 보이는 행 수(페이지 이동용).
+    var visibleRowCount: Int {
+        max(1, Int(tableView.enclosingScrollView?.contentView.bounds.height ?? 0) / Int(tableView.rowHeight + tableView.intercellSpacing.height))
+    }
+
+    private func select(row: Int) {
+        tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        tableView.scrollRowToVisible(row)
+    }
+
+    // MARK: - 구성
+
+    private func setUp() {
+        tableView.style = .fullWidth
+        tableView.rowHeight = 22
+        tableView.allowsMultipleSelection = true
+        tableView.usesAlternatingRowBackgroundColors = true
+        tableView.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.target = self
+        tableView.doubleAction = #selector(doubleClicked(_:))
+        tableView.onKey = { [weak self] event in self?.onKey?(event) ?? false }
+        tableView.setDraggingSourceOperationMask(.every, forLocal: false)
+        tableView.setDraggingSourceOperationMask(.every, forLocal: true)
+
+        let specs: [(Column, String, CGFloat, CGFloat)] = [
+            (.name, "이름", 280, 120), (.location, "위치", 200, 100), (.size, "크기", 70, 50), (.modified, "수정일", 160, 140),
+        ]
+        for (column, title, width, minWidth) in specs {
+            let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(column.rawValue))
+            tableColumn.title = title
+            tableColumn.width = width
+            tableColumn.minWidth = minWidth
+            if column == .size { tableColumn.headerCell.alignment = .right }
+            tableView.addTableColumn(tableColumn)
+        }
+
+        let scrollView = NSScrollView()
+        scrollView.documentView = tableView
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scrollView)
+        NSLayoutConstraint.activate([
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    @objc private func doubleClicked(_ sender: Any?) {
+        guard tableView.clickedRow >= 0 else { return }
+        onOpen?()
+    }
+}
+
+// MARK: - NSTableViewDataSource
+
+extension QuickSearchResultsView: NSTableViewDataSource {
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        hits.count
+    }
+
+    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        guard hits.indices.contains(row) else { return nil }
+        return hits[row].url as NSURL
+    }
+}
+
+// MARK: - NSTableViewDelegate
+
+extension QuickSearchResultsView: NSTableViewDelegate {
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard let identifier = tableColumn?.identifier, let column = Column(rawValue: identifier.rawValue),
+              hits.indices.contains(row)
+        else { return nil }
+        if row >= hits.count - prefetchDistance {
+            DispatchQueue.main.async { [weak self] in self?.onNeedsMore?() }
+        }
+        let hit = hits[row]
+        if column == .name {
+            let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? QuickSearchNameCellView
+                ?? QuickSearchNameCellView(identifier: identifier, formatter: formatter)
+            cell.show(name: hit.name, highlighting: highlightText, icon: NSWorkspace.shared.icon(forFile: hit.path))
+            return cell
+        }
+        let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView
+            ?? FileCellFactory.makeCell(identifier: identifier, hasIcon: false, alignment: column == .size ? .right : .left)
+        let label = cell.textField
+        label?.textColor = .secondaryLabelColor
+        switch column {
+        case .name:
+            break
+        case .location:
+            label?.lineBreakMode = .byTruncatingMiddle
+            label?.stringValue = formatter.location(of: hit)
+            label?.toolTip = hit.path
+        case .size:
+            label?.stringValue = formatter.size(of: hit)
+        case .modified:
+            label?.stringValue = formatter.modified(hit)
+        }
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        QuickSearchRowView()
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        onSelectionChange?()
+    }
+}
+
+// MARK: - 표 뷰
+
+/// 키 입력을 밖으로 넘기는 표.
+final class QuickSearchTableView: NSTableView {
+    var onKey: ((NSEvent) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        if onKey?(event) == true { return }
+        super.keyDown(with: event)
+    }
+}
+
+/// 포커스가 검색 필드에 있어도 선택 행을 강조색으로 그린다(입력하면서 고르는 창이므로).
+private final class QuickSearchRowView: NSTableRowView {
+    override var isEmphasized: Bool {
+        get { true }
+        set {}
+    }
+}
