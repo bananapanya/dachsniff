@@ -6,6 +6,7 @@ struct IndexScanView {
     let foldOffset: UnsafePointer<UInt32>
     let foldLength: UnsafePointer<UInt16>
     let depth: UnsafePointer<UInt8>
+    let charMask: UnsafePointer<UInt32>
     let parent: UnsafePointer<UInt32>
     let size: UnsafePointer<Int64>
     let modified: UnsafePointer<Int64>
@@ -20,6 +21,7 @@ extension IndexStore {
             try foldOffset.withUnsafeBufferPointer { foldOffset in
                 try foldLength.withUnsafeBufferPointer { foldLength in
                     try depth.withUnsafeBufferPointer { depth in
+                      try charMask.withUnsafeBufferPointer { charMask in
                         try parent.withUnsafeBufferPointer { parent in
                             try size.withUnsafeBufferPointer { size in
                                 try modified.withUnsafeBufferPointer { modified in
@@ -29,6 +31,7 @@ extension IndexStore {
                                             foldOffset: foldOffset.baseAddress!,
                                             foldLength: foldLength.baseAddress!,
                                             depth: depth.baseAddress!,
+                                            charMask: charMask.baseAddress!,
                                             parent: parent.baseAddress!,
                                             size: size.baseAddress!,
                                             modified: modified.baseAddress!,
@@ -36,6 +39,7 @@ extension IndexStore {
                                             count: flags.count
                                         ))
                                     }
+                                  }
                                 }
                             }
                         }
@@ -127,6 +131,7 @@ enum IndexSearcher {
         func scan(_ range: Range<Int>, into result: inout ChunkResult) {
             let skipMask = EntryFlags.root.rawValue | (query.includeHidden ? 0 : EntryFlags.hidden.rawValue)
             let live = EntryFlags.live.rawValue
+            let required = query.requiredMask
             let directory = EntryFlags.directory.rawValue
             for index in range {
                 if index & 4095 == 0, cancellation?.isCancelled == true {
@@ -140,11 +145,16 @@ enum IndexSearcher {
                 case .filesOnly: if flags & directory != 0 { continue }
                 case .foldersOnly: if flags & directory == 0 { continue }
                 }
+                // 낱말의 글자 종류가 이름에 다 있어야 이름 바이트를 본다(대부분 여기서 걸러진다).
+                guard view.charMask[index] & required == required else { continue }
                 let length = Int(view.foldLength[index])
                 let name = view.bytes + Int(view.foldOffset[index])
                 guard matchesTerms(name, length), matchesExtension(name, length), isInScope(index) else { continue }
                 result.count += 1
-                result.top.offer(key(index, name, length))
+                // 일치가 수백만 개일 때(한 글자 검색) 대부분은 상위 K개에 못 든다. 싼 앞부분 키로 먼저 거른다.
+                let primary = primaryKey(index, name, length)
+                if primary > result.top.worstPrimary { continue }
+                result.top.offer(RankKey(primary: primary, secondary: secondaryKey(name, length), id: UInt32(index)))
             }
         }
 
@@ -152,6 +162,8 @@ enum IndexSearcher {
         private func matchesTerms(_ name: UnsafePointer<UInt8>, _ length: Int) -> Bool {
             for range in termRanges {
                 if range.count > length { return false }
+                // 한 글자 a–z는 마스크 비트가 그 글자에만 쓰이므로 마스크를 통과했으면 이미 들어 있다.
+                if range.count == 1, CharacterMask.isExact(terms[range.lowerBound]) { continue }
                 if memmem(name, length, terms + range.lowerBound, range.count) == nil { return false }
             }
             return true
@@ -179,24 +191,31 @@ enum IndexSearcher {
             return false
         }
 
-        private func key(_ index: Int, _ name: UnsafePointer<UInt8>, _ length: Int) -> RankKey {
-            let id = UInt32(index)
-            let namePrefix = RankKey.prefixValue(name, count: length)
+        @inline(__always)
+        private func primaryKey(_ index: Int, _ name: UnsafePointer<UInt8>, _ length: Int) -> UInt64 {
             switch query.sort {
             case .relevance:
                 let match = UInt64(Self.matchClass(name, length, query).rawValue)
                 let depth = UInt64(view.depth[index])
-                let primary = match << 62 | depth << 54 | UInt64(min(length, 0xFFFF)) << 38
-                return RankKey(primary: primary, secondary: namePrefix, id: id)
+                return match << 62 | depth << 54 | UInt64(min(length, 0xFFFF)) << 38
+            case .name(let ascending):
+                let prefix = RankKey.prefixValue(name, count: length)
+                return ascending ? prefix : ~prefix
+            case .modificationDate(let ascending):
+                return RankKey.ordered(view.modified[index], ascending: ascending)
+            case .size(let ascending):
+                return RankKey.ordered(view.size[index], ascending: ascending)
+            }
+        }
+
+        @inline(__always)
+        private func secondaryKey(_ name: UnsafePointer<UInt8>, _ length: Int) -> UInt64 {
+            switch query.sort {
             case .name(let ascending):
                 let rest = RankKey.prefixValue(name, count: length, skip: 8)
-                return ascending
-                    ? RankKey(primary: namePrefix, secondary: rest, id: id)
-                    : RankKey(primary: ~namePrefix, secondary: ~rest, id: id)
-            case .modificationDate(let ascending):
-                return RankKey(primary: RankKey.ordered(view.modified[index], ascending: ascending), secondary: namePrefix, id: id)
-            case .size(let ascending):
-                return RankKey(primary: RankKey.ordered(view.size[index], ascending: ascending), secondary: namePrefix, id: id)
+                return ascending ? rest : ~rest
+            default:
+                return RankKey.prefixValue(name, count: length)
             }
         }
 
@@ -205,7 +224,8 @@ enum IndexSearcher {
             guard let lead = query.leadTerm else { return .exact }
             return lead.withUnsafeBufferPointer { term -> SearchHit.Match in
                 let termLength = term.count
-                guard termLength <= length, memcmp(name, term.baseAddress!, termLength) == 0 else { return .substring }
+                guard termLength <= length, name[0] == term[0],
+                      memcmp(name, term.baseAddress!, termLength) == 0 else { return .substring }
                 if query.terms.count == 1 {
                     if termLength == length { return .exact }
                     if name[termLength] == UInt8(ascii: "."),

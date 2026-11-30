@@ -10,19 +10,30 @@ public struct IndexSnapshotInfo: Codable, Equatable {
     public var savedAt: Date
     /// 색인 설정(제외 규칙 등)의 지문. 설정이 바뀌면 스냅샷을 버린다.
     public var configurationTag: String
+    /// 저장할 때 아직 열리지 않던 폴더(개인정보 보호 동의 대기 등). 다음 시작 때 다시 읽어 본다.
+    public var pendingDirectories: [String]
+    /// 권한이 없어 읽지 못한 폴더 수와 그 일부. 다시 켠 뒤에도 전체 디스크 접근 안내를 이어 가려고 저장한다.
+    public var permissionDeniedCount: Int
+    public var deniedPaths: [String]
 
     public init(
         lastEventID: UInt64,
         roots: [String],
         eventDatabaseUUIDs: [String: String],
         savedAt: Date = Date(),
-        configurationTag: String = ""
+        configurationTag: String = "",
+        pendingDirectories: [String] = [],
+        permissionDeniedCount: Int = 0,
+        deniedPaths: [String] = []
     ) {
         self.lastEventID = lastEventID
         self.roots = roots
         self.eventDatabaseUUIDs = eventDatabaseUUIDs
         self.savedAt = savedAt
         self.configurationTag = configurationTag
+        self.pendingDirectories = pendingDirectories
+        self.permissionDeniedCount = permissionDeniedCount
+        self.deniedPaths = deniedPaths
     }
 }
 
@@ -46,7 +57,8 @@ public enum IndexSnapshotError: Error, Equatable {
 /// 인덱스 스냅샷 파일. 형식: 매직 "FPIX", 버전, 정보(JSON), 저장소 배열들, 끝에 64비트 해시.
 /// 바이트 순서는 이 기계 그대로다(다른 기계로 옮기지 않는다).
 public enum IndexSnapshot {
-    public static let currentVersion: UInt64 = 1
+    /// 2: 글자 종류 마스크(`charMask`) 추가.
+    public static let currentVersion: UInt64 = 2
     private static let magic = Array("FPIX".utf8)
     private static let byteOrderMark: UInt64 = 0x0102_0304_0506_0708
 
@@ -73,6 +85,7 @@ public enum IndexSnapshot {
                 try writer.write(array: store.modified)
                 try writer.write(array: store.flags)
                 try writer.write(array: store.depth)
+                try writer.write(array: store.charMask)
                 try writer.write(array: store.bytes)
                 try writer.write(array: store.freeList)
                 try writer.write(array: store.roots)
@@ -116,6 +129,7 @@ public enum IndexSnapshot {
         store.modified = try reader.readArray(of: Int64.self, maxCount: limit)
         store.flags = try reader.readArray(of: UInt8.self, maxCount: limit)
         store.depth = try reader.readArray(of: UInt8.self, maxCount: limit)
+        store.charMask = try reader.readArray(of: UInt32.self, maxCount: limit)
         store.bytes = try reader.readArray(of: UInt8.self, maxCount: limit)
         store.freeList = try reader.readArray(of: UInt32.self, maxCount: limit)
         store.roots = try reader.readArray(of: UInt32.self, maxCount: limit)
@@ -156,7 +170,7 @@ public enum IndexSnapshot {
         let arrays = [
             store.parent.count, store.firstChild.count, store.nextSibling.count, store.nameOffset.count,
             store.nameLength.count, store.foldOffset.count, store.foldLength.count, store.size.count,
-            store.modified.count, store.depth.count,
+            store.modified.count, store.depth.count, store.charMask.count,
         ]
         guard arrays.allSatisfy({ $0 == count }), !store.bytes.isEmpty, count < Int(IndexStore.none) else { return false }
         let byteCount = store.bytes.count

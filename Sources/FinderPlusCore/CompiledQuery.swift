@@ -14,6 +14,8 @@ struct CompiledQuery {
     let scope: IndexStore.ID?
     let scopeMissing: Bool
     let sort: SearchQuery.Sort
+    /// 모든 낱말의 글자 종류. 이름의 마스크가 이것을 다 품어야 일치할 수 있다.
+    let requiredMask: UInt32
 
     init(_ query: SearchQuery, store: IndexStore) {
         let words = query.text.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\u{3000}" })
@@ -25,6 +27,7 @@ struct CompiledQuery {
         extensions = query.extensions
             .map { [UInt8(ascii: ".")] + NameFolding.foldExtension($0) }
             .filter { $0.count > 1 }
+        requiredMask = folded.reduce(0) { mask, term in term.withUnsafeBufferPointer { mask | CharacterMask.of($0) } }
         kind = query.kind
         includeHidden = query.includeHidden
         sort = query.sort
@@ -60,6 +63,9 @@ struct RankKey: Comparable {
     /// 바이트 앞 8개를 큰 자리부터 채운 값. 사전순 비교의 근사다.
     @inline(__always)
     static func prefixValue(_ bytes: UnsafePointer<UInt8>, count: Int, skip: Int = 0) -> UInt64 {
+        if count - skip >= 8 {
+            return UnsafeRawPointer(bytes + skip).loadUnaligned(as: UInt64.self).bigEndian
+        }
         var value: UInt64 = 0
         for index in 0..<8 {
             value <<= 8
@@ -74,6 +80,9 @@ struct RankKey: Comparable {
 struct TopKeys {
     let capacity: Int
     private(set) var keys: [RankKey] = []
+    /// 가득 찼을 때 남긴 것 중 가장 나쁜 키의 앞부분. 이보다 큰 앞부분을 가진 키는 넣어도 버려진다.
+    /// 가득 차기 전에는 최댓값이다.
+    private(set) var worstPrimary: UInt64 = .max
 
     init(capacity: Int) {
         self.capacity = capacity
@@ -89,7 +98,10 @@ struct TopKeys {
         } else if key < keys[0] {
             keys[0] = key
             siftDown(0)
+        } else {
+            return
         }
+        if keys.count >= capacity { worstPrimary = keys[0].primary }
     }
 
     private mutating func siftUp(_ start: Int) {

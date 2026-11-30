@@ -15,8 +15,11 @@ public final class QuickSearchEngine {
         public var eventLatency: TimeInterval
         /// 이보다 오래된 스냅샷은 버린다. nil이면 나이를 보지 않는다.
         public var maxSnapshotAge: TimeInterval?
-        /// 바뀐 내용이 있으면 이 간격(초)마다 스냅샷을 저장한다. nil이면 `stop`/`saveSnapshot`에서만.
+        /// 바뀐 내용이 있으면 이 간격(초)마다 스냅샷을 저장한다. nil이면 색인 직후와 `stop`/`saveSnapshot`에서만.
         public var autosaveInterval: TimeInterval?
+        /// 색인·저장 작업의 QoS. `.utility` 이하에서는 macOS가 디스크 I/O를 묶고 효율 코어로 보내
+        /// 실제 디스크 전체 색인이 몇 배(측정 8배) 느려지므로 기본은 `.userInitiated`다. 한 번 몰아서 하고 끝나는 일이다.
+        public var indexingQualityOfService: QualityOfService = .userInitiated
 
         public init(
             roots: [String],
@@ -74,12 +77,22 @@ public final class QuickSearchEngine {
         /// 마지막 전체 색인에 걸린 시간(초).
         public var lastBuildDuration: TimeInterval?
         public var lastSaveError: String?
+        /// 열기가 멈춰 아직 색인하지 못한 폴더(개인정보 보호 동의 대기 등, 처음 100개). 열리면 채우고 빠진다.
+        public var blockedPaths: [String] = []
+        /// 그런 폴더의 전체 수.
+        public var blockedCount = 0
+
+        mutating func setBlocked(_ all: [String]) {
+            blockedCount = all.count
+            blockedPaths = Array(all.prefix(IndexBuilder.deniedPathLimit))
+        }
     }
 
     public let configuration: Configuration
     /// 루트를 실제 경로로 정리한 것.
     let roots: [String]
-    let workQueue = DispatchQueue(label: "FinderPlus.QuickSearch.work", qos: .utility)
+    /// 색인·갱신·저장을 차례로 하는 큐.
+    let workQueue: DispatchQueue
     let searchQueue = DispatchQueue(label: "FinderPlus.QuickSearch.search", qos: .userInitiated, attributes: .concurrent)
 
     // 작업 큐에서만 바꾸는 상태.
@@ -87,6 +100,14 @@ public final class QuickSearchEngine {
     var stream: FileEventStream?
     var autosaveTimer: DispatchSourceTimer?
     var savedChangeCount = -1
+    /// 저장이 예약돼 있다(`scheduleSave`).
+    var saveScheduled = false
+    /// 큰 범위의 MustScanSubDirs 때문에 마지막으로 다시 색인한 때.
+    var lastLargeRescanRebuild: Date?
+    /// 열기가 멈춘 폴더. 빌더와 갱신기가 같이 쓴다.
+    let blocked = BlockedDirectorySet()
+    /// 폴더 읽기 함수. 테스트가 멈추는 폴더를 흉내 내려고 `start()` 전에 바꾼다.
+    var directoryLister: (String) -> Result<DirectoryListing, DirectoryScanner.Failure> = DirectoryScanner.list
 
     private let shared = OSAllocatedUnfairLock(initialState: SharedState())
 
@@ -95,12 +116,17 @@ public final class QuickSearchEngine {
         var status = Status()
         var builder: IndexBuilder?
         var latestSearch: SearchCancellation?
+        var stopping = false
+        var retryBuilder: IndexBuilder?
         var observers: [UUID: (DispatchQueue, (Status) -> Void)] = [:]
     }
 
     public init(configuration: Configuration) {
         self.configuration = configuration
         roots = configuration.roots.map(CanonicalPath.resolve)
+        // 압축·저장(수백 MB 복사)과 갱신을 하는 큐. utility에서는 효율 코어와 I/O 묶임 때문에 측정상 10배 느려
+        // `stop()`이 늦어진다. 짧게 몰아서 하는 일이라 userInitiated로 둔다.
+        workQueue = DispatchQueue(label: "FinderPlus.QuickSearch.work", qos: .userInitiated)
     }
 
     deinit {
@@ -150,6 +176,19 @@ public final class QuickSearchEngine {
     }
 
     var currentBuilder: IndexBuilder? { shared.withLock { $0.builder } }
+
+    var retryBuilder: IndexBuilder? { shared.withLock { $0.retryBuilder } }
+
+    func setRetryBuilder(_ builder: IndexBuilder?) {
+        shared.withLock { $0.retryBuilder = builder }
+    }
+
+    /// `stop`이 불렸다. 그 뒤로는 다시 색인하거나 저장하지 않는다(`stop` 안의 저장 제외).
+    var isStopping: Bool { shared.withLock { $0.stopping } }
+
+    func markStopping() {
+        shared.withLock { $0.stopping = true }
+    }
 
     // MARK: - 검색
 

@@ -41,6 +41,8 @@ final class IndexStore {
     var flags: [UInt8] = []
     /// 루트에서의 깊이. 255에서 멈춘다. 검색 순위("짧은 경로 먼저")에 쓴다.
     var depth: [UInt8] = []
+    /// 접은 이름에 들어 있는 글자 종류(`CharacterMask`). 검색이 이름 바이트를 보기 전에 거른다.
+    var charMask: [UInt32] = []
     /// 이름 바이트. 첫 바이트는 비워 둔다(빈 인덱스에서도 유효한 포인터를 얻기 위해).
     var bytes: [UInt8] = [0]
 
@@ -79,6 +81,7 @@ final class IndexStore {
         modified.append(0)
         flags.append(0)
         depth.append(0)
+        charMask.append(0)
         return id
     }
 
@@ -97,6 +100,10 @@ final class IndexStore {
         } else {
             foldOffset[index] = nameOffset[index]
             foldLength[index] = nameLength[index]
+        }
+        let foldStart = Int(foldOffset[index])
+        charMask[index] = bytes.withUnsafeBufferPointer {
+            CharacterMask.of(UnsafeBufferPointer(rebasing: $0[foldStart..<foldStart + Int(foldLength[index])]))
         }
     }
 

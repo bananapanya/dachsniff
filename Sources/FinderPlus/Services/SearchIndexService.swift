@@ -31,6 +31,10 @@ final class SearchIndexService {
     /// 엔진 교체 요청 번호. 교체가 겹치면 마지막 요청만 새 엔진을 만든다.
     private var generation = 0
     private let lifecycleQueue = DispatchQueue(label: "FinderPlus.SearchIndexService", qos: .utility)
+    /// 색인하는 동안 잡는 활동. 앱이 뒤에 있거나 창이 없어도 App Nap이 색인을 늦추지 않게 한다.
+    private var indexingActivity: NSObjectProtocol?
+    /// 개발용 측정에서 App Nap 영향을 비교하려고 끌 수 있다.
+    var holdsActivityWhileIndexing = true
 
     /// - Parameters:
     ///   - roots: 색인할 폴더. nil이면 `/`(스냅샷 모드에서는 시작 폴더나 빈 임시 폴더).
@@ -63,6 +67,8 @@ final class SearchIndexService {
     func start(after delay: TimeInterval = 2) {
         wantsRunning = true
         guard pendingStart == nil else { return }
+        // 시작 지연 타이머부터 App Nap에 밀리지 않도록 지금 잡는다. 준비되거나 멈추면 놓는다.
+        beginIndexingActivity()
         let work = DispatchWorkItem { [weak self] in self?.engine.start() }
         pendingStart = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -74,6 +80,7 @@ final class SearchIndexService {
         pendingStart?.cancel()
         pendingStart = nil
         engine.stop(saveSnapshot: snapshotURL != nil)
+        endIndexingActivity()
     }
 
     /// 스냅샷을 버리고 처음부터 다시 색인한다. 새 색인이 끝날 때까지는 지금까지 찾은 항목만 검색된다.
@@ -173,9 +180,35 @@ final class SearchIndexService {
 
     private func bindStatus() {
         engineObservation = engine.observeStatus(on: .main) { [weak self] status in
-            self?.status = status
-            self?.observers.notify(status)
+            guard let self else { return }
+            self.status = status
+            self.updateIndexingActivity(for: status.state)
+            self.observers.notify(status)
         }
+    }
+
+    // MARK: - App Nap
+
+    private func updateIndexingActivity(for state: QuickSearchEngine.State) {
+        switch state {
+        case .loading, .building, .catchingUp: beginIndexingActivity()
+        case .ready, .stopped: endIndexingActivity()
+        case .idle: break
+        }
+    }
+
+    private func beginIndexingActivity() {
+        guard holdsActivityWhileIndexing, indexingActivity == nil else { return }
+        indexingActivity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep],
+            reason: "퀵서치 색인"
+        )
+    }
+
+    private func endIndexingActivity() {
+        guard let activity = indexingActivity else { return }
+        ProcessInfo.processInfo.endActivity(activity)
+        indexingActivity = nil
     }
 
     private static func configuration(roots: [String], userExclusions: [String], snapshotURL: URL?) -> QuickSearchEngine.Configuration {

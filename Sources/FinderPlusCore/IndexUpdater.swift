@@ -16,6 +16,8 @@ public final class IndexUpdater {
         public var needsRebuild = false
         /// 볼륨이 마운트되거나 해제됐다.
         public var volumesChanged = false
+        /// `needsRebuild`의 까닭이 큰 범위의 다시 훑기(MustScanSubDirs)다. 루트가 바뀐 것이 아니다.
+        public var rebuildForLargeRescan = false
 
         public init() {}
     }
@@ -24,20 +26,55 @@ public final class IndexUpdater {
     public let exclusions: IndexExclusions
     /// 마지막으로 반영한 이벤트 ID. 스냅샷에 같이 저장한다.
     public private(set) var lastEventID: UInt64
+    /// 큰 범위의 다시 훑기를 다시 색인으로 바꿔도 되는지. 연달아 다시 색인하지 않도록 엔진이 끈다.
+    public var allowsRebuildForLargeRescans = true
+    /// 이 ID까지의 이벤트는 전체 색인이 디스크를 직접 읽으며 이미 반영했다. 색인 직후 기록을 재생할 때
+    /// FSEvents가 그 구간을 `/` 다시 훑기로 합쳐 보내는 일이 잦다(실측). 그 구간의 큰 다시 훑기는 건너뛴다.
+    public var coveredThroughEventID: UInt64 = 0
+    /// 다시 훑을 하위 트리의 항목이 이보다 많으면 큰 범위로 본다.
+    public var largeRescanEntryCount = 100_000
     /// 한 폴더에 이만큼 이상 변경이 몰리면 항목별로 처리하지 않고 폴더를 한 번 다시 읽는다.
     public var directoryRescanThreshold = 32
     let builder: IndexBuilder
+    /// 디스크 호출을 시간 제한을 두고 한다. 개인정보 보호 동의를 기다리며 멈추는 경로 때문에 갱신 큐가 멈추지 않게 한다.
+    let disk: GuardedDiskAccess
+    /// 멈췄던 경로가 마침내 열렸다(그 폴더를 다시 읽어야 한다). 아무 스레드에서나 불린다.
+    var onUnblocked: ((String) -> Void)?
 
-    public init(
+    /// 읽기가 멈춰 있는 폴더. 그 아래 경로는 건드리지 않는다(건드리면 갱신 큐가 멈춘다). 빌더와 같이 쓴다.
+    var blockedDirectories: BlockedDirectorySet {
+        get { builder.blockedDirectories }
+        set { builder.blockedDirectories = newValue }
+    }
+
+    public convenience init(
         index: FileIndex,
         exclusions: IndexExclusions = .default,
         crossesVolumes: Bool = false,
         lastEventID: UInt64 = 0
     ) {
+        self.init(
+            index: index, exclusions: exclusions, crossesVolumes: crossesVolumes, lastEventID: lastEventID,
+            blocked: BlockedDirectorySet(), onLateDirectory: nil
+        )
+    }
+
+    init(
+        index: FileIndex,
+        exclusions: IndexExclusions,
+        crossesVolumes: Bool,
+        lastEventID: UInt64,
+        blocked: BlockedDirectorySet,
+        onLateDirectory: ((IndexBuilder.LateDirectory) -> Void)?
+    ) {
         self.index = index
         self.exclusions = exclusions
         self.lastEventID = lastEventID
         builder = IndexBuilder(index: index, exclusions: exclusions, crossesVolumes: crossesVolumes, threadCount: 4)
+        builder.blockedDirectories = blocked
+        builder.onLateDirectory = onLateDirectory
+        disk = GuardedDiskAccess(blocked: blocked)
+        disk.onUnblocked = { [weak self] path in self?.onUnblocked?(path) }
     }
 
     /// 이벤트 묶음 하나를 반영한다. 디스크를 읽으므로 메인 스레드에서 부르지 않는다.
@@ -74,6 +111,7 @@ public final class IndexUpdater {
                 continue
             }
             if !flags.isDisjoint(with: [.mustScanSubDirs, .userDropped, .kernelDropped]) {
+                if event.id <= coveredThroughEventID, isLargeRescan(event.path) { continue }
                 rescans.append(event.path)
                 continue
             }
@@ -88,12 +126,20 @@ public final class IndexUpdater {
         }
         if outcome.needsRebuild { return outcome }
 
-        let rescanRoots = collapse(rescans)
+        let blocked = blockedDirectories
+        let rescanRoots = collapse(rescans).filter { !blocked.covers($0) }
         changes = changes.filter { path, _ in
-            !rescanRoots.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
+            !blocked.covers(path) && !rescanRoots.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
         }
         applyRenames(&changes, outcome: &outcome)
         applyItemChanges(changes, outcome: &outcome)
+        // 루트나 큰 하위 트리를 다시 훑으라면(FSEvents가 그 사이 변경을 합쳐 버린 경우) 한 폴더씩 맞추는 것보다
+        // 병렬로 다시 색인하는 편이 몇 배 빠르다(실제 디스크: `/` 전체를 맞추기 몇 분 대 다시 색인 35초).
+        if allowsRebuildForLargeRescans, rescanRoots.contains(where: isLargeRescan) {
+            outcome.needsRebuild = true
+            outcome.rebuildForLargeRescan = true
+            return outcome
+        }
         for path in rescanRoots {
             rescan(path, outcome: &outcome)
         }
@@ -110,10 +156,14 @@ public final class IndexUpdater {
             if let inode = event.inode { byInode[inode, default: []].append(path) }
         }
         for paths in byInode.values where paths.count == 2 {
-            let existing = paths.filter { DirectoryScanner.attributes(of: $0) != nil }
-            guard existing.count == 1, let newPath = existing.first,
+            let states = paths.map(diskState)
+            let present = zip(paths, states).compactMap { path, state -> (String, DiskAttributes)? in
+                if case .present(let attributes) = state { return (path, attributes) }
+                return nil
+            }
+            // 막힌 경로가 끼면 짝짓지 않는다(항목별 처리에서 건너뛴다).
+            guard !states.contains(.blocked), present.count == 1, let (newPath, attributes) = present.first,
                   let oldPath = paths.first(where: { $0 != newPath }),
-                  let attributes = DirectoryScanner.attributes(of: newPath),
                   let newParentPath = CanonicalPath.parent(of: newPath) else { continue }
             if attributes.kind.contains(.directory), exclusions.excludesDirectory(path: newPath) { continue }
             let newName = Array(CanonicalPath.lastComponent(of: newPath).utf8)
@@ -160,8 +210,15 @@ public final class IndexUpdater {
 
     /// 경로 하나를 디스크 상태에 맞춘다. 있으면 넣거나 고치고, 없으면 지운다.
     func upsert(_ path: String, outcome: inout Outcome) {
-        outcome.appliedPaths += 1
-        guard let attributes = DirectoryScanner.attributes(of: path) else {
+        let attributes: DiskAttributes
+        switch diskState(path) {
+        case .blocked:
+            // 열 수 없는 동안은 모른다. 지우지 않는다(열리면 그 폴더를 다시 읽는다).
+            return
+        case .present(let found):
+            attributes = found
+        case .missing:
+            outcome.appliedPaths += 1
             index.write { store in
                 guard let id = store.lookup(path: path) else { return }
                 if store.entryFlags(id).contains(.root) {
@@ -172,6 +229,7 @@ public final class IndexUpdater {
             }
             return
         }
+        outcome.appliedPaths += 1
         let isDirectory = attributes.kind.contains(.directory)
         if isDirectory, exclusions.excludesDirectory(path: path) { return }
         guard let parentPath = CanonicalPath.parent(of: path) else { return }
