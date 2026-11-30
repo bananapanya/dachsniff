@@ -19,6 +19,12 @@ final class TabItemView: NSView {
     private var isHovered = false {
         didSet { updateAppearance() }
     }
+    /// 파일을 끌고 이 탭 위를 지나는 중(놓으면 이 탭의 폴더로 들어간다).
+    var isDropTarget = false {
+        didSet { needsDisplay = true }
+    }
+
+    var isSelectedTab: Bool { isSelected }
 
     private let iconView = NSImageView()
     private let titleField = NSTextField(labelWithString: "")
@@ -120,6 +126,10 @@ final class TabItemView: NSView {
             bounds.fill()
         } else if isHovered {
             NSColor.labelColor.withAlphaComponent(0.06).setFill()
+            bounds.fill()
+        }
+        if isDropTarget {
+            NSColor.controlAccentColor.withAlphaComponent(0.25).setFill()
             bounds.fill()
         }
         // 활성 칸의 선택된 탭 위쪽에 강조색 띠를 그린다. 어느 칸이 명령을 받는지 보여 준다.

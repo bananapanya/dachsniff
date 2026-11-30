@@ -15,10 +15,26 @@ enum DebugSnapshotScenario: String {
     case commandsClose = "commands-close"
     /// 사이드바를 접은 칸 하나로 띄운 뒤 오른쪽으로 분할한다(칸 하나 → 분할로 바뀌는 다시 그리기 확인).
     case sidebarHidden = "sidebar-hidden"
+    /// 3단계: 임시 폴더에서 이름 변경(확장자 뺀 선택, 취소) 뒤 새 폴더를 만들어 이름 입력란이 열린 채로 찍는다.
+    case filesRename = "files-rename"
+    /// 3단계: 임시 폴더에서 두 항목을 오려 두고(⌘X) 흐리게 그려진 채로 찍는다.
+    case filesCut = "files-cut"
+    /// 3단계: 임시 폴더 두 칸 사이에서 복사·이동·복제·가상본·압축·휴지통·실행 취소/복귀·이름 변경·오류를
+    /// 메뉴와 같은 명령으로 차례로 하고, 단계마다 목록과 디스크 내용을 적는다.
+    case filesSequence = "files-sequence"
+    /// 3단계: `files-sequence`와 같은 두 칸에서 가짜 끌기로 목록(빈 곳·폴더 행·자기 자신)·탭·사이드바(행 위·행 사이)에
+    /// 놓는다. 놓기 검사·받기를 실제 끌기와 같은 메서드로 부른다.
+    case filesDrop = "files-drop"
 
-    /// 띄울 작업 공간. `start`는 첫 탭의 폴더다.
+    /// 띄울 작업 공간. `start`는 첫 탭의 폴더다(파일 작업 시나리오는 무시하고 임시 폴더를 쓴다).
     func workspace(start: URL) -> WorkspaceState {
         switch self {
+        case .filesRename, .filesCut:
+            return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: DebugFileScenario.sourceFolder))])
+        case .filesSequence, .filesDrop:
+            var layout = PaneLayout(url: DebugFileScenario.sourceFolder)
+            layout.splitPane(layout.activePaneID, axis: .sideBySide, url: DebugFileScenario.targetFolder)
+            return WorkspaceState(windows: [WindowState(layout: layout)])
         case .single, .commands, .commandsClose:
             return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: start))])
         case .threePanes:
@@ -28,8 +44,18 @@ enum DebugSnapshotScenario: String {
         }
     }
 
-    /// 창을 띄운 뒤 할 일.
-    func perform(on controller: BrowserWindowController) {
+    /// 창을 띄운 뒤 할 일. 끝나면 `done`을 부른다(파일 작업 시나리오는 작업이 끝난 뒤).
+    func perform(on controller: BrowserWindowController, done: @escaping () -> Void) {
+        switch self {
+        case .filesRename, .filesCut, .filesSequence, .filesDrop:
+            DebugFileScenario.run(self, on: controller, done: done)
+        default:
+            perform(on: controller)
+            done()
+        }
+    }
+
+    private func perform(on controller: BrowserWindowController) {
         if self == .sidebarHidden {
             controller.splitPaneRight(nil)
             return

@@ -7,6 +7,9 @@ import AppKit
 ///   포커스가 사이드바에 있어도 창이 활성 칸으로 넘긴다.
 /// - 탭·분할·사이드바: 창의 `BrowserWindowController`(창의 delegate).
 /// - 새 윈도우: `AppDelegate`(창이 없어도 동작한다).
+/// - 파일 작업(새 폴더, 이름 변경, 휴지통 등)과 편집 메뉴의 오려두기·복사하기·붙여넣기·실행 취소:
+///   첫 응답자부터 찾는다. 경로·이름 입력란을 편집 중이면 입력란이 글자 편집으로 받고,
+///   아니면 활성 칸의 `BrowserViewController`가 파일 작업으로 받는다.
 @MainActor
 struct MainMenuBuilder {
     private enum Key {
@@ -15,6 +18,9 @@ struct MainMenuBuilder {
         static let left = String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))
         static let right = String(Character(UnicodeScalar(NSRightArrowFunctionKey)!))
         static let tab = "\t"
+        /// ⌫(Delete). 메뉴는 Backspace 문자로 적어야 ⌘⌫로 보이고 눌린다.
+        static let backspace = String(Character(UnicodeScalar(UInt8(NSBackspaceCharacter))))
+        static let f2 = String(Character(UnicodeScalar(NSF2FunctionKey)!))
     }
 
     func build() -> NSMenu {
@@ -46,11 +52,20 @@ struct MainMenuBuilder {
         let menu = NSMenu(title: "파일")
         menu.addItem(item("새 윈도우", #selector(AppDelegate.newWindow(_:)), "n"))
         menu.addItem(item("새 탭", #selector(BrowserWindowController.newBrowserTab(_:)), "t"))
+        menu.addItem(item("새 폴더", #selector(BrowserViewController.newFolderInCurrentDirectory(_:)), "n", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(item("열기", #selector(BrowserViewController.openSelection(_:)), Key.down))
         menu.addItem(item("새 탭에서 열기", #selector(BrowserViewController.openSelectionInNewTab(_:))))
         menu.addItem(item("오른쪽 분할에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:))))
         menu.addItem(item("훑어보기", #selector(BrowserViewController.togglePreview(_:)), "y"))
+        menu.addItem(.separator())
+        // Return은 열기라(README) 이름 변경은 F2다. 이미 선택된 이름을 천천히 다시 눌러도 된다.
+        menu.addItem(item("이름 변경", #selector(BrowserViewController.renameSelectedItem(_:)), Key.f2, []))
+        menu.addItem(item("복제", #selector(BrowserViewController.duplicateSelectedItems(_:)), "d"))
+        menu.addItem(item("가상본 만들기", #selector(BrowserViewController.makeAliasOfSelectedItems(_:)), "a", [.command, .control]))
+        menu.addItem(item("압축", #selector(BrowserViewController.compressSelectedItems(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item("휴지통으로 이동", #selector(BrowserViewController.moveSelectedItemsToTrash(_:)), Key.backspace))
         menu.addItem(.separator())
         menu.addItem(item("즐겨찾기에 추가", #selector(BrowserViewController.addToFavorites(_:)), "t", [.command, .control]))
         menu.addItem(.separator())
@@ -64,12 +79,17 @@ struct MainMenuBuilder {
 
     private func editMenu() -> NSMenu {
         let menu = NSMenu(title: "편집")
-        menu.addItem(item("실행 취소", Selector(("undo:")), "z"))
-        menu.addItem(item("실행 복귀", Selector(("redo:")), "z", [.command, .shift]))
+        // 제목은 검사할 때 "이동 실행 취소"처럼 바뀐다(파일 작업) 또는 글자 편집이 정한다.
+        menu.addItem(item("실행 취소", #selector(BrowserViewController.undo(_:)), "z"))
+        menu.addItem(item("실행 복귀", #selector(BrowserViewController.redo(_:)), "z", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(item("오려두기", #selector(NSText.cut(_:)), "x"))
         menu.addItem(item("복사하기", #selector(NSText.copy(_:)), "c"))
         menu.addItem(item("붙여넣기", #selector(NSText.paste(_:)), "v"))
+        // ⌥를 누르면 붙여넣기 자리에 보인다(Finder와 같다).
+        let moveHere = item("항목을 여기로 이동", #selector(BrowserViewController.moveCopiedItemsHere(_:)), "v", [.command, .option])
+        moveHere.isAlternate = true
+        menu.addItem(moveHere)
         menu.addItem(item("전체 선택", #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(.separator())
         menu.addItem(item("경로 복사", #selector(BrowserViewController.copyPath(_:)), "c", [.command, .option]))

@@ -4,7 +4,7 @@ import FinderPlusCore
 /// 칸 위의 탭 막대. 탭이 하나여도 늘 보인다(칸의 제목이자 탭을 끌어 놓을 자리).
 ///
 /// 탭 순서와 선택은 모델이 정하고 `update`로 받는다. 사용자의 동작은 콜백으로만 알린다.
-/// 끌어 놓기 받기는 `TabBarView+Drop.swift`에 있다.
+/// 끌어 놓기 받기는 `TabBarView+Drop.swift`(탭)와 `+FileDrop.swift`(파일)에 있다.
 final class TabBarView: NSView {
     static let height: CGFloat = 28
     private static let maximumTabWidth: CGFloat = 240
@@ -17,16 +17,21 @@ final class TabBarView: NSView {
     var onDropTab: ((UUID, Int) -> Void)?
     /// 이 창의 탭인지. 다른 창의 탭은 받지 않는다.
     var canAcceptTab: ((UUID) -> Bool)?
+    /// 탭 위에 파일을 놓았을 때: 놓은 파일, 탭 id, 복사·이동. 넣을 폴더는 그 탭의 폴더다.
+    var onDropFiles: ((_ urls: [URL], _ tabID: UUID, _ intent: TransferIntent) -> Void)?
 
     private(set) var itemViews: [TabItemView] = []
     private let addButton = NSButton()
     let dropIndicator = NSView()
+    /// 파일을 끌고 지나가는 탭(강조)과, 잠시 머물면 그 탭을 여는 타이머(스프링 로딩).
+    weak var fileDropTab: TabItemView?
+    var springLoadTimer: Timer?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         configureAddButton()
         configureDropIndicator()
-        registerForDraggedTypes([TabItemView.dragType])
+        registerForDraggedTypes([TabItemView.dragType, .fileURL])
         setAccessibilityRole(.tabGroup)
         setAccessibilityLabel("탭")
     }

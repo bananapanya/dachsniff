@@ -14,6 +14,8 @@ final class PaneAreaViewController: NSViewController {
     var onDropTab: ((_ tabID: UUID, _ paneID: UUID, _ insertionIndex: Int) -> Void)?
     var onResizeSplit: ((_ splitID: UUID, _ fractions: [Double]) -> Void)?
     var canAcceptTab: ((UUID) -> Bool)?
+    /// 탭에 파일을 놓았을 때: 놓은 파일, 탭 id, 복사·이동.
+    var onDropFilesOnTab: ((_ urls: [URL], _ tabID: UUID, _ intent: TransferIntent) -> Void)?
     /// 탭을 처음 보여 줄 때 그 탭의 탐색 화면을 만든다. 콜백 연결은 창이 한다.
     var makeBrowser: ((PaneTab) -> BrowserViewController)?
 
@@ -127,6 +129,7 @@ final class PaneAreaViewController: NSViewController {
         tabBar.onNewTab = { [weak self] in self?.onNewTab?(paneID) }
         tabBar.onDropTab = { [weak self] tabID, index in self?.onDropTab?(tabID, paneID, index) }
         tabBar.canAcceptTab = { [weak self] tabID in self?.canAcceptTab?(tabID) ?? false }
+        tabBar.onDropFiles = { [weak self] urls, tabID, intent in self?.onDropFilesOnTab?(urls, tabID, intent) }
         paneControllers[paneID] = controller
         addChild(controller)
         return controller

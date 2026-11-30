@@ -27,6 +27,17 @@ final class BrowserWindow: NSWindow {
         return changed
     }
 
+    /// 창은 원래 `undo:`/`redo:`를 자기 실행 취소 관리자(글자 편집용)로 받는다. 글자를 편집하는 중이 아니면
+    /// 받지 않아서, 포커스가 사이드바에 있어도 ⌘Z가 활성 칸의 파일 실행 취소로 가게 한다(`supplementalTarget`).
+    override func responds(to aSelector: Selector!) -> Bool {
+        if Self.fileUndoActions.contains(aSelector), !(firstResponder is NSText) {
+            return false
+        }
+        return super.responds(to: aSelector)
+    }
+
+    private static let fileUndoActions: Set<Selector> = [#selector(BrowserViewController.undo(_:)), #selector(BrowserViewController.redo(_:))]
+
     override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
         if let target = fallbackActionTarget?(), target.responds(to: action) {
             return target

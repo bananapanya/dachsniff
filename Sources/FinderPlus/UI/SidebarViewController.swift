@@ -16,6 +16,8 @@ final class SidebarViewController: NSViewController {
     var onSelect: ((URL) -> Void)?
     /// 메뉴의 "새 탭에서 열기".
     var onOpenInNewTab: ((URL) -> Void)?
+    /// 즐겨찾기·볼륨 행 위에 파일을 놓았을 때: 놓은 파일, 그 행의 폴더, 복사·이동.
+    var onDropFiles: (([URL], URL, TransferIntent) -> Void)?
 
     let favorites: FavoritesStore
     let volumeMonitor: VolumeMonitor
