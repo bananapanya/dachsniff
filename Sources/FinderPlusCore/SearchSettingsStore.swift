@@ -44,6 +44,16 @@ public final class SearchSettingsStore {
         defaults.set(paths.filter { $0 != path }, forKey: Self.key)
     }
 
+    /// 예전 저장 위치(같은 UserDefaults의 `legacyKey`, 경로 문자열 배열)에 있던 제외 폴더를 이 저장소로 옮기고
+    /// 예전 키를 지운다. 4단계의 색인 설정(`searchIndexExcludedFolders`)을 하나로 합치려고 둔다. 옮긴 수를 돌려준다.
+    @discardableResult
+    public func migrateLegacyFolders(fromKey legacyKey: String) -> Int {
+        guard let legacy = defaults.stringArray(forKey: legacyKey) else { return 0 }
+        let moved = legacy.filter { addExcludedFolder(URL(fileURLWithPath: $0, isDirectory: true)) }.count
+        defaults.removeObject(forKey: legacyKey)
+        return moved
+    }
+
     /// 색인에서 빼야 하는 경로인가(제외 폴더 자신이거나 그 안).
     public func isExcluded(_ url: URL) -> Bool {
         let path = Self.normalized(url)

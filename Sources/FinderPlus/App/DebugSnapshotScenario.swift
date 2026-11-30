@@ -34,6 +34,11 @@ enum DebugSnapshotScenario: String {
     case viewsFiles = "views-files"
     /// 5단계: 앱 몰래 파일을 만들고·바꾸고·지워 실시간 갱신(목록·아이콘·컬럼)을 확인한다.
     case viewsLive = "views-live"
+    /// 6단계: 태그를 붙인 임시 트리에서 문맥·파일·이동 메뉴(다음으로 열기·공유·태그·iCloud·꺼내기), 장식(목록·아이콘·컬럼·갤러리),
+    /// 정보 창, 태그 변경과 실시간 갱신, 서비스 메뉴, 사이드바 태그 묶음, 꺼내기(가로챔)를 확인한다.
+    case systemMenus = "system-menus"
+    /// 7단계: 설정 창(실제 연결, 읽기만), 열기 요청(폴더 열기·Finder에서 보기), 마지막 창 닫은 뒤 다시 열기.
+    case systemApp = "system-app"
 
     /// 띄울 작업 공간. `start`는 첫 탭의 폴더다(파일 작업 시나리오는 무시하고 임시 폴더를 쓴다).
     func workspace(start: URL) -> WorkspaceState {
@@ -44,6 +49,8 @@ enum DebugSnapshotScenario: String {
             return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: DebugSearchScenario.root))])
         case .views, .viewsFiles, .viewsLive:
             return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: DebugViewScenario.root))])
+        case .systemMenus, .systemApp:
+            return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: DebugSystemScenario.root))])
         case .filesSequence, .filesDrop:
             var layout = PaneLayout(url: DebugFileScenario.sourceFolder)
             layout.splitPane(layout.activePaneID, axis: .sideBySide, url: DebugFileScenario.targetFolder)
@@ -66,6 +73,8 @@ enum DebugSnapshotScenario: String {
             DebugSearchScenario.run(on: controller, done: done)
         case .views, .viewsFiles, .viewsLive:
             DebugViewScenario.run(self, on: controller, done: done)
+        case .systemMenus, .systemApp:
+            DebugSystemScenario.run(self, on: controller, done: done)
         default:
             perform(on: controller)
             done()

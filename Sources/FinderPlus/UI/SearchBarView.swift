@@ -1,4 +1,5 @@
 import AppKit
+import FinderPlusCore
 
 /// 칸 위에 붙이는 Spotlight 검색 막대(⌘F): 검색 필드, 범위("현재 폴더 / 이 Mac"), "내용 포함".
 /// 검색은 하지 않고 바뀐 조건만 알린다. 실제 검색은 `SpotlightSearch`로 붙이는 쪽이 한다.
@@ -24,6 +25,7 @@ final class SearchBarView: NSView {
     var onMoveDown: (() -> Void)?
 
     private let field = NSSearchField()
+    private let tagLabel = NSTextField(labelWithString: "")
     private let scopeControl = NSSegmentedControl(labels: ["현재 폴더", "이 Mac"], trackingMode: .selectOne, target: nil, action: nil)
     private let contentToggle = NSButton(checkboxWithTitle: "내용 포함", target: nil, action: nil)
     private let statusLabel = NSTextField(labelWithString: "")
@@ -64,6 +66,14 @@ final class SearchBarView: NSView {
         set { statusLabel.stringValue = newValue }
     }
 
+    /// 사이드바에서 누른 태그. 있으면 필드 앞에 "태그: 이름"이 보이고, 검색 조건에 함께 들어간다. 막대를 닫으면 지운다.
+    var filterTag: FinderTag? {
+        didSet {
+            tagLabel.stringValue = filterTag.map { "태그: \($0.name)" } ?? ""
+            tagLabel.isHidden = filterTag == nil
+        }
+    }
+
     /// "현재 폴더" 범위에 보일 폴더 이름(도움말용).
     var currentFolderName: String? {
         didSet {
@@ -97,6 +107,10 @@ final class SearchBarView: NSView {
         contentToggle.action = #selector(optionChanged(_:))
         contentToggle.toolTip = "파일 이름뿐 아니라 내용에 낱말이 있는 파일도 찾습니다."
 
+        tagLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        tagLabel.textColor = .secondaryLabelColor
+        tagLabel.isHidden = true
+
         statusLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.lineBreakMode = .byTruncatingTail
@@ -110,7 +124,7 @@ final class SearchBarView: NSView {
         closeButton.action = #selector(closeClicked(_:))
         closeButton.toolTip = "검색 닫기"
 
-        let stack = NSStackView(views: [field, scopeControl, contentToggle, statusLabel, closeButton])
+        let stack = NSStackView(views: [tagLabel, field, scopeControl, contentToggle, statusLabel, closeButton])
         stack.orientation = .horizontal
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)

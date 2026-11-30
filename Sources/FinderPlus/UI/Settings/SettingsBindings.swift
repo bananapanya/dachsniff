@@ -40,29 +40,23 @@ final class DefaultsTerminalSettings: TerminalSettingsControlling {
     }
 }
 
-/// 검색 탭의 실제 연결. 제외 폴더는 `SearchSettingsStore`가 저장하고, 색인 상태와 다시 만들기는 앱이 클로저로 넘긴다.
-/// 색인 상태가 바뀌면 `notifyIndexStatusChanged()`를 부른다.
+/// 검색 탭의 실제 연결: 앱에 하나인 퀵서치 색인(`SearchIndexService`). 제외 폴더는 색인이 쓰는 저장소
+/// (`SearchSettingsStore`) 하나에만 있고, 바꾸면 색인이 바로 새 설정으로 다시 만들어진다.
 final class SearchSettingsBinding: SearchSettingsControlling {
     var onIndexStatusChange: (() -> Void)?
 
-    private let store: SearchSettingsStore
-    private let statusText: () -> String
-    private let rebuild: () -> Void
+    private let index: SearchIndexService
+    private var observation: Observation?
 
-    init(store: SearchSettingsStore, indexStatusText: @escaping () -> String, rebuildIndex: @escaping () -> Void) {
-        self.store = store
-        self.statusText = indexStatusText
-        self.rebuild = rebuildIndex
+    init(index: SearchIndexService) {
+        self.index = index
+        observation = index.observeStatus { [weak self] _ in self?.onIndexStatusChange?() }
     }
 
-    var indexStatusText: String { statusText() }
-    var excludedFolders: [URL] { store.excludedFolders }
+    var indexStatusText: String { IndexStatusText.describe(index.status) }
+    var excludedFolders: [URL] { index.excludedFolders }
 
-    func addExcludedFolder(_ folder: URL) -> Bool { store.addExcludedFolder(folder) }
-    func removeExcludedFolder(_ folder: URL) { store.removeExcludedFolder(folder) }
-    func rebuildIndex() { rebuild() }
-
-    func notifyIndexStatusChanged() {
-        onIndexStatusChange?()
-    }
+    func addExcludedFolder(_ folder: URL) -> Bool { index.addExcludedFolder(folder) }
+    func removeExcludedFolder(_ folder: URL) { index.removeExcludedFolder(folder) }
+    func rebuildIndex() { index.rebuild() }
 }

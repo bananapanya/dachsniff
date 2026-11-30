@@ -55,6 +55,17 @@ extension FileCollectionController {
         refreshVisibleItems(fully: false)
     }
 
+    /// 장식이 바뀐 항목의 보이는 칸만 고친다(칸을 다시 만들거나 배치하지 않는다).
+    func refreshDecorations(_ keys: Set<String>) {
+        guard itemStyle.labelLines > 0 else { return decorationsDidChange(keys) }
+        for visible in collectionView.visibleItems() {
+            guard let cell = visible as? FileIconItem, let file = cell.file,
+                  keys.contains(ItemListDiff.key(for: file.url)) else { continue }
+            cell.setDecoration(interactions.decorations.decoration(for: file.url))
+        }
+        decorationsDidChange(keys)
+    }
+
     // MARK: - 구간
 
     func rebuildSections() {

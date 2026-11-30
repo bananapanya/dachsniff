@@ -1,7 +1,8 @@
 import AppKit
 import FinderPlusCore
 
-/// Finder식 사이드바: "즐겨찾기"(순서 변경·추가·제거 가능)와 "위치"(마운트된 볼륨).
+/// Finder식 사이드바: "즐겨찾기"(순서 변경·추가·제거 가능), "위치"(마운트된 볼륨, 꺼낼 수 있으면 꺼내기 단추),
+/// "태그"(색 태그와 사용자 태그. 누르면 그 태그가 붙은 항목을 검색 결과로). 문맥 메뉴는 `+Menu`, 태그 묶음은 `+Tags`에 있다.
 ///
 /// 창에 넣는 쪽이 만든다. 저장소와 볼륨 감시는 앱에 하나만 두고 창마다 같이 넘긴다.
 /// ```
@@ -18,6 +19,8 @@ final class SidebarViewController: NSViewController {
     var onOpenInNewTab: ((URL) -> Void)?
     /// 즐겨찾기·볼륨 행 위에 파일을 놓았을 때: 놓은 파일, 그 행의 폴더, 복사·이동.
     var onDropFiles: (([URL], URL, TransferIntent) -> Void)?
+    /// 태그 행을 눌렀을 때.
+    var onSelectTag: ((FinderTag) -> Void)?
 
     let favorites: FavoritesStore
     let volumeMonitor: VolumeMonitor
@@ -25,8 +28,12 @@ final class SidebarViewController: NSViewController {
     let outlineView = NSOutlineView()
     let favoritesGroup = SidebarItem(group: .favorites)
     let locationsGroup = SidebarItem(group: .locations)
+    let tagsGroup = SidebarItem(group: .tags)
     private(set) var favoriteItems: [SidebarItem] = []
-    private var volumeItems: [SidebarItem] = []
+    private(set) var volumeItems: [SidebarItem] = []
+    var tagItems: [SidebarItem] = []
+    /// 태그 목록(표준 색 태그 + 사용자 태그)을 주는 곳.
+    let tagCenter: TagCenter
 
     /// 창이 알려준 현재 위치. 다시 그릴 때 이 위치의 행을 선택한다.
     private var currentURL: URL?
@@ -35,9 +42,10 @@ final class SidebarViewController: NSViewController {
     private var observations: [Observation] = []
     private var activationToken: NSObjectProtocol?
 
-    init(favorites: FavoritesStore, volumes: VolumeMonitor) {
+    init(favorites: FavoritesStore, volumes: VolumeMonitor, tags: TagCenter = .shared) {
         self.favorites = favorites
         self.volumeMonitor = volumes
+        self.tagCenter = tags
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -128,6 +136,7 @@ final class SidebarViewController: NSViewController {
         observations = [
             favorites.observe { [weak self] _ in self?.reloadAll() },
             volumeMonitor.observe { [weak self] _ in self?.reloadAll() },
+            tagCenter.customTags.observe { [weak self] _ in self?.reloadAll() },
         ]
         // 앱으로 돌아왔을 때 즐겨찾기 폴더가 사라졌거나 다시 생겼는지 반영한다.
         activationToken = NotificationCenter.default.addObserver(
@@ -141,10 +150,12 @@ final class SidebarViewController: NSViewController {
     func reloadAll() {
         favoriteItems = favorites.items.map(SidebarItem.init(favorite:))
         volumeItems = volumeMonitor.volumes.map(SidebarItem.init(volume:))
+        tagItems = makeTagItems()
         guard isViewLoaded else { return }
         outlineView.reloadData()
         outlineView.expandItem(favoritesGroup)
         outlineView.expandItem(locationsGroup)
+        outlineView.expandItem(tagsGroup)
         applyCurrentSelection()
     }
 
@@ -169,8 +180,17 @@ final class SidebarViewController: NSViewController {
 
     /// 마우스 클릭. 이미 선택된 행을 다시 눌러도 알린다.
     @objc private func rowClicked(_ sender: Any?) {
-        guard let url = item(atRow: outlineView.clickedRow)?.url else { return }
-        onSelect?(url)
+        guard let item = item(atRow: outlineView.clickedRow) else { return }
+        open(item)
+    }
+
+    /// 행을 골랐을 때: 폴더·볼륨은 그곳으로, 태그는 그 태그가 붙은 항목으로.
+    func open(_ item: SidebarItem) {
+        if let tag = item.tag {
+            onSelectTag?(tag)
+        } else if let url = item.url {
+            onSelect?(url)
+        }
     }
 
     func item(atRow row: Int) -> SidebarItem? {
@@ -179,22 +199,11 @@ final class SidebarViewController: NSViewController {
     }
 
     private func children(of item: Any?) -> [SidebarItem] {
-        guard let item = item as? SidebarItem else { return [favoritesGroup, locationsGroup] }
+        guard let item = item as? SidebarItem else { return [favoritesGroup, locationsGroup, tagsGroup] }
         if item === favoritesGroup { return favoriteItems }
         if item === locationsGroup { return volumeItems }
+        if item === tagsGroup { return tagItems }
         return []
-    }
-
-    // MARK: - 메뉴 동작
-
-    @objc private func openInNewTab(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        onOpenInNewTab?(url)
-    }
-
-    @objc private func removeFavorite(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        favorites.remove(url)
     }
 }
 
@@ -219,7 +228,7 @@ extension SidebarViewController: NSOutlineViewDataSource {
 extension SidebarViewController: NSOutlineViewDelegate {
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let item = item as? SidebarItem else { return nil }
-        let cell = item.isGroup ? dequeueHeaderCell() : dequeueItemCell()
+        let cell = item.isGroup ? dequeueHeaderCell() : item.ejectableVolume != nil ? dequeueEjectableCell() : dequeueItemCell()
         cell.textField?.stringValue = item.title
         cell.imageView?.image = item.icon
         cell.alphaValue = item.isMissing ? 0.45 : 1
@@ -252,8 +261,8 @@ extension SidebarViewController: NSOutlineViewDelegate {
         guard !isApplyingSelection else { return }
         // 마우스로 바뀐 선택은 `rowClicked`에서 알린다. 여기서는 키보드 이동만 알린다.
         if let event = NSApp.currentEvent, Self.mouseEvents.contains(event.type) { return }
-        guard let url = item(atRow: outlineView.selectedRow)?.url else { return }
-        onSelect?(url)
+        guard let item = item(atRow: outlineView.selectedRow) else { return }
+        open(item)
     }
 
     private static let mouseEvents: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .leftMouseDragged]
@@ -263,30 +272,16 @@ extension SidebarViewController: NSOutlineViewDelegate {
             ?? SidebarCellFactory.makeHeaderCell()
     }
 
+    private func dequeueEjectableCell() -> NSTableCellView {
+        let cell = outlineView.makeView(withIdentifier: SidebarCellFactory.ejectableIdentifier, owner: self) as? SidebarEjectableCell
+            ?? SidebarCellFactory.makeEjectableCell()
+        cell.ejectButton.target = self
+        cell.ejectButton.action = #selector(ejectButtonClicked(_:))
+        return cell
+    }
+
     private func dequeueItemCell() -> NSTableCellView {
         outlineView.makeView(withIdentifier: SidebarCellFactory.itemIdentifier, owner: self) as? NSTableCellView
             ?? SidebarCellFactory.makeItemCell()
-    }
-}
-
-// MARK: - NSMenuDelegate
-
-extension SidebarViewController: NSMenuDelegate {
-    /// 우클릭한 행에 맞춰 메뉴를 만든다. 묶음이나 빈 곳이면 메뉴가 비어 뜨지 않는다.
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        guard let item = item(atRow: outlineView.clickedRow), let url = item.url else { return }
-
-        menu.addItem(makeMenuItem("새 탭에서 열기", action: #selector(openInNewTab(_:)), url: url))
-        if item.isFavorite {
-            menu.addItem(makeMenuItem("즐겨찾기에서 제거", action: #selector(removeFavorite(_:)), url: url))
-        }
-    }
-
-    private func makeMenuItem(_ title: String, action: Selector, url: URL) -> NSMenuItem {
-        let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        menuItem.target = self
-        menuItem.representedObject = url
-        return menuItem
     }
 }

@@ -33,6 +33,7 @@ final class FileIconItem: NSCollectionViewItem {
         file = nil
         itemView.image = nil
         itemView.isMenuTarget = false
+        itemView.decoration = nil
     }
 
     func configure(_ file: FileItem, style: FileIconStyle, image: NSImage, isDimmed: Bool, isEmphasized: Bool) {
@@ -61,6 +62,14 @@ final class FileIconItem: NSCollectionViewItem {
         itemView.isMenuTarget = isTarget
     }
 
+    /// 태그 점과 iCloud 상태(이름 첫 줄 앞뒤). nil이면 없음.
+    func setDecoration(_ decoration: ItemDecoration?) {
+        itemView.decoration = decoration
+    }
+
+    /// 확인용(스냅샷).
+    var decorationSummary: String { itemView.decorationSummary }
+
     /// 이름이 차지하는 영역(칸 좌표). 이름을 그리지 않으면 `.zero`.
     var labelFrame: NSRect { itemView.labelFrame }
 
@@ -81,8 +90,16 @@ final class FileIconItemView: NSView {
         get { imageView.image }
         set { imageView.image = newValue }
     }
-    var isSelected = false { didSet { if isSelected != oldValue { needsDisplay = true } } }
-    var isEmphasized = false { didSet { if isEmphasized != oldValue { needsDisplay = true } } }
+    var isSelected = false { didSet { if isSelected != oldValue { decorationStyleDidChange() } } }
+    var isEmphasized = false { didSet { if isEmphasized != oldValue { decorationStyleDidChange() } } }
+    /// 이름 첫 줄 앞의 태그 점과 뒤의 iCloud 상태. 그만큼 이름 줄 폭이 줄어든다.
+    var decoration: ItemDecoration? {
+        didSet {
+            guard decoration != oldValue else { return }
+            decorations.apply(decoration)
+            relayoutLabel()
+        }
+    }
     var isMenuTarget = false { didSet { if isMenuTarget != oldValue { needsDisplay = true } } }
     /// 숨김·잘라낸 항목. 칸 자체의 alpha는 컬렉션 뷰가 배치 속성으로 덮어쓰므로 아이콘과 글자에 따로 적용한다.
     var isDimmed = false {
@@ -94,6 +111,7 @@ final class FileIconItemView: NSView {
     }
 
     private let imageView = NSImageView()
+    private let decorations = IconDecorationViews()
     private var lines: [String] = []
     private var lineWidths: [CGFloat] = []
 
@@ -103,6 +121,7 @@ final class FileIconItemView: NSView {
         // Finder처럼 세로로 긴 상자 안의 사진·문서 썸네일은 바닥에 붙인다.
         imageView.imageAlignment = .alignBottom
         addSubview(imageView)
+        decorations.install(in: self)
     }
 
     @available(*, unavailable)
@@ -118,12 +137,26 @@ final class FileIconItemView: NSView {
         frame.contains(point) ? self : nil
     }
 
-    var labelFrame: NSRect { style.labelFrame(in: bounds, lineWidths: lineWidths) }
+    var labelFrame: NSRect { style.labelFrame(in: bounds, lineWidths: displayWidths) }
+
+    /// 줄마다 그리는 폭. 첫 줄은 앞뒤 장식을 포함한다.
+    private var displayWidths: [CGFloat] {
+        guard !lineWidths.isEmpty else { return [] }
+        var widths = lineWidths
+        widths[0] += decorations.leadingWidth + decorations.trailingWidth
+        return widths
+    }
+
+    var decorationSummary: String { decorations.summary }
 
     override func layout() {
         super.layout()
         let box = style.boxFrame(in: bounds)
         imageView.frame = box.insetBy(dx: style.boxPadding, dy: style.boxPadding)
+        guard let first = displayWidths.first else { return decorations.hide() }
+        let lineTop = labelFrame.minY + FileIconStyle.labelPadding.height
+        decorations.layout(lineX: ((bounds.width - first) / 2).rounded(), lineTop: lineTop,
+                           lineHeight: style.lineHeight, textWidth: lineWidths[0])
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -135,8 +168,10 @@ final class FileIconItemView: NSView {
     /// 이름을 줄로 나누고 줄마다의 폭을 잰다. 줄이 잘렸으면 전체 이름을 도움말로 보여 준다.
     private func relayoutLabel() {
         let font = style.font
+        decorations.dotDiameter = max(7, (style.textSize * 0.72).rounded())
+        let reserved = decorations.leadingWidth + decorations.trailingWidth
         lines = style.labelLines > 0
-            ? NameLineBreaker.lines(for: name, font: font, width: style.labelTextWidth, maxLines: style.labelLines)
+            ? NameLineBreaker.lines(for: name, font: font, width: max(24, style.labelTextWidth - reserved), maxLines: style.labelLines)
             : []
         lineWidths = lines.map { NameLineBreaker.width(of: $0, font: font) }
         let truncated = lines.contains { $0.contains(NameLineBreaker.ellipsis) }
@@ -164,6 +199,11 @@ final class FileIconItemView: NSView {
         drawLabel()
     }
 
+    private func decorationStyleDidChange() {
+        decorations.backgroundStyle = isSelected && isEmphasized ? .emphasized : .normal
+        needsDisplay = true
+    }
+
     private func drawLabel() {
         guard !lines.isEmpty else { return }
         let frame = labelFrame
@@ -177,8 +217,10 @@ final class FileIconItemView: NSView {
             .font: style.font,
             .foregroundColor: isDimmed ? color.withAlphaComponent(0.5) : color,
         ]
+        let widths = displayWidths
         for (index, line) in lines.enumerated() {
-            let x = ((bounds.width - lineWidths[index]) / 2).rounded()
+            let lead = index == 0 ? decorations.leadingWidth : 0
+            let x = ((bounds.width - widths[index]) / 2).rounded() + lead
             let y = frame.minY + FileIconStyle.labelPadding.height + CGFloat(index) * style.lineHeight
             (line as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
         }

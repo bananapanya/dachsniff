@@ -1,7 +1,7 @@
 import AppKit
 import FinderPlusCore
 
-/// 탐색 화면 위쪽 줄: 뒤로·앞으로·위로, 경로 바, 보기 방식 단추(아이콘·목록·컬럼·갤러리), 터미널.
+/// 탐색 화면 위쪽 줄: 뒤로·앞으로·위로, 경로 바, 보기 방식 단추(아이콘·목록·컬럼·갤러리), 공유, 터미널.
 ///
 /// 단추의 액션은 `target`(탐색 화면)의 선택자로 보낸다. 보기 방식 단추는 `onModeChange`로 알린다.
 final class BrowserToolbar: NSObject {
@@ -15,14 +15,18 @@ final class BrowserToolbar: NSObject {
     let forwardButton: NSButton
     let upButton: NSButton
     let modeControl: NSSegmentedControl
+    /// 선택한 항목의 공유 선택기(AirDrop, 메시지 등). 선택이 없으면 꺼진다.
+    let shareButton: NSButton
 
-    init(target: AnyObject, pathBar: NSView, back: Selector, forward: Selector, up: Selector, terminal: Selector) {
+    init(target: AnyObject, pathBar: NSView, back: Selector, forward: Selector, up: Selector, terminal: Selector, share: Selector) {
         backButton = Self.button(symbol: "chevron.left", tooltip: "뒤로", target: target, action: back)
         forwardButton = Self.button(symbol: "chevron.right", tooltip: "앞으로", target: target, action: forward)
         upButton = Self.button(symbol: "arrow.up", tooltip: "상위 폴더", target: target, action: up)
+        shareButton = Self.button(symbol: "square.and.arrow.up", tooltip: "공유", target: target, action: share)
+        shareButton.isEnabled = false
         let terminalButton = Self.button(symbol: "terminal", tooltip: "여기서 터미널 열기", target: target, action: terminal)
         modeControl = Self.makeModeControl()
-        view = NSStackView(views: [backButton, forwardButton, upButton, pathBar, modeControl, terminalButton])
+        view = NSStackView(views: [backButton, forwardButton, upButton, pathBar, modeControl, shareButton, terminalButton])
         view.orientation = .horizontal
         view.spacing = 6
         view.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
@@ -38,6 +42,10 @@ final class BrowserToolbar: NSObject {
 
     func showMode(_ mode: ViewMode) {
         modeControl.selectedSegment = Self.modeOrder.firstIndex(of: mode) ?? -1
+    }
+
+    func setShareEnabled(_ enabled: Bool) {
+        if shareButton.isEnabled != enabled { shareButton.isEnabled = enabled }
     }
 
     func updateNavigation(canGoBack: Bool, canGoForward: Bool, canGoUp: Bool) {

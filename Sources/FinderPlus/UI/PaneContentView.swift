@@ -25,6 +25,8 @@ protocol PaneContentView: ViewSettingsApplying {
     @discardableResult func beginRenaming(_ url: URL) -> Bool
     /// 잘라내기 표시가 바뀌었을 때 다시 그린다(선택은 그대로).
     func refreshCutState()
+    /// 장식(태그 점, iCloud 상태)이 바뀐 항목(`ItemListDiff.key`)의 보이는 칸만 다시 채운다. 다시 읽거나 배치하지 않는다.
+    func refreshDecorations(_ keys: Set<String>)
 }
 
 extension PaneContentView {

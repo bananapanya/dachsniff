@@ -10,6 +10,7 @@ import FinderPlusCore
 // - 바뀐 이름이 몇 개뿐이면 그 항목만 다시 읽어 목록을 고치고(`ItemListPatch`), 아니면 폴더를 다시 읽는다.
 // - 화면은 같은 폴더를 다시 받은 것으로 보고(`keepingState`) 바뀐 곳만 다시 그린다. 선택·스크롤·이름 편집이 그대로다.
 // - 컬럼 보기는 바뀐 폴더의 컬럼만 다시 읽는다.
+// 태그 점·iCloud 상태(장식)는 바뀐 이름만 다시 읽는다(`ItemDecorationController`).
 // 검색 결과를 보는 동안은 지켜보지 않는다(결과는 작업 알림으로 고친다). FSEvents가 오지 않는 볼륨을 위해
 // 파일 작업 뒤 다시 읽기(`+FileOperations`)는 그대로 둔다.
 
@@ -68,6 +69,12 @@ extension BrowserViewController {
 
     func folderDidChange(_ folder: URL, _ change: DirectoryWatcher.Change) {
         guard !isShowingSearchResults else { return }
+        // 태그(xattr)만 바뀐 경우도 여기로 온다. 목록은 그대로여도 장식은 다시 읽는다.
+        if change.directoryChanged {
+            interactions.decorations.invalidateAll(in: folder)
+        } else {
+            interactions.decorations.invalidate(change.changedNames.map { folder.appendingPathComponent($0) })
+        }
         if let columns = columnView {
             columns.reloadColumn(folder)
             return

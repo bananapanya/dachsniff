@@ -34,5 +34,24 @@
     <string>외장 볼륨의 파일을 표시합니다.</string>
     <key>NSNetworkVolumesUsageDescription</key>
     <string>네트워크 볼륨의 파일을 표시합니다.</string>
+    <!-- 폴더·볼륨 열기 요청(Dock 아이콘에 놓기, open -a, 기본 앱 지정 뒤 다른 앱의 폴더 열기)을 받는다.
+         Alternate라 설치만으로는 폴더 기본 앱이 바뀌지 않는다. 지정은 설정 창의 등록 단추만 한다(Default/Owner로 두지 않는다).
+         로그인 시 실행(SMAppService.mainApp)과 Apple 이벤트 받기에는 따로 넣을 항목이 없다. -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>폴더</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.folder</string>
+                <string>public.volume</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

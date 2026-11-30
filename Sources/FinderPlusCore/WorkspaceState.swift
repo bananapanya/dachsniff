@@ -80,25 +80,29 @@ public struct WorkspaceState: Equatable, Sendable {
 
     /// 앞에서 뒤 순서. 첫 창을 마지막에 key 창으로 만든다.
     public var windows: [WindowState]
+    /// 마지막으로 닫은 창. 창이 하나도 없을 때 다시 열거나(Dock 클릭, 전역 단축키) 다음에 실행할 때 이 창을 되살린다.
+    public var lastClosedWindow: WindowState?
 
-    public init(windows: [WindowState] = []) {
+    public init(windows: [WindowState] = [], lastClosedWindow: WindowState? = nil) {
         self.windows = windows
+        self.lastClosedWindow = lastClosedWindow
     }
 
-    /// 모든 창에 `sanitize`를 적용한다. 바꾼 탭 수의 합을 돌려준다.
+    /// 모든 창(마지막으로 닫은 창 포함)에 `sanitize`를 적용한다. 바꾼 탭 수의 합을 돌려준다.
     @discardableResult
     public mutating func sanitize(fallbackURL: URL, directoryExists: (URL) -> Bool) -> Int {
         var replaced = 0
         for index in windows.indices {
             replaced += windows[index].sanitize(fallbackURL: fallbackURL, directoryExists: directoryExists)
         }
+        replaced += lastClosedWindow?.sanitize(fallbackURL: fallbackURL, directoryExists: directoryExists) ?? 0
         return replaced
     }
 }
 
 extension WorkspaceState: Codable {
     private enum CodingKeys: String, CodingKey {
-        case version, windows
+        case version, windows, lastClosedWindow
     }
 
     /// 버전이 없거나 지원하지 않으면 오류. 깨진 창은 그 창만 버린다.
@@ -111,12 +115,15 @@ extension WorkspaceState: Codable {
             )
         }
         let windows = try container.decode([LossyDecodable<WindowState>].self, forKey: .windows)
-        self.init(windows: windows.compactMap(\.value))
+        // 없거나 깨졌으면 없는 것으로 본다(이 키가 없던 이전 파일도 같은 버전으로 읽는다).
+        let lastClosed = (try? container.decodeIfPresent(WindowState.self, forKey: .lastClosedWindow)) ?? nil
+        self.init(windows: windows.compactMap(\.value), lastClosedWindow: lastClosed)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(Self.formatVersion, forKey: .version)
         try container.encode(windows, forKey: .windows)
+        try container.encodeIfPresent(lastClosedWindow, forKey: .lastClosedWindow)
     }
 }

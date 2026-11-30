@@ -77,11 +77,24 @@ extension FileListViewController: NSTableViewDelegate {
         if column == .name {
             cell.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
             cell.toolTip = showsItemLocations ? item.url.deletingLastPathComponent().path : nil
+            (cell as? FileNameCellView)?.decorationStack.apply(interactions.decorations.decoration(for: item.url))
         }
         cell.textField?.textColor = column == .name ? .labelColor : .secondaryLabelColor
         // 숨김 항목과 잘라낸(⌘X) 항목은 흐리게 그린다(Finder와 같다).
         let isDimmed = item.isHidden || interactions.isCut(item.url)
         cell.alphaValue = isDimmed ? 0.5 : 1
+    }
+
+    /// 장식이 바뀐 항목의 보이는 이름 칸만 고친다(행을 다시 읽지 않으므로 선택·이름 편집이 그대로다).
+    func refreshDecorations(_ keys: Set<String>) {
+        let index = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(ListColumn.name.rawValue))
+        guard index >= 0 else { return }
+        let visible = tableView.rows(in: tableView.visibleRect)
+        for row in visible.lowerBound..<visible.upperBound {
+            guard let item = item(at: row), keys.contains(ItemListDiff.key(for: item.url)),
+                  let cell = tableView.view(atColumn: index, row: row, makeIfNecessary: false) as? FileNameCellView else { continue }
+            cell.decorationStack.apply(interactions.decorations.decoration(for: item.url))
+        }
     }
 
     private func headerCell(for section: ItemSection) -> NSView {

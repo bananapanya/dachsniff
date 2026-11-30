@@ -56,6 +56,8 @@ final class ColumnCellView: NSTableCellView {
     static let chromeWidth: CGFloat = 4 + iconSize + 6 + 4 + 10 + 8
 
     private let chevron = NSImageView()
+    /// 이름 뒤(화살표 앞)의 태그 점·iCloud 상태. 없으면 너비 0.
+    let decorationStack = ItemDecorationStack()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -69,7 +71,7 @@ final class ColumnCellView: NSTableCellView {
         chevron.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold)
         chevron.contentTintColor = .secondaryLabelColor
 
-        for subview in [icon, label, chevron] as [NSView] {
+        for subview in [icon, label, decorationStack, chevron] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
         }
@@ -83,13 +85,15 @@ final class ColumnCellView: NSTableCellView {
             icon.heightAnchor.constraint(equalToConstant: Self.iconSize),
             label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -4),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: decorationStack.leadingAnchor, constant: -2),
+            decorationStack.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -2),
+            decorationStack.centerYAnchor.constraint(equalTo: centerYAnchor),
             chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             chevron.centerYAnchor.constraint(equalTo: centerYAnchor),
             chevron.widthAnchor.constraint(equalToConstant: 10),
         ])
         // 이름 칸은 남는 너비를 채운다(그 자리에서 이름을 고칠 때 입력란이 넓도록). 글자는 왼쪽 정렬이라 보기에는 같다.
-        let fill = label.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -4)
+        let fill = label.trailingAnchor.constraint(equalTo: decorationStack.leadingAnchor, constant: -2)
         fill.priority = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue + 1)
         fill.isActive = true
     }
@@ -110,6 +114,7 @@ final class ColumnCellView: NSTableCellView {
     /// 선택된 행에서는 화살표도 글자처럼 강조색 위에서 보이게 한다.
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet {
+            decorationStack.backgroundStyle = backgroundStyle
             chevron.contentTintColor = backgroundStyle == .emphasized ? .alternateSelectedControlTextColor : .secondaryLabelColor
         }
     }

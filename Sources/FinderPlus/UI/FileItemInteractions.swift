@@ -18,6 +18,7 @@ struct FileDropTarget {
 ///   폴더 항목이 받지 않으면(폴더를 그 자신 위에) 빈 곳으로 다시 본다. 이동·복사는 `FileDropPlanner` 규칙이다.
 /// - 그 자리 이름 변경: `renameController` 하나를 화면들이 쓴다. 화면은 이름 칸(입력란)만 내준다.
 /// - 잘라내기(⌘X) 표시: 화면은 `isCut`으로 흐리게 그릴 항목을 묻는다.
+/// - 장식(태그 점, iCloud 상태): 화면은 칸을 채울 때 `decorations`에 묻는다(보이는 항목만 백그라운드에서 읽는다).
 /// 실제 파일 작업은 콜백을 받은 칸(BrowserViewController)이 한다.
 final class FileItemInteractions: NSObject {
     /// 그 자리 이름 변경을 확정했을 때. 이름은 이미 검사와 확인을 마쳤다.
@@ -34,6 +35,7 @@ final class FileItemInteractions: NSObject {
     var folderURL: URL?
 
     let renameController = FileRenameController()
+    let decorations = ItemDecorationController()
 
     override init() {
         super.init()

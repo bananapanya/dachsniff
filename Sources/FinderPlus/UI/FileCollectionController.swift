@@ -80,6 +80,8 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
     func selectionDidChange() {}
     /// `show`로 항목을 새로 받은 뒤.
     func itemsDidLoad() {}
+    /// 장식(태그·iCloud)이 바뀐 뒤(갤러리가 큰 미리보기 아래 장식을 고치는 데 쓴다).
+    func decorationsDidChange(_ keys: Set<String>) {}
     /// 그 자리 이름 변경에 쓸 입력란. 기본은 칸 이름 자리에 얹는 입력란(`+Rename`).
     func renameField(for file: FileItem) -> NSTextField? { overlayRenameField(for: file) }
     /// 이름 변경이 끝났을 때 입력란을 거둔다.
@@ -219,6 +221,8 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         cell.configure(file, style: style, image: image, isDimmed: isDimmed(file), isEmphasized: collectionView.isEmphasized)
         cell.setMenuTarget(collectionView.menuTargetIndexPath.map { item(at: $0) == file } ?? false)
         cell.view.toolTip = showsItemLocations ? file.url.deletingLastPathComponent().path : nil
+        // 이름을 그리지 않는 칸(갤러리의 필름 띠)에는 장식을 붙이지 않는다.
+        cell.setDecoration(style.labelLines > 0 ? interactions.decorations.decoration(for: file.url) : nil)
         guard !isFinal else {
             cell.thumbnailRequest = nil
             return

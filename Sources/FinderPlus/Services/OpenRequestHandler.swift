@@ -10,7 +10,9 @@ import FinderPlusCore
 /// - `onRequest`에서 폴더를 열거나 선택한다. 앱이 막 켜진 경우에도 오므로 창이 준비된 뒤에 처리하도록 한다.
 ///
 /// 받는 경로 두 가지:
-/// 1. 일반 열기(`odoc` Apple 이벤트 → `application(_:open:)`): Info.plist에 폴더 문서 형식(`docs/stage7-info-plist.md`)이 있어야 온다.
+/// 1. 일반 열기(`odoc` Apple 이벤트 → `application(_:open:)`): Info.plist에 폴더 문서 형식(`CFBundleDocumentTypes`의
+///    `public.folder`·`public.volume`, 역할 Viewer, 순위 Alternate)이 있어야 온다. `file:` URL 스킴(`CFBundleURLTypes`)은 넣지 않는다:
+///    Launch Services는 `file:` URL을 스킴이 아니라 콘텐츠 형식으로 보내고, 스킴을 가로채면 일반 파일 열기까지 영향을 준다.
 /// 2. "Finder에서 보기": Finder의 `reveal`에 해당하는 `misc`/`mvis` Apple 이벤트. `NSFileViewer`로 지정된 앱이
 ///    `NSWorkspace.activateFileViewerSelecting`의 요청을 이 이벤트로 받는 것으로 알려져 있으나, 이 환경에서는 실제 전달을
 ///    확인하지 못했다. 이벤트의 직접 매개변수가 파일 URL 목록이 아니면(객체 지정자 등) 읽지 못하고 무시한다.

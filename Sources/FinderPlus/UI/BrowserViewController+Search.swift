@@ -50,9 +50,21 @@ extension BrowserViewController {
         focus()
     }
 
+    /// 사이드바의 태그를 눌렀을 때: 이 Mac에서 그 태그가 붙은 항목을 결과 모드로 보여 준다(Spotlight `kMDItemUserTags`).
+    /// 막대에 "태그: 이름"이 보이고, 낱말을 더 넣으면 둘 다 맞는 항목만 남는다. 닫으면 폴더 목록으로 돌아간다.
+    func showItems(taggedWith tag: FinderTag) {
+        search.bar.currentFolderName = FileManager.default.displayName(atPath: currentURL.path)
+        search.bar.filterTag = tag
+        search.bar.criteria = SearchBarView.Criteria(text: "", scope: .thisMac, includesContent: false)
+        setSearchBarVisible(true, animated: false)
+        searchCriteriaChanged(search.bar.criteria)
+        focus()
+    }
+
     /// 검색을 닫고 폴더 목록과 그 전 선택으로 돌아간다(Esc, 닫기 단추, 뒤로).
     func closeSearch() {
         let hadFocusInBar = isFirstResponderInSearchBar
+        search.bar.filterTag = nil
         leaveSearchResults()
         setSearchBarVisible(false, animated: true)
         if hadFocusInBar || view.window?.firstResponder == nil || view.window?.firstResponder === view.window {
@@ -79,6 +91,7 @@ extension BrowserViewController {
         let wasShowingResults = isShowingSearchResults
         search.stop()
         search.savedSelection = []
+        search.bar.filterTag = nil
         activeView.showsItemLocations = false
         setSearchBarVisible(false, animated: false)
         // 컬럼 보기가 결과를 목록으로 보여 주던 중이면 컬럼으로 돌린다(이어서 이동한 폴더를 읽는다).
@@ -119,7 +132,8 @@ extension BrowserViewController {
         let request = PaneSearchRequest(
             text: criteria.text,
             scope: criteria.scope == .thisMac ? .thisMac : .folder(currentURL),
-            includesContent: criteria.includesContent
+            includesContent: criteria.includesContent,
+            tag: search.bar.filterTag
         )
         guard !request.isEmpty else {
             leaveSearchResults()
