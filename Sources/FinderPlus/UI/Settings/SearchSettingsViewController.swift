@@ -1,0 +1,168 @@
+import AppKit
+
+/// "검색" 탭: 색인 상태, 제외 폴더, 색인 다시 만들기.
+final class SearchSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+    private let search: SearchSettingsControlling
+    private let statusLabel = NSTextField(wrappingLabelWithString: "")
+    private let tableView = NSTableView()
+    private let removeButton = NSButton(title: "−", target: nil, action: nil)
+    private var folders: [URL] = []
+
+    init(search: SearchSettingsControlling) {
+        self.search = search
+        super.init(nibName: nil, bundle: nil)
+        title = "검색"
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    // MARK: - 뷰 구성
+
+    override func loadView() {
+        statusLabel.preferredMaxLayoutWidth = 300
+        let rebuild = NSButton(title: "색인 다시 만들기", target: self, action: #selector(rebuildIndex(_:)))
+        rebuild.bezelStyle = .rounded
+        let statusTitle = NSTextField(labelWithString: "색인 상태:")
+        statusTitle.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        let statusRow = NSStackView(views: [statusTitle, statusLabel, rebuild])
+        statusRow.spacing = 10
+        statusRow.alignment = .firstBaseline
+
+        let heading = NSTextField(labelWithString: "색인에서 제외할 폴더")
+        heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        let note = SettingsUI.note("여기에 추가한 폴더와 그 안의 파일은 퀵서치 결과에 나오지 않습니다.")
+
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("folder"))
+        column.resizingMask = .autoresizingMask
+        tableView.addTableColumn(column)
+        tableView.headerView = nil
+        tableView.rowHeight = 22
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.allowsEmptySelection = true
+        tableView.usesAlternatingRowBackgroundColors = true
+        let scroll = NSScrollView()
+        scroll.documentView = tableView
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            scroll.widthAnchor.constraint(equalToConstant: 464),
+            scroll.heightAnchor.constraint(equalToConstant: 170),
+        ])
+
+        let add = NSButton(title: "+", target: self, action: #selector(addFolder(_:)))
+        removeButton.target = self
+        removeButton.action = #selector(removeSelected(_:))
+        for button in [add, removeButton] {
+            button.bezelStyle = .smallSquare
+            button.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        }
+        let buttons = NSStackView(views: [add, removeButton])
+        buttons.spacing = 0
+
+        let stack = NSStackView(views: [statusRow, heading, note, scroll, buttons])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.setCustomSpacing(22, after: statusRow)
+        stack.setCustomSpacing(2, after: heading)
+        stack.setCustomSpacing(4, after: scroll)
+        view = SettingsUI.container(stack, width: 520)
+        preferredContentSize = view.fittingSize
+
+        search.onIndexStatusChange = { [weak self] in
+            DispatchQueue.main.async { self?.refreshStatus() }
+        }
+    }
+
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        refreshStatus()
+        reloadFolders()
+    }
+
+    // MARK: - 표시
+
+    private func refreshStatus() {
+        statusLabel.stringValue = search.indexStatusText
+    }
+
+    private func reloadFolders() {
+        folders = search.excludedFolders
+        tableView.reloadData()
+        removeButton.isEnabled = tableView.selectedRow >= 0
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { folders.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let id = NSUserInterfaceItemIdentifier("folderCell")
+        let cell = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? makeCell(id)
+        let folder = folders[row]
+        cell.textField?.stringValue = (folder.path as NSString).abbreviatingWithTildeInPath
+        cell.imageView?.image = NSWorkspace.shared.icon(forFile: folder.path)
+        cell.toolTip = folder.path
+        return cell
+    }
+
+    private func makeCell(_ id: NSUserInterfaceItemIdentifier) -> NSTableCellView {
+        let cell = NSTableCellView()
+        cell.identifier = id
+        let icon = NSImageView()
+        let text = NSTextField(labelWithString: "")
+        text.lineBreakMode = .byTruncatingMiddle
+        for subview in [icon, text] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(subview)
+        }
+        cell.imageView = icon
+        cell.textField = text
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+            icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 16),
+            icon.heightAnchor.constraint(equalToConstant: 16),
+            text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+            text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+            text.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        removeButton.isEnabled = tableView.selectedRow >= 0
+    }
+
+    // MARK: - 동작
+
+    @objc private func rebuildIndex(_ sender: Any?) {
+        search.rebuildIndex()
+        refreshStatus()
+    }
+
+    @objc private func addFolder(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "제외"
+        panel.message = "색인에서 뺄 폴더를 고르세요."
+        guard let window = view.window else { return }
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let self else { return }
+            panel.urls.forEach { self.search.addExcludedFolder($0) }
+            self.reloadFolders()
+        }
+    }
+
+    @objc private func removeSelected(_ sender: Any?) {
+        let rows = tableView.selectedRowIndexes
+        for row in rows.reversed() where folders.indices.contains(row) {
+            search.removeExcludedFolder(folders[row])
+        }
+        reloadFolders()
+    }
+}
