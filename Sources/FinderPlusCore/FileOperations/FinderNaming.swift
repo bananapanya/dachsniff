@@ -32,8 +32,8 @@ public enum FinderNaming {
         let (base, ext) = split(name, hasExtension: hasExtension)
         let root = strippingSuffix(duplicateSuffix, from: base)
         return firstFree(isTaken) { index in
-            let numbered = index == 1 ? "\(root) \(duplicateSuffix)" : "\(root) \(duplicateSuffix) \(index)"
-            return join(numbered, ext)
+            let tail = index == 1 ? " \(duplicateSuffix)" : " \(duplicateSuffix) \(index)"
+            return fitted(root, tail, ext)
         }
     }
 
@@ -46,7 +46,7 @@ public enum FinderNaming {
             root = prefix
             start = number + 1
         }
-        return firstFree(isTaken, from: start) { join("\(root) \($0)", ext) }
+        return firstFree(isTaken, from: start) { fitted(root, " \($0)", ext) }
     }
 
     /// 새 폴더: "무제 폴더", "무제 폴더 2", …
@@ -56,14 +56,50 @@ public enum FinderNaming {
 
     /// 가상본: 확장자를 포함한 전체 이름 뒤에 붙인다. "보고서.pdf 가상본", "보고서.pdf 가상본 2", …
     public static func aliasName(for name: String, isTaken: (String) -> Bool) -> String {
-        firstFree(isTaken) { $0 == 1 ? "\(name) \(aliasSuffix)" : "\(name) \(aliasSuffix) \($0)" }
+        // 한도에 걸려 줄일 때도 확장자(".pdf")는 꼬리 앞에 남긴다.
+        let (base, ext) = split(name)
+        let kept = ext.map { ".\($0)" } ?? ""
+        return firstFree(isTaken) { fitted(base, kept + ($0 == 1 ? " \(aliasSuffix)" : " \(aliasSuffix) \($0)"), nil) }
     }
 
     /// 압축: 항목 하나면 "이름.zip"(파일 확장자 유지: "a.txt.zip"), 여럿이면 "아카이브.zip".
     /// 겹치면 "이름 2.zip"처럼 센다.
     public static func archiveName(for names: [String], isTaken: (String) -> Bool) -> String {
         let base = names.count == 1 ? names[0] : multipleArchiveBase
-        return firstFree(isTaken) { $0 == 1 ? "\(base).zip" : "\(base) \($0).zip" }
+        return firstFree(isTaken) { fitted(base, $0 == 1 ? "" : " \($0)", "zip") }
+    }
+
+    // MARK: - 이름 길이
+
+    /// 이름 길이 한도. APFS와 HFS+는 분해(NFD)한 UTF-16 단위로 255까지 받는다.
+    static let maxNameLength = 255
+
+    /// 파일 시스템이 재는 이름 길이: 분해(NFD)한 UTF-16 단위 수. UTF-8 바이트 수와 다르다
+    /// (한글 완성형 "가"는 3바이트지만 2단위, 국기 이모지는 8바이트지만 4단위).
+    static func fileSystemLength(_ name: String) -> Int {
+        name.decomposedStringWithCanonicalMapping.utf16.count
+    }
+
+    /// `name`의 앞부분 중 길이가 `limit` 안에 드는 가장 긴 것. 글자(문자소) 중간에서 자르지 않는다.
+    static func prefix(_ name: String, fitting limit: Int) -> String {
+        var result = ""
+        var length = 0
+        for character in name {
+            let width = fileSystemLength(String(character))
+            if length + width > limit { break }
+            length += width
+            result.append(character)
+        }
+        return result
+    }
+
+    /// 본체 + 꼬리(+ 확장자). 한도를 넘으면 Finder처럼 꼬리와 확장자는 두고 본체 끝을 줄인다.
+    /// 한도에 걸린 이름에 " 복사본"·" 2"를 붙이다 이름이 너무 길어 작업이 실패하지 않게 하기 위해서다.
+    private static func fitted(_ base: String, _ tail: String, _ ext: String?) -> String {
+        let full = join(base + tail, ext)
+        guard fileSystemLength(full) > maxNameLength else { return full }
+        let room = max(0, maxNameLength - fileSystemLength(join(tail, ext)))
+        return join(prefix(base, fitting: room) + tail, ext)
     }
 
     // MARK: - URL 편의

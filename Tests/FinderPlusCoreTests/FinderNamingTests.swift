@@ -64,6 +64,39 @@ import Foundation
         #expect(FinderNaming.archiveName(for: ["a", "b"], isTaken: taken(["아카이브.zip"])) == "아카이브 2.zip")
     }
 
+    // MARK: - 이름 길이 한도
+
+    @Test func fileSystemLengthCountsDecomposedUTF16() {
+        #expect(FinderNaming.fileSystemLength("abc") == 3)
+        #expect(FinderNaming.fileSystemLength("가") == 2)   // ᄀ + ᅡ
+        #expect(FinderNaming.fileSystemLength("한") == 3)   // ᄒ + ᅡ + ᆫ
+        #expect(FinderNaming.fileSystemLength("🇰🇷") == 4)
+    }
+
+    /// 한도까지 찬 이름에 꼬리를 붙이면 본체를 줄이고, 꼬리와 확장자는 지킨다.
+    @Test func generatedNamesStayWithinTheLimit() {
+        let long = String(repeating: "가", count: 125) + ".txt"  // 254단위
+        let names = [
+            FinderNaming.duplicateName(for: long, isTaken: taken([])),
+            FinderNaming.duplicateName(for: long, isTaken: { !$0.hasSuffix("복사본 12.txt") }),
+            FinderNaming.keepBothName(for: long, isTaken: taken([])),
+            FinderNaming.aliasName(for: long, isTaken: taken([])),
+            FinderNaming.archiveName(for: [long], isTaken: taken([])),
+        ]
+        #expect(names.allSatisfy { FinderNaming.fileSystemLength($0) <= FinderNaming.maxNameLength })
+        #expect(names[0].hasSuffix("가 복사본.txt"))
+        #expect(names[1].hasSuffix("가 복사본 12.txt"))
+        #expect(names[2].hasSuffix("가 2.txt"))
+        #expect(names[3].hasSuffix(".txt 가상본"))
+        #expect(names[4].hasSuffix(".zip"))
+    }
+
+    /// 짧은 이름은 그대로다(잘라 내지 않는다).
+    @Test func shortNamesAreNotTruncated() {
+        #expect(FinderNaming.prefix("보고서", fitting: 60) == "보고서")
+        #expect(FinderNaming.prefix(String(repeating: "🇰🇷", count: 20), fitting: 60) == String(repeating: "🇰🇷", count: 15))
+    }
+
     @Test func splitRules() {
         #expect(FinderNaming.split(".zshrc").ext == nil)
         #expect(FinderNaming.split("a.tar.gz") == ("a.tar", "gz"))

@@ -17,7 +17,8 @@ extension FileOperationEngine {
                 throw FileOperationError(.destinationInsideSource, url: source)
             }
             // 원본이 이미 그 폴더에 있다: 복사는 "복사본"을 만들고, 이동은 아무것도 하지 않는다.
-            if FileSystemPrimitives.sameItem(source.deletingLastPathComponent(), folder) {
+            // 대상이 원본 폴더를 가리키는 심볼릭 링크여도 같은 폴더다(아니면 원본이 자기 자신과 충돌해 대치로 휴지통에 간다).
+            if FileSystemPrimitives.sameFolder(source.deletingLastPathComponent(), folder) {
                 switch mode {
                 case .copy:
                     if let url = try transfer(source, into: folder, mode: .copy, name: duplicateName(of: source)) {
@@ -80,7 +81,7 @@ extension FileOperationEngine {
         switch mode {
         case .copy:
             try copyItem(source, to: destination, replacing: replacing)
-            effects.append(.created(destination))
+            record(.created(destination))
         case .move:
             try moveItem(source, to: destination, replacing: replacing)
         }
@@ -104,27 +105,61 @@ extension FileOperationEngine {
     /// 같은 볼륨이면 이름 바꾸기, 아니면 복사 후 원본 삭제.
     func moveItem(_ source: URL, to destination: URL, replacing: URL?) throws {
         let folder = destination.deletingLastPathComponent()
-        let sameVolume = !context.tuning.forcesCrossVolumeMoves && FileSystemPrimitives.sameVolume(source, folder)
-        if sameVolume {
-            if let replacing { try displace(replacing) }
+        if !context.tuning.forcesCrossVolumeMoves, FileSystemPrimitives.sameVolume(source, folder) {
             do {
-                try FileSystemPrimitives.renameExclusivePreservingLock(source, to: destination)
-                effects.append(.moved(from: source, to: destination))
+                try renameIntoPlace(source, to: destination, replacing: replacing)
+                record(.moved(from: source, to: destination))
                 context.addCompleted(items: 1)
                 return
             } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EXDEV) {
-                // 같은 볼륨처럼 보이지만(펌웨어 링크 등) 이름 바꾸기가 안 되면 복사로 넘어간다.
+                // 같은 볼륨처럼 보이지만(펌웨어 링크 등) 이름 바꾸기가 안 되면 복사로 넘어간다. 아직 바뀐 것은 없다.
             }
         }
-        try copyItem(source, to: destination, replacing: sameVolume ? nil : replacing)
+        try copyItem(source, to: destination, replacing: replacing)
+        try removeMovedSource(source, copiedTo: destination)
+    }
+
+    /// 같은 볼륨 안에서 이름을 바꿔 옮긴다. 대치할 때는 원본을 먼저 대상 폴더의 숨김 임시 이름으로 옮겨 둔 뒤
+    /// 기존 항목을 치운다. 원본을 옮길 수 없으면(원본 폴더가 쓰기 금지 등) 기존 항목을 치우지 않고 실패한다.
+    private func renameIntoPlace(_ source: URL, to destination: URL, replacing: URL?) throws {
+        guard let replacing else {
+            try FileSystemPrimitives.renameExclusivePreservingLock(source, to: destination)
+            return
+        }
+        let staged = FileSystemPrimitives.temporarySibling(for: destination)
+        try FileSystemPrimitives.renameExclusivePreservingLock(source, to: staged)
         do {
-            try fileManager.removeItem(at: source)
-            effects.append(.moved(from: source, to: destination))
+            try displace(replacing)
+            try FileSystemPrimitives.renameExclusivePreservingLock(staged, to: destination)
         } catch {
-            // 사본은 남았지만 원본을 지우지 못했다. 실행 취소는 사본만 치운다.
-            effects.append(.created(destination))
+            // 원본을 제자리로 돌린다. 이미 치운 기존 항목은 효과로 남아 실행 취소로 되돌릴 수 있다.
+            try? FileSystemPrimitives.renameExclusivePreservingLock(staged, to: source)
             throw error
         }
+    }
+
+    /// 다른 볼륨으로 복사를 마친 원본을 지운다. 지우다 말면 원본은 반쯤 비고 사본만 온전하므로,
+    /// 먼저 원본을 같은 폴더의 숨김 이름으로 옮겨(원자적) 지울 수 있는 자리인지 확인한다.
+    /// - 옮길 수 없으면(상위 폴더 쓰기 금지, 잠김) 원본은 그대로다. 사본만 생긴 것이라 실행 취소는 사본을 치운다.
+    /// - 지우다 실패하면(안에 지울 수 없는 항목) 남은 원본을 제 이름으로 돌려놓고 효과를 남기지 않는다.
+    ///   실행 취소가 유일한 온전한 사본을 휴지통으로 보내지 않게 하기 위해서다.
+    private func removeMovedSource(_ source: URL, copiedTo destination: URL) throws {
+        let aside = FileSystemPrimitives.temporarySibling(for: source)
+        do {
+            try FileSystemPrimitives.renameExclusive(source, to: aside)
+        } catch {
+            record(.created(destination))
+            throw error
+        }
+        do {
+            try fileManager.removeItem(at: aside)
+        } catch {
+            if FileSystemPrimitives.exists(aside) {
+                try? FileSystemPrimitives.renameExclusive(aside, to: source)
+            }
+            throw error
+        }
+        record(.moved(from: source, to: destination))
     }
 
     // MARK: - 병합
@@ -156,7 +191,7 @@ extension FileOperationEngine {
         if mode == .move, (try? fileManager.contentsOfDirectory(atPath: source.path))?.isEmpty == true {
             do {
                 try fileManager.removeItem(at: source)
-                effects.append(.removedEmptyFolder(source))
+                record(.removedEmptyFolder(source))
             } catch {
                 failures.append(.classify(error, url: source))
             }
