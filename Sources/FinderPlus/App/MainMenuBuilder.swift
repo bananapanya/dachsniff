@@ -120,6 +120,7 @@ struct MainMenuBuilder {
         let menu = NSMenu(title: "윈도우")
         menu.addItem(item("최소화", #selector(NSWindow.performMiniaturize(_:)), "m"))
         menu.addItem(item("확대/축소", #selector(NSWindow.performZoom(_:))))
+        menu.addItem(item("작업 진행 상황", #selector(AppDelegate.showOperationProgress(_:))))
         menu.addItem(.separator())
         menu.addItem(item("오른쪽으로 분할", #selector(BrowserWindowController.splitPaneRight(_:)), "\\"))
         menu.addItem(item("아래로 분할", #selector(BrowserWindowController.splitPaneDown(_:)), "\\", [.command, .option]))
