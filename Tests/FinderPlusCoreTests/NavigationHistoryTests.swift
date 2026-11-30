@@ -1,42 +1,43 @@
-import XCTest
+import Testing
+import Foundation
 @testable import FinderPlusCore
 
-final class NavigationHistoryTests: XCTestCase {
+@Suite struct NavigationHistoryTests {
     private let a = URL(fileURLWithPath: "/a", isDirectory: true)
     private let b = URL(fileURLWithPath: "/b", isDirectory: true)
     private let c = URL(fileURLWithPath: "/c", isDirectory: true)
 
-    func testBackAndForward() {
+    @Test func backAndForward() {
         var history = NavigationHistory(start: a)
         history.visit(b)
 
-        XCTAssertEqual(history.goBack(), a)
-        XCTAssertEqual(history.current, a)
-        XCTAssertEqual(history.goForward(), b)
-        XCTAssertEqual(history.current, b)
+        #expect(history.goBack() == a)
+        #expect(history.current == a)
+        #expect(history.goForward() == b)
+        #expect(history.current == b)
     }
 
-    func testVisitClearsForwardHistory() {
+    @Test func visitClearsForwardHistory() {
         var history = NavigationHistory(start: a)
         history.visit(b)
         history.goBack()
         history.visit(c)
 
-        XCTAssertFalse(history.canGoForward)
-        XCTAssertNil(history.goForward())
+        #expect(!history.canGoForward)
+        #expect(history.goForward() == nil)
     }
 
-    func testVisitingCurrentLocationAddsNoHistory() {
+    @Test func visitingCurrentLocationAddsNoHistory() {
         var history = NavigationHistory(start: a)
         history.visit(a)
 
-        XCTAssertFalse(history.canGoBack)
+        #expect(!history.canGoBack)
     }
 
-    func testGoBackAtStartReturnsNil() {
+    @Test func goBackAtStartReturnsNil() {
         var history = NavigationHistory(start: a)
 
-        XCTAssertNil(history.goBack())
-        XCTAssertEqual(history.current, a)
+        #expect(history.goBack() == nil)
+        #expect(history.current == a)
     }
 }

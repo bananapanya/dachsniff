@@ -1,16 +1,28 @@
 import AppKit
 
-/// 메인 메뉴 구성. 탐색 관련 액션은 응답자 체인을 따라 BrowserViewController가 받는다.
+/// 메인 메뉴 구성.
+///
+/// 액션은 대상 없이 보내 응답자 체인이 고른다:
+/// - 탐색(뒤로, 상위 폴더, 경로 입력 등): 활성 칸의 `BrowserViewController`.
+///   포커스가 사이드바에 있어도 창이 활성 칸으로 넘긴다.
+/// - 탭·분할·사이드바: 창의 `BrowserWindowController`(창의 delegate).
+/// - 새 윈도우: `AppDelegate`(창이 없어도 동작한다).
 @MainActor
 struct MainMenuBuilder {
     private enum Key {
         static let up = String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))
         static let down = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
+        static let left = String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))
+        static let right = String(Character(UnicodeScalar(NSRightArrowFunctionKey)!))
+        static let tab = "\t"
     }
 
     func build() -> NSMenu {
         let main = NSMenu()
-        for submenu in [appMenu(), fileMenu(), editMenu(), viewMenu(), goMenu(), windowMenu()] {
+        let windows = windowMenu()
+        // 열린 창 목록을 AppKit이 이 메뉴 끝에 붙인다.
+        NSApp.windowsMenu = windows
+        for submenu in [appMenu(), fileMenu(), editMenu(), viewMenu(), goMenu(), windows] {
             let item = NSMenuItem()
             item.submenu = submenu
             main.addItem(item)
@@ -32,13 +44,21 @@ struct MainMenuBuilder {
 
     private func fileMenu() -> NSMenu {
         let menu = NSMenu(title: "파일")
+        menu.addItem(item("새 윈도우", #selector(AppDelegate.newWindow(_:)), "n"))
+        menu.addItem(item("새 탭", #selector(BrowserWindowController.newBrowserTab(_:)), "t"))
+        menu.addItem(.separator())
         menu.addItem(item("열기", #selector(BrowserViewController.openSelection(_:)), Key.down))
+        menu.addItem(item("새 탭에서 열기", #selector(BrowserViewController.openSelectionInNewTab(_:))))
+        menu.addItem(item("오른쪽 분할에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:))))
         menu.addItem(item("훑어보기", #selector(BrowserViewController.togglePreview(_:)), "y"))
+        menu.addItem(.separator())
+        menu.addItem(item("즐겨찾기에 추가", #selector(BrowserViewController.addToFavorites(_:)), "t", [.command, .control]))
         menu.addItem(.separator())
         menu.addItem(item("여기서 터미널 열기", #selector(BrowserViewController.openTerminalHere(_:)), "t", [.command, .option]))
         menu.addItem(item("Finder에서 보기", #selector(BrowserViewController.revealInFinder(_:)), "r", [.command, .option]))
         menu.addItem(.separator())
-        menu.addItem(item("윈도우 닫기", #selector(NSWindow.performClose(_:)), "w"))
+        menu.addItem(item("탭 닫기", #selector(BrowserWindowController.closeBrowserTab(_:)), "w"))
+        menu.addItem(item("윈도우 닫기", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))
         return menu
     }
 
@@ -58,6 +78,8 @@ struct MainMenuBuilder {
 
     private func viewMenu() -> NSMenu {
         let menu = NSMenu(title: "보기")
+        menu.addItem(item("사이드바 가리기", #selector(BrowserWindowController.toggleSidebarVisibility(_:)), "s", [.command, .control]))
+        menu.addItem(.separator())
         menu.addItem(item("숨김 파일 보기", #selector(BrowserViewController.toggleHiddenFiles(_:)), ".", [.command, .shift]))
         menu.addItem(item("새로 고침", #selector(BrowserViewController.reloadDirectory(_:)), "r"))
         return menu
@@ -78,7 +100,34 @@ struct MainMenuBuilder {
         let menu = NSMenu(title: "윈도우")
         menu.addItem(item("최소화", #selector(NSWindow.performMiniaturize(_:)), "m"))
         menu.addItem(item("확대/축소", #selector(NSWindow.performZoom(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item("오른쪽으로 분할", #selector(BrowserWindowController.splitPaneRight(_:)), "\\"))
+        menu.addItem(item("아래로 분할", #selector(BrowserWindowController.splitPaneDown(_:)), "\\", [.command, .option]))
+        menu.addItem(item("칸 닫기", #selector(BrowserWindowController.closeActivePane(_:)), "w", [.command, .control]))
+        menu.addItem(item("다음 칸", #selector(BrowserWindowController.focusNextPane(_:)), Key.right, [.command, .option]))
+        menu.addItem(item("이전 칸", #selector(BrowserWindowController.focusPreviousPane(_:)), Key.left, [.command, .option]))
+        menu.addItem(item("칸 크기 균등하게", #selector(BrowserWindowController.equalizePaneSizes(_:)), "=", [.command, .option]))
+        menu.addItem(.separator())
+        menu.addItem(item("다음 탭", #selector(BrowserWindowController.showNextBrowserTab(_:)), Key.tab, .control))
+        menu.addItem(item("이전 탭", #selector(BrowserWindowController.showPreviousBrowserTab(_:)), Key.tab, [.control, .shift]))
+        menu.addItem(tabNumberItem())
+        menu.addItem(.separator())
+        menu.addItem(item("모두 앞으로 가져오기", #selector(NSApplication.arrangeInFront(_:))))
         return menu
+    }
+
+    /// ⌘1–⌘8은 그 순서의 탭, ⌘9는 마지막 탭(Safari와 같다). 번호는 `tag`로 넘긴다.
+    private func tabNumberItem() -> NSMenuItem {
+        let submenu = NSMenu(title: "탭 선택")
+        for number in 1...9 {
+            let title = number == 9 ? "마지막 탭" : "탭 \(number)"
+            let menuItem = item(title, #selector(BrowserWindowController.selectBrowserTabByNumber(_:)), String(number))
+            menuItem.tag = number
+            submenu.addItem(menuItem)
+        }
+        let parent = NSMenuItem(title: "탭 선택", action: nil, keyEquivalent: "")
+        parent.submenu = submenu
+        return parent
     }
 
     private func item(

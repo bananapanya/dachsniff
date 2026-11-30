@@ -9,6 +9,7 @@ public struct FileItem: Equatable {
     public let isHidden: Bool
     public let size: Int64?
     public let modifiedAt: Date?
+    public let createdAt: Date?
     public let kind: String?
 
     public init(
@@ -19,6 +20,7 @@ public struct FileItem: Equatable {
         isHidden: Bool = false,
         size: Int64? = nil,
         modifiedAt: Date? = nil,
+        createdAt: Date? = nil,
         kind: String? = nil
     ) {
         self.url = url
@@ -28,6 +30,7 @@ public struct FileItem: Equatable {
         self.isHidden = isHidden
         self.size = size
         self.modifiedAt = modifiedAt
+        self.createdAt = createdAt
         self.kind = kind
     }
 

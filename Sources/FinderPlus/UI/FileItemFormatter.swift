@@ -18,8 +18,23 @@ struct FileItemFormatter {
         return formatter
     }()
 
+    func text(for column: ListColumn, _ item: FileItem) -> String {
+        switch column {
+        case .name: return item.name
+        case .modified: return modified(item)
+        case .created: return created(item)
+        case .size: return size(item)
+        case .kind: return kind(item)
+        }
+    }
+
     func modified(_ item: FileItem) -> String {
         guard let date = item.modifiedAt else { return Self.placeholder }
+        return dateFormatter.string(from: date)
+    }
+
+    func created(_ item: FileItem) -> String {
+        guard let date = item.createdAt else { return Self.placeholder }
         return dateFormatter.string(from: date)
     }
 

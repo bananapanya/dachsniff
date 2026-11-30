@@ -1,19 +1,50 @@
 import AppKit
+import FinderPlusCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var windowController: BrowserWindowController?
+    private var coordinator: WorkspaceCoordinator?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 탭은 창 안에서 직접 그린다. 시스템 창 탭(보기 메뉴의 "탭 막대 보기" 등)은 끈다.
+        NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenuBuilder().build()
 
-        let controller = BrowserWindowController(startURL: FileManager.default.homeDirectoryForCurrentUser)
-        controller.showWindow(nil)
-        windowController = controller
+        let favorites = FavoritesStore(fileURL: AppStorage.fileURL("favorites.json"))
+        let volumes = VolumeMonitor()
 
+        if let snapshotURL = DebugSnapshot.outputURL {
+            // 스냅샷 모드: 저장된 작업 공간을 읽지도 쓰지도 않는다. 앱을 앞으로 가져오지 않고 찍은 뒤 종료한다.
+            NSApp.appearance = DebugSnapshot.appearance
+            let coordinator = WorkspaceCoordinator(store: nil, favorites: favorites, volumes: volumes)
+            self.coordinator = coordinator
+            let scenario = DebugSnapshot.scenario
+            let start = DebugSnapshot.startURL ?? FileManager.default.homeDirectoryForCurrentUser
+            coordinator.open(scenario.workspace(start: start), bringToFront: false)
+            guard let controller = coordinator.controllers.first else { exit(1) }
+            scenario.perform(on: controller)
+            DebugSnapshot.schedule(for: controller, to: snapshotURL)
+            return
+        }
+
+        let store = PaneLayoutStore(fileURL: AppStorage.fileURL("workspace.json"))
+        let coordinator = WorkspaceCoordinator(store: store, favorites: favorites, volumes: volumes)
+        self.coordinator = coordinator
+        coordinator.restoreWindows()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        coordinator?.saveNow()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+
+    // MARK: - 메뉴 액션
+
+    /// 새 윈도우(⌘N). 창이 하나도 없을 때도 받을 수 있게 앱 delegate에 둔다.
+    @objc func newWindow(_ sender: Any?) {
+        coordinator?.openNewWindow()
     }
 }

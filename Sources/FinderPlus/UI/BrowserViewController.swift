@@ -1,23 +1,33 @@
 import AppKit
 import FinderPlusCore
 
-/// 탐색 화면 하나(경로 바 + 목록 + 상태 표시)의 조율.
-/// 2단계의 분할에서는 이 컨트롤러가 분할 한 칸이 된다.
+/// 탐색 화면 하나(경로 바 + 목록 + 상태 표시)의 조율. 창의 탭 하나가 이 컨트롤러 하나다.
+///
+/// 탭·분할·즐겨찾기는 모른다. 그런 요청은 `onXxx` 콜백으로 창에 넘긴다.
+/// 메뉴·버튼 액션은 `BrowserViewController+Actions.swift`에 있다.
 final class BrowserViewController: NSViewController {
-    /// 현재 위치가 바뀔 때마다 호출된다.
+    /// 현재 위치가 바뀔 때마다 호출된다(처음 표시할 때 포함).
     var onNavigate: ((URL) -> Void)?
+    /// ⌘-더블클릭이나 메뉴로 폴더를 새 탭에서 열 때.
+    var onOpenInNewTab: ((URL) -> Void)?
+    /// 메뉴로 폴더를 오른쪽 새 분할에서 열 때.
+    var onOpenInSplit: ((URL) -> Void)?
+    /// "즐겨찾기에 추가". `canAddToFavorites`가 false를 돌려주는 폴더에는 메뉴가 꺼진다.
+    var onAddToFavorites: ((URL) -> Void)?
+    var canAddToFavorites: ((URL) -> Bool)?
 
-    private let pathBar = PathBarController()
-    private let fileList = FileListViewController()
-    private let statusLabel = NSTextField(labelWithString: "")
+    let pathBar = PathBarController()
+    let fileList = FileListViewController()
+    let statusLabel = NSTextField(labelWithString: "")
 
     private let loader = DirectoryLoader()
     private let resolver = PathResolver()
-    private let launcher = ExternalLauncher()
-    private let settings = BrowserSettings()
+    let launcher = ExternalLauncher()
+    let settings = BrowserSettings()
 
-    private var history: NavigationHistory
+    var history: NavigationHistory
     private var loadGeneration = 0
+    private var settingsToken: NSObjectProtocol?
 
     private lazy var backButton: NSButton = makeButton(symbol: "chevron.left", tooltip: "뒤로", action: #selector(goBack(_:)))
     private lazy var forwardButton: NSButton = makeButton(symbol: "chevron.right", tooltip: "앞으로", action: #selector(goForward(_:)))
@@ -34,6 +44,28 @@ final class BrowserViewController: NSViewController {
         fatalError("init(coder:)는 지원하지 않습니다.")
     }
 
+    deinit {
+        if let settingsToken {
+            NotificationCenter.default.removeObserver(settingsToken)
+        }
+    }
+
+    // MARK: - 외부 인터페이스
+
+    /// 지금 보여 주는 폴더.
+    var currentURL: URL { history.current }
+
+    /// 다른 폴더로 이동한다(사이드바 클릭 등). 이력에 남는다.
+    func navigate(to url: URL) {
+        history.visit(url.standardizedFileURL)
+        showCurrentDirectory()
+    }
+
+    /// 목록에 키보드 포커스를 준다.
+    func focus() {
+        fileList.focus()
+    }
+
     // MARK: - 뷰 구성
 
     override func loadView() {
@@ -46,12 +78,8 @@ final class BrowserViewController: NSViewController {
         addChild(fileList)
         layoutContents()
         bindChildren()
+        observeSettings()
         showCurrentDirectory()
-    }
-
-    override func viewDidAppear() {
-        super.viewDidAppear()
-        fileList.focus()
     }
 
     private func layoutContents() {
@@ -60,7 +88,10 @@ final class BrowserViewController: NSViewController {
         toolbar.spacing = 6
         toolbar.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
         toolbar.setHuggingPriority(.defaultHigh, for: .vertical)
+        // 좁은 칸에서는 경로 바가 먼저 줄어든다.
+        toolbar.setClippingResistancePriority(.defaultLow, for: .horizontal)
         pathBar.view.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        pathBar.view.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
 
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -102,6 +133,9 @@ final class BrowserViewController: NSViewController {
         fileList.onOpen = { [weak self] items in
             self?.open(items)
         }
+        fileList.onOpenInNewTab = { [weak self] items in
+            self?.openInNewTabs(items)
+        }
         fileList.onBack = { [weak self] in
             self?.goBack(nil)
         }
@@ -109,6 +143,15 @@ final class BrowserViewController: NSViewController {
             self?.updateStatus()
         }
         fileList.contextMenu = makeContextMenu()
+    }
+
+    /// 숨김 파일 설정은 모든 탭이 같이 쓴다. 다른 탭에서 바꿔도 다시 읽는다.
+    private func observeSettings() {
+        settingsToken = NotificationCenter.default.addObserver(
+            forName: BrowserSettings.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.reload()
+        }
     }
 
     private func makeButton(symbol: String, tooltip: String, action: Selector) -> NSButton {
@@ -119,31 +162,10 @@ final class BrowserViewController: NSViewController {
         return button
     }
 
-    private func makeContextMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.addItem(makeContextItem("열기", #selector(openSelection(_:))))
-        menu.addItem(makeContextItem("터미널에서 열기", #selector(openTerminalForSelection(_:))))
-        menu.addItem(.separator())
-        menu.addItem(makeContextItem("Finder에서 보기", #selector(revealInFinder(_:))))
-        menu.addItem(makeContextItem("경로 복사", #selector(copyPath(_:))))
-        return menu
-    }
-
-    private func makeContextItem(_ title: String, _ action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        return item
-    }
-
     // MARK: - 탐색
 
-    private func navigate(to url: URL) {
-        history.visit(url.standardizedFileURL)
-        showCurrentDirectory()
-    }
-
     /// 현재 위치를 화면에 반영한다. `child`가 있으면 목록에서 그 항목을 선택한다.
-    private func showCurrentDirectory(selecting child: URL? = nil) {
+    func showCurrentDirectory(selecting child: URL? = nil) {
         let url = history.current
         pathBar.show(url)
         backButton.isEnabled = history.canGoBack
@@ -154,7 +176,7 @@ final class BrowserViewController: NSViewController {
     }
 
     /// 목록을 백그라운드에서 읽는다. 읽는 동안 위치가 바뀌면 결과를 버린다.
-    private func reload(selecting child: URL? = nil) {
+    func reload(selecting child: URL? = nil) {
         let url = history.current
         let includeHidden = settings.showHiddenFiles
         let loader = self.loader
@@ -162,9 +184,9 @@ final class BrowserViewController: NSViewController {
         loadGeneration += 1
         let generation = loadGeneration
 
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = Result { try loader.load(url, includeHidden: includeHidden) }
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
                 self.apply(result, selecting: child)
             }
@@ -196,7 +218,7 @@ final class BrowserViewController: NSViewController {
     }
 
     /// 폴더 하나면 들어가고, 그 외에는 파일을 기본 앱으로 연다.
-    private func open(_ items: [FileItem]) {
+    func open(_ items: [FileItem]) {
         if items.count == 1, let folder = items.first, folder.isBrowsable {
             navigate(to: folder.url)
             return
@@ -206,112 +228,28 @@ final class BrowserViewController: NSViewController {
         }
     }
 
-    private func openTerminal(at directory: URL) {
-        let bundleID = settings.terminalBundleID
-        if !launcher.openTerminal(at: directory, bundleID: bundleID) {
-            statusLabel.stringValue = "터미널 앱을 찾을 수 없습니다: \(bundleID)"
+    /// 폴더는 각각 새 탭에서, 파일은 기본 앱으로 연다. 새 탭을 열 수 없으면 일반 열기와 같다.
+    func openInNewTabs(_ items: [FileItem]) {
+        guard let onOpenInNewTab else {
+            open(items)
+            return
+        }
+        for item in items {
+            if item.isBrowsable {
+                onOpenInNewTab(item.url)
+            } else {
+                launcher.open(item.url)
+            }
         }
     }
 
-    private func updateStatus() {
+    func updateStatus() {
         let total = fileList.itemCount
         let selected = fileList.selectedItems.count
         statusLabel.stringValue = selected > 0 ? "\(total)개 중 \(selected)개 선택" : "\(total)개 항목"
     }
 
-    private func hasParent(_ url: URL) -> Bool {
+    func hasParent(_ url: URL) -> Bool {
         url.pathComponents.count > 1
-    }
-
-    /// 액션 대상 URL. 선택이 없으면 현재 폴더.
-    private var actionURLs: [URL] {
-        let urls = fileList.actionItems.map(\.url)
-        return urls.isEmpty ? [history.current] : urls
-    }
-
-    // MARK: - 메뉴/버튼 액션
-
-    @objc func goBack(_ sender: Any?) {
-        let from = history.current
-        guard history.goBack() != nil else { return }
-        showCurrentDirectory(selecting: from)
-    }
-
-    @objc func goForward(_ sender: Any?) {
-        guard history.goForward() != nil else { return }
-        showCurrentDirectory()
-    }
-
-    @objc func goUp(_ sender: Any?) {
-        let from = history.current
-        guard hasParent(from) else { return }
-        history.visit(from.deletingLastPathComponent().standardizedFileURL)
-        showCurrentDirectory(selecting: from)
-    }
-
-    @objc func goHome(_ sender: Any?) {
-        navigate(to: FileManager.default.homeDirectoryForCurrentUser)
-    }
-
-    @objc func editPath(_ sender: Any?) {
-        pathBar.beginEditing()
-    }
-
-    @objc func reloadDirectory(_ sender: Any?) {
-        reload()
-    }
-
-    @objc func toggleHiddenFiles(_ sender: Any?) {
-        settings.showHiddenFiles = !settings.showHiddenFiles
-        reload()
-    }
-
-    @objc func openSelection(_ sender: Any?) {
-        open(fileList.actionItems)
-    }
-
-    @objc func togglePreview(_ sender: Any?) {
-        fileList.togglePreview()
-    }
-
-    @objc func openTerminalHere(_ sender: Any?) {
-        openTerminal(at: history.current)
-    }
-
-    /// 폴더 하나를 대상으로 했으면 그 폴더에서, 아니면 현재 폴더에서 연다.
-    @objc func openTerminalForSelection(_ sender: Any?) {
-        let items = fileList.actionItems
-        let isSingleFolder = items.count == 1 && items[0].isBrowsable
-        openTerminal(at: isSingleFolder ? items[0].url : history.current)
-    }
-
-    @objc func revealInFinder(_ sender: Any?) {
-        launcher.revealInFinder(actionURLs)
-    }
-
-    @objc func copyPath(_ sender: Any?) {
-        let paths = actionURLs.map(\.path).joined(separator: "\n")
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(paths, forType: .string)
-    }
-}
-
-// MARK: - NSMenuItemValidation
-
-extension BrowserViewController: NSMenuItemValidation {
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard let action = menuItem.action else { return true }
-
-        if action == #selector(goBack(_:)) { return history.canGoBack }
-        if action == #selector(goForward(_:)) { return history.canGoForward }
-        if action == #selector(goUp(_:)) { return hasParent(history.current) }
-        if action == #selector(openSelection(_:)) || action == #selector(togglePreview(_:)) {
-            return !fileList.actionItems.isEmpty
-        }
-        if action == #selector(toggleHiddenFiles(_:)) {
-            menuItem.state = settings.showHiddenFiles ? .on : .off
-        }
-        return true
     }
 }
