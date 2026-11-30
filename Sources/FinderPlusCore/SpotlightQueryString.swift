@@ -23,6 +23,12 @@ public enum SpotlightQueryString {
         return clauses.joined(separator: " && ")
     }
 
+    /// 태그가 붙은 항목을 찾는 질의(Finder 사이드바의 태그 누르기). 대소문자를 가리지 않는다.
+    public static func tagQuery(for tag: FinderTag) -> String {
+        let clauses = tag.searchNames.map { "kMDItemUserTags == \"\(escape($0, keepingWildcards: false))\"c" }
+        return clauses.count == 1 ? clauses[0] : "(\(clauses.joined(separator: " || ")))"
+    }
+
     // MARK: - 낱말
 
     /// 공백으로 나누되 큰따옴표 안은 한 낱말로 둔다. 닫지 않은 따옴표는 끝까지 한 낱말이다.

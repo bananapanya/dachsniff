@@ -16,21 +16,32 @@ public struct PaneSearchRequest: Equatable {
     public var text: String
     public var scope: Scope
     public var includesContent: Bool
+    /// 이 태그가 붙은 항목만(사이드바의 태그 누르기). 낱말이 있으면 둘 다 맞아야 한다. 색인은 태그를 모르므로 Spotlight만 묻는다.
+    public var tag: FinderTag?
 
-    public init(text: String, scope: Scope, includesContent: Bool) {
+    public init(text: String, scope: Scope, includesContent: Bool, tag: FinderTag? = nil) {
         self.text = text
         self.scope = scope
         self.includesContent = includesContent
+        self.tag = tag
     }
 
-    /// 조건이 될 낱말이 없는지. 비어 있으면 검색하지 않고 폴더 목록을 보여 준다.
+    /// 조건이 될 낱말도 태그도 없는지. 비어 있으면 검색하지 않고 폴더 목록을 보여 준다.
     public var isEmpty: Bool {
-        SpotlightQueryString.make(text: text, includesContent: includesContent) == nil
+        tag == nil && SpotlightQueryString.make(text: text, includesContent: includesContent) == nil
+    }
+
+    /// Spotlight에 물을 질의 문자열. 비어 있으면 nil.
+    public var spotlightQuery: String? {
+        let words = SpotlightQueryString.make(text: text, includesContent: includesContent)
+        guard let tag else { return words }
+        let tagClause = SpotlightQueryString.tagQuery(for: tag)
+        return words.map { "\(tagClause) && \($0)" } ?? tagClause
     }
 
     /// 퀵서치 색인에도 물을지.
     public var usesIndex: Bool {
-        guard case .folder = scope, !includesContent, !isEmpty else { return false }
+        guard tag == nil, case .folder = scope, !includesContent, !isEmpty else { return false }
         return !SpotlightQueryString.terms(in: text).contains(where: SpotlightQueryString.hasWildcards)
     }
 

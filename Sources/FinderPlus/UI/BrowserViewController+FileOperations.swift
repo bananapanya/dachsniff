@@ -127,6 +127,17 @@ final class NotificationObservation {
         token = center.addObserver(forName: name, object: object, queue: .main) { _ in handler() }
     }
 
+    /// 알림 내용(userInfo)이 필요할 때.
+    init(
+        name: Notification.Name,
+        object: Any?,
+        center: NotificationCenter = .default,
+        receiving handler: @escaping (Notification) -> Void
+    ) {
+        self.center = center
+        token = center.addObserver(forName: name, object: object, queue: .main, using: handler)
+    }
+
     deinit {
         center.removeObserver(token)
     }

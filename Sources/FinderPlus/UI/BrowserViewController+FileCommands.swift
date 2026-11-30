@@ -79,26 +79,6 @@ extension BrowserViewController {
         pasteboard.didPaste(transfer)
     }
 
-    // MARK: - 문맥 메뉴
-
-    /// 문맥 메뉴의 파일 작업 묶음(Finder 순서). 묶음 사이에 구분선을 넣어 돌려준다.
-    func fileCommandContextItems(make: (String, Selector) -> NSMenuItem) -> [NSMenuItem] {
-        [
-            make("휴지통으로 이동", #selector(moveSelectedItemsToTrash(_:))),
-            .separator(),
-            make("이름 변경", #selector(renameSelectedItem(_:))),
-            make("압축", #selector(compressSelectedItems(_:))),
-            make("복제", #selector(duplicateSelectedItems(_:))),
-            make("가상본 만들기", #selector(makeAliasOfSelectedItems(_:))),
-            .separator(),
-            make("오려두기", #selector(cut(_:))),
-            make("복사하기", #selector(copy(_:))),
-            make("붙여넣기", #selector(paste(_:))),
-            .separator(),
-            make("새 폴더", #selector(newFolderInCurrentDirectory(_:))),
-        ]
-    }
-
     // MARK: - 메뉴 검사
 
     /// 파일 작업 메뉴면 켤지 여부, 아니면 nil. 글자를 편집하는 중에는 끈다(⌘⌫·F2가 입력란에 가도록).

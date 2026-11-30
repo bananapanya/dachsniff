@@ -55,6 +55,12 @@ swift build && FINDERPLUS_SNAPSHOT=/tmp/finderplus.png FINDERPLUS_START_PATH=/Ap
 | `views` | 5단계. 임시 트리(그림, 한글 이름, 숨김 파일)에서 네 보기 방식(⌘1–⌘4)과 선택을 지키는 전환, 폴더별 보기 기억(이동·뒤로·기본값으로 사용·이 폴더 초기화), 목록·아이콘의 그룹, 미리보기 패널, 컬럼 보기의 검색(결과 동안 목록), 숨김 파일, 경로 자동완성. 화면마다 `-list.png`, `-icon.png`, `-gallery.png`, `-column.png`, `-list-grouped.png`, `-icon-grouped.png`, `-preview.png`, `-options.png`, `-completion.png`, `-icon-hidden.png`를 찍는다. |
 | `views-files` | 5단계. 아이콘·컬럼 보기에서 복제(결과 선택)·이름 변경(입력란 위치·선택)·새 폴더·잘라내기·폴더 칸/빈 곳에 놓기·실행 취소를 하고 화면과 디스크를 적는다. |
 | `views-live` | 5단계. 앱 몰래 파일을 만들고·이름을 바꾸고·지워 실시간 갱신을 확인한다: 목록의 선택·스크롤 유지와 다시 그린 방식(그대로/행/전체), 숨김 파일만 바뀐 경우, 이름 편집 중의 변경, 아이콘 보기, 컬럼 보기의 앞 컬럼. |
+| `system-menus` | 6단계. 태그를 붙인 임시 트리(가짜 볼륨 폴더 "USB", 가짜 iCloud 상태)에서 파일·폴더·여러 항목·빈 곳·볼륨의 문맥 메뉴와 파일·앱·이동 메뉴(제목·켜짐·단축키, 다음으로 열기·공유·태그 점), 목록·아이콘·컬럼·갤러리의 태그 점과 iCloud 배지, ⌘I·⌃⌘I로 연 정보 창, 태그 변경 알림과 xattr 실시간 갱신, 보기 방식마다 서비스 메뉴 제공자, 사이드바 태그 묶음과 태그 검색, 꺼내기(가로챔)와 해제 뒤 탭이 홈으로 가는 것을 적는다. `-list.png`, `-icon.png`, `-column.png`, `-gallery.png`, `-info.png`, `-info-summary.png`, `-sidebar-tag.png`. |
+| `system-app` | 7단계. 설정 창(실제 연결, 상태만 읽음)의 세 탭, 열기 요청(폴더 열기·Finder에서 보기)이 새 탭으로 열리고 선택되는 것, 마지막 창을 닫아도 앱이 남고 다시 열면 같은 배치로 열리는 것. `-settings-*.png`, `-open-request.png`, `-reopened.png`. |
+
+`system-*` 시나리오는 기본 파일 뷰어·로그인 항목·전역 단축키를 등록하지 않고, 아무것도 꺼내거나 연결하지 않으며(꺼내기는
+`VolumeEjectCommand.interceptor`로 가로채 해제 알림만 흉내 낸다), 공유 서비스로 보내지 않는다. 스냅샷 모드에서는 Apple 이벤트 처리기와
+전역 단축키를 아예 등록하지 않는다. iCloud 상태는 `ItemDecorationController.cloudOverride`로 장식 단계에 가짜로 넣는다.
 
 `views*` 시나리오는 `FINDERPLUS_START_PATH`를 무시하고 스스로 만든 임시 트리에서만 파일을 바꾸며, 종료할 때 트리와 휴지통에 보낸 항목을 지운다.
 로그의 경로는 트리 기준 상대 경로다. 보기 부품을 따로 찍는 개발용 스냅샷도 있다: `FINDERPLUS_SNAPSHOT_SCENARIO=stage5-views`

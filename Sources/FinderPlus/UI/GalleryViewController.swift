@@ -11,6 +11,8 @@ final class GalleryViewController: FileCollectionController {
     private lazy var preview = GalleryPreviewView(thumbnails: thumbnails)
     private let nameLabel = NSTextField(labelWithString: "")
     private let infoLabel = NSTextField(labelWithString: "")
+    /// 큰 미리보기 아래 정보 줄 끝의 태그 점·iCloud 상태(필름 띠에는 이름이 없어 장식도 없다).
+    let leadDecorations = ItemDecorationStack()
     private let formatter = FileItemFormatter()
 
     /// false면 큰 미리보기에 Quick Look 없이 썸네일만 쓴다.
@@ -57,7 +59,7 @@ final class GalleryViewController: FileCollectionController {
         let container = GalleryBackgroundView()
         let separator = NSBox()
         separator.boxType = .separator
-        let views: [NSView] = [preview, nameLabel, infoLabel, separator, scrollView]
+        let views: [NSView] = [preview, nameLabel, infoLabel, leadDecorations, separator, scrollView]
         for subview in views {
             subview.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(subview)
@@ -76,6 +78,8 @@ final class GalleryViewController: FileCollectionController {
             infoLabel.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 2),
             infoLabel.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor),
             infoLabel.trailingAnchor.constraint(equalTo: nameLabel.trailingAnchor),
+            leadDecorations.centerYAnchor.constraint(equalTo: infoLabel.centerYAnchor),
+            leadDecorations.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
             separator.topAnchor.constraint(equalTo: infoLabel.bottomAnchor, constant: 8),
             separator.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: container.trailingAnchor),
@@ -124,6 +128,11 @@ final class GalleryViewController: FileCollectionController {
         updatePreview()
     }
 
+    override func decorationsDidChange(_ keys: Set<String>) {
+        guard let lead = leadItem, keys.contains(ItemListDiff.key(for: lead.url)) else { return }
+        leadDecorations.apply(interactions.decorations.decoration(for: lead.url))
+    }
+
     private func updatePreview() {
         guard isViewLoaded, !isRenaming else { return }
         let lead = leadItem
@@ -132,7 +141,9 @@ final class GalleryViewController: FileCollectionController {
         if let lead {
             nameLabel.stringValue = count > 1 ? "\(lead.name) 외 \(count - 1)개" : lead.name
             infoLabel.stringValue = info(for: lead)
+            leadDecorations.apply(interactions.decorations.decoration(for: lead.url))
         } else {
+            leadDecorations.apply(nil)
             nameLabel.stringValue = ""
             infoLabel.stringValue = itemCount == 0 ? "항목 없음" : ""
         }

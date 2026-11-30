@@ -80,6 +80,15 @@ public struct FinderTag: Hashable, Codable {
     private var isStandardName: Bool {
         name == color.standardName || name == color.englishName
     }
+
+    /// Spotlight(`kMDItemUserTags`)에서 이 태그로 볼 이름들. 표준 색 태그는 다른 언어로 붙인 것도 찾도록
+    /// 현지화 이름과 영문 이름 둘 다, 그 밖의 태그는 자기 이름 하나.
+    public var searchNames: [String] {
+        guard color != .none, isStandardName, let standard = color.standardName, let english = color.englishName else {
+            return [name]
+        }
+        return standard == english ? [standard] : [standard, english]
+    }
 }
 
 public enum StandardTags {

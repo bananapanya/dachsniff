@@ -53,6 +53,10 @@ extension ColumnViewController {
         columns.forEach { $0.reloadKeepingSelection() }
     }
 
+    func refreshDecorations(_ keys: Set<String>) {
+        columns.forEach { $0.refreshDecorations(keys) }
+    }
+
     // MARK: - 이름 변경
 
     /// 항목이 든 컬럼에서 그 행을 골라 이름 편집을 시작한다. 보이는 컬럼에 없으면 false.

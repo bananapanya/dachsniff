@@ -5,10 +5,13 @@ Finder 대체를 목표로 하는 macOS 파일 매니저. Swift + AppKit, macOS 
 ## 빌드와 실행
 
 ```bash
-bash Scripts/build-app.sh        # build/FinderPlus.app 생성 (release)
+bash Scripts/build-app.sh        # build/FinderPlus.app 생성 (release). Info.plist의 폴더 문서 형식을 확인한다
 open build/FinderPlus.app
 ```
 
+- `bash Scripts/build-app.sh release --register`: 만든 번들을 Launch Services에 다시 알린다(Info.plist를 바꾼 뒤). 폴더 기본 앱은 바꾸지 않는다.
+- `SIGN_IDENTITY="Developer ID Application: …" bash Scripts/build-app.sh`: 배포용 인증서로 서명한다(없으면 임시 서명).
+  로그인 시 실행과 기본 파일 뷰어는 서명된 앱이 `/Applications`에 있어야 안정적으로 동작한다("Finder 대신 쓰기").
 - Xcode에서 열려면 `open Package.swift`
 - 단위 테스트: `swift test` (Swift Testing을 쓰므로 Xcode 없이도 실행된다)
 - 임시(ad-hoc) 서명이라 다시 빌드하면 문서/데스크탑/다운로드 폴더 접근 권한을 다시 물을 수 있다.
@@ -48,9 +51,21 @@ open build/FinderPlus.app
 | `FileOperationResult+Summary` | 작업이 바꾼 폴더(목록 다시 읽기), 실패 요약 문구 |
 | `QuickSearchEngine` (`FileIndex`, `IndexBuilder`, `IndexUpdater`, `IndexSnapshot`, `IndexSearcher`, `FileEventStream`) | 퀵서치 파일명 색인: 병렬 최초 색인, FSEvents 반영, 스냅샷 저장·재생, 멀티스레드 검색(`SearchQuery`) |
 | `SpotlightQueryString` | 검색어 → Spotlight 질의(이름, 내용 포함, 와일드카드, 따옴표) |
-| `PaneSearchRequest`, `SearchResultSet`, `PaneSearchStatusText` | 칸 안 검색: 어디에 물을지(색인 병합 여부), 결과 합치기(경로 중복 제거·상한), 상태 줄 문구와 결과 위치 |
+| `PaneSearchRequest`, `SearchResultSet`, `PaneSearchStatusText` | 칸 안 검색: 어디에 물을지(색인 병합 여부, 태그로 찾기), 결과 합치기(경로 중복 제거·상한), 상태 줄 문구와 결과 위치 |
+| `FileInfo`, `FileInfoLoader`, `FileAttributeEditor`, `InfoText`, `PosixPermissions` | 정보 가져오기: 항목·여러 항목 요약 정보, 잠금·숨김·확장자·설명·권한 바꾸기, 표시 문구 |
+| `FinderTag`, `TagService`, `TagSelection`, `TagCatalog`, `CustomTagStore` | Finder 태그(xattr) 읽기·쓰기, 여러 항목의 태그 상태, 사용자 태그 목록, 태그 점 색 |
+| `CloudSyncReader`, `CloudSyncStatus` | iCloud 상태(최신·내려받는 중·올리는 중·자리 표시자·오류)와 지금 다운로드·다운로드 항목 제거 |
+| `ItemDecorationLoader`, `DecorationRequestQueue` | 행 장식(태그·iCloud)을 한 번에 읽기, 보이는 항목만 묶음으로 읽는 예약표 |
+| `SystemIntegration/` (`OpenWithAppList`, `ServerAddress`, `RecentServersStore`, `ServerMountMatcher`, `VolumeEject`, `VolumeEjectTarget`, `GoDestination`, `FileMenuPlan`) | 다음으로 열기 앱 목록, 서버 주소·최근 서버·마운트 대응, 꺼낼 수 있는 볼륨과 ⌘E 대상, 이동 메뉴 목적지, 문맥·파일 메뉴의 iCloud·꺼내기 줄 |
+| `OpenRequest` (`OpenRequestParser`) | 다른 앱이 보낸 폴더 열기·"Finder에서 보기"를 요청으로 바꾸기 |
+| `HotKeyAction`, `KeyCombination`, `HotKeySettingsStore` | 전역 단축키 동작·조합·저장(기본값 없음) |
+| `DefaultFileViewerManager` | 기본 파일 뷰어(`NSFileViewer`, 폴더 기본 앱) 등록·복원과 이전 값 기억 |
+| `SearchSettingsStore`, `IndexStatusText` | 퀵서치 제외 폴더(설정 창과 색인이 같이 쓰는 저장소 하나, 4단계 키에서 옮김), 색인 상태 문구 |
+| `WorkspaceState.lastClosedWindow` | 마지막으로 닫은 창(창이 없을 때 다시 열기, 다음 실행 때 복원) |
 | `Sources/FinderPlus/App` | 앱 시작, 메인 메뉴 |
-| `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 퀵서치에서 고른 항목을 맨 앞 창의 활성 칸에 열기 |
+| `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 마지막으로 닫은 창 다시 열기, 퀵서치·열기 요청·서버 연결의 폴더를 맨 앞 창에 열기, 해제된 볼륨을 보던 탭을 홈으로(`+Requests`) |
+| `AppCommandRouter` | 앱 전체 명령: 열기 요청(폴더 열기·Finder에서 보기, 준비 전 요청은 모아 둠), 다시 열기(Dock·활성화·전역 단축키), 전역 단축키, 설정 창, 서버에 연결 |
+| `MainMenuBuilder` (`+FileGo`), `FileMenuController` | 메인 메뉴. 파일 메뉴의 다음으로 열기·공유·태그는 메뉴가 열릴 때 활성 칸의 선택으로 채운다 |
 | `Sources/FinderPlus/Services` | 설정, 외부 앱 실행, Quick Look, 볼륨 감시(`VolumeMonitor`), 퀵서치 색인, Spotlight |
 | `FileOperationCoordinator` | 앱에 하나인 작업 큐·실행 취소 목록. 작업 뒤 열린 탭 다시 읽기, 실패 알림, 충돌 대화상자 연결 지점(`conflictPresenter`), 진행률 창이 관찰할 `queue` |
 | `PasteboardService` | 파일 오려두기·복사하기·붙여넣기. Finder와 같은 클립보드 형식, 잘라낸 항목 표시 |
@@ -58,7 +73,11 @@ open build/FinderPlus.app
 | `FolderWatchController` | 탐색 화면 하나가 보는 폴더들(컬럼 보기면 모든 컬럼)의 `DirectoryWatcher` |
 | `ThumbnailCache` | Quick Look 썸네일 생성과 메모리 캐시. 아이콘·갤러리·미리보기 컬럼·미리보기 패널이 같이 쓴다 |
 | `SearchIndexService`, `SearchIndexSettings` | 앱에 하나인 퀵서치 색인: 실행 뒤 백그라운드 시작, 종료 시 저장, 다시 만들기, 상태 관찰, 제외 폴더 |
-| `SpotlightSearch` | `NSMetadataQuery`로 이름·내용 검색(폴더 아래 또는 이 Mac), 찾는 대로 묶음 전달 |
+| `SpotlightSearch` | `NSMetadataQuery`로 이름·내용·태그 검색(폴더 아래 또는 이 Mac), 찾는 대로 묶음 전달 |
+| `TagCenter`, `InfoWindowPresenter` | 태그 읽기·쓰기 창구(바뀌면 알림), 정보 창·요약 창 띄우기(속성이 바뀌면 알림) |
+| `OpenWithMenu`, `ShareMenu`, `SystemServices`, `FileServicesProvider` | 다음으로 열기·공유 하위 메뉴와 공유 선택기, 앱 메뉴의 서비스 메뉴와 선택한 파일 내주기 |
+| `VolumeEjector`, `VolumeEjectCommand`, `ServerConnector` | 볼륨 꺼내기(실패하면 한국어 설명), 서버 주소 열기와 마운트 기다리기 |
+| `OpenRequestHandler`, `HotKeyController` (`GlobalHotKey`), `LaunchAtLoginService`, `DefaultFileViewerService` | 열기 요청 받기, 전역 단축키 등록, 로그인 시 실행, 기본 파일 뷰어 |
 | `Sources/FinderPlus/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 보기 방식 화면, 경로 바, 검색 막대, 퀵서치 창 |
 | `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적 |
 | `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
@@ -84,7 +103,14 @@ open build/FinderPlus.app
 | `FileDragSupport` | 목록·탭·사이드바가 같이 쓰는 파일 끌어 놓기 판정과 커서 표시 |
 | `FileOperationErrorPresenter` | 작업 실패를 시트로 알림(엔진의 한국어 메시지) |
 | `QuickSearchWindowController` (`QuickSearchViewController`, `QuickSearchResultsView`, `QuickSearchFilterBar`, `QuickSearchStatusBar`) | 퀵서치 창: 입력할 때마다 색인 검색, 종류·정렬, 색인 상태와 권한 안내, 열기·탐색 창에서 보기 |
-| `SearchBarView`, `PaneSearchController`, `BrowserViewController+Search` | 칸 안 검색(⌘F): 막대, Spotlight와 색인 결과 합치기, 결과 모드의 목록·상태 줄·명령 |
+| `SearchBarView`, `PaneSearchController`, `BrowserViewController+Search` | 칸 안 검색(⌘F): 막대, Spotlight와 색인 결과 합치기, 결과 모드의 목록·상태 줄·명령, 사이드바 태그로 찾기 |
+| `FileContextMenu` | 항목 문맥 메뉴(모든 보기 방식): 열릴 때마다 대상에 맞춰 다음으로 열기·공유·태그·iCloud·꺼내기를 채운다 |
+| `BrowserViewController+SystemCommands` | 정보 가져오기, iCloud 내려받기·비우기, 꺼내기, 공유 단추, 이동 메뉴 목적지, 서비스 메뉴에 선택 내주기 |
+| `ItemDecorationController`, `FileNameCellView`, `IconDecorationViews` | 칸 하나의 태그 점·iCloud 배지: 보이는 항목만 백그라운드에서 읽고 태그·속성 알림과 실시간 갱신에 다시 읽기, 목록·컬럼 이름 칸 끝과 아이콘 이름 첫 줄 앞뒤, 갤러리 정보 줄 |
+| `SidebarViewController` (`+Menu`, `+Tags`) | 사이드바 문맥 메뉴와 꺼내기 단추, "태그" 묶음(색 태그 + 사용자 태그) |
+| `InfoWindowController`, `InfoSummaryWindowController`, `TagEditorPresenter`, `TagMenuSection`, `TagDotsView`, `CloudStatusBadgeView` | 정보 창·요약 창, 태그 편집, 메뉴의 태그 점 줄, 태그 점·iCloud 배지 그리기 |
+| `ConnectToServerPanelController` | 서버에 연결(⌘K) 대화상자, 최근 서버 |
+| `Settings/` (`SettingsWindowController`, `SettingsBindings`) | 설정 창(⌘,): 일반(터미널, 로그인 시 실행, 기본 파일 뷰어), 단축키(전역), 검색(색인 상태, 제외 폴더, 다시 만들기) |
 
 모델이 유일한 원본이다. 사용자 동작은 `BrowserWindowController.update`로 `PaneLayout`을 바꾸고, 칸 영역은 바뀐 레이아웃과 지금 뷰를 id로 맞춰 바뀐 곳만 다시 그린다.
 
@@ -138,7 +164,27 @@ open build/FinderPlus.app
 | 퀵서치 창 띄우기/닫기 | ⌥⌘F |
 | 퀵서치: 열기 (폴더는 활성 칸에서) / 탐색 창에서 보기 | Return / ⌘Return |
 | 퀵서치: 결과 옮기기 / 훑어보기 / 경로 복사 / 닫기 | ↑↓ / ⌘Y(목록에서는 Space) / ⌘C / Esc, ⌘W |
-| 퀵서치 색인 다시 만들기 | FinderPlus 메뉴 |
+| 퀵서치 색인 다시 만들기 | FinderPlus 메뉴, 설정의 검색 탭 |
+| 설정 | ⌘, |
+| 정보 가져오기 / 요약 정보 가져오기 | ⌘I / ⌃⌘I (파일 메뉴에서 ⌃를 누르면 보임), 문맥 메뉴 |
+| 다음으로 열기, 공유, 태그 | 파일 메뉴, 문맥 메뉴, 위쪽 줄의 공유 단추 |
+| 꺼내기 | ⌘E(고른 볼륨, 없으면 지금 폴더의 볼륨), 사이드바의 꺼내기 단추·문맥 메뉴 |
+| 지금 다운로드 / 다운로드 항목 제거 (iCloud) | 문맥 메뉴(해당될 때만) |
+| 문서 / 데스크탑 / 다운로드 | ⇧⌘O / ⇧⌘D / ⌥⌘L |
+| 컴퓨터(/Volumes) / iCloud Drive | ⇧⌘C / ⇧⌘I |
+| 응용 프로그램 / 유틸리티 | ⇧⌘A / ⇧⌘U |
+| 폴더로 이동 (경로 입력란, 자동완성) | ⇧⌘G (⌘L과 같다) |
+| 서버에 연결 | ⌘K |
+| 전역: FinderPlus 불러오기 / 퀵서치 | 기본값 없음. 설정 > 단축키에서 정한다 |
+
+단축키 결정(6·7단계). Finder를 따르되 이 앱이 이미 쓰는 단축키는 지켰다:
+
+- Finder와 같게 새로 붙인 것: ⌘I, ⌃⌘I, ⌘E, ⌘K, ⌘,, ⇧⌘O, ⇧⌘D, ⌥⌘L, ⇧⌘C, ⇧⌘I, ⇧⌘A, ⇧⌘U, ⇧⌘G. 기존 단축키와 겹치는 것이 없다.
+- ⇧⌘R: Finder는 AirDrop이지만 이 앱은 3·4단계부터 "상위 폴더에서 보기"다. 그대로 두고 AirDrop은 공유 메뉴·공유 단추에서 한다.
+- ⇧⌘H(홈), ⌘[ / ⌘] / ⌘↑: 원래 Finder와 같다.
+- ⇧⌘G는 Finder처럼 "폴더로 이동"이고 별도 창 대신 경로 바의 자동완성 입력란을 연다(⌘L과 같은 동작, ⌘L도 그대로 둔다).
+- 넣지 않은 이동 목적지: 최근 사용(⇧⌘F), 네트워크(⇧⌘K), 공유 폴더(⇧⌘S), 최근 사용한 폴더. 단축키는 비워 둔다.
+- 전역 단축키는 기본값이 없다. 다른 앱과 겹치면 등록하지 않고 설정 창에 이유를 보인다.
 
 탭은 끌어서 순서를 바꾸고, 다른 칸의 탭 막대에 놓으면 그 칸으로 옮긴다. 칸 사이 구분선은 끌어서 크기를 바꾼다.
 
@@ -169,7 +215,9 @@ open build/FinderPlus.app
   색인하지 않거나(색인 꺼짐, 외장 볼륨) 느려도 결과가 바로 나온다. 와일드카드(`*.pdf`)와 내용 검색은 Spotlight만 한다.
 - 검색 상태는 탭마다 따로다. 다른 폴더로 가면 검색이 끝난다.
 - 퀵서치(⌥⌘F): 자체 파일명 색인으로 디스크 전체를 바로 찾는다. 색인은 실행하고 잠시 뒤 백그라운드에서 시작하고(지난 스냅샷이 있으면 읽고
-  그 뒤 변경분만 재생), 종료할 때 저장한다. 색인 상태는 퀵서치 창의 상태 줄에만 보인다. 전역 단축키는 7단계에서 붙인다.
+  그 뒤 변경분만 재생), 종료할 때 저장한다. 색인 상태는 퀵서치 창의 상태 줄과 설정의 검색 탭에 보인다. 다른 앱에서도 부르려면
+  설정 > 단축키에서 "퀵서치" 전역 단축키를 정한다.
+- 색인에서 뺄 폴더는 설정의 검색 탭에서 더하고 뺀다(바꾸면 색인을 다시 만든다). 4단계에 따로 저장하던 목록은 처음 실행할 때 옮겨 온다.
 
 보기:
 
@@ -188,11 +236,18 @@ open build/FinderPlus.app
 - 모든 보기 방식에서 열기·새 탭에서 열기·훑어보기·문맥 메뉴·이름 앞부분으로 고르기·파일 작업·그 자리 이름 변경·끌어 놓기·
   잘라내기 표시가 같다(아이콘은 이름 칸 위에, 갤러리는 큰 미리보기 아래 이름에서 고친다).
 
-터미널 앱 변경(iTerm2 예):
+시스템 연동:
 
-```bash
-defaults write local.finderplus.FinderPlus terminalBundleID com.googlecode.iterm2
-```
+- 정보 가져오기(⌘I): 항목마다 창 하나(10개가 넘으면 요약 창 하나), 대상이 없으면 지금 폴더. 잠금·숨김·확장자·설명·권한·태그를 바꿀 수 있다.
+- 태그: 문맥 메뉴와 파일 메뉴의 색 점(누르면 모든 대상에 붙이거나, 모두 가졌으면 뗀다)과 "태그…". 목록·컬럼은 이름 칸 끝에,
+  아이콘은 이름 앞에, 갤러리는 정보 줄 끝에 최근 색 태그 3개를 점으로 보인다. 사이드바의 "태그" 묶음을 누르면 이 Mac에서
+  그 태그가 붙은 항목을 칸 안 검색 결과로 보여 준다(Spotlight). 다른 앱이 태그를 바꿔도 바로 반영한다.
+- iCloud Drive 항목은 상태 배지(자리 표시자·내려받는 중·올리는 중·오류)를 보이고, 문맥 메뉴에 "지금 다운로드"/"다운로드 항목 제거"가 해당될 때 나온다.
+- 다음으로 열기·공유는 파일 메뉴와 문맥 메뉴의 하위 메뉴, 위쪽 줄의 공유 단추. 앱 메뉴의 "서비스"(빠른 동작 포함)는 모든 보기 방식의 선택을 받는다.
+- 볼륨: 사이드바의 꺼낼 수 있는 볼륨 끝에 꺼내기 단추, 문맥 메뉴와 ⌘E. 꺼내면(다른 앱에서 꺼내도) 그 볼륨을 보던 탭은 홈으로 간다.
+  사용 중이라 꺼내지 못하면 어느 앱이 쓰는지 한국어로 알린다.
+- 서버에 연결(⌘K): smb·afp·nfs·ftp·webdav·vnc 주소, 최근 서버. 마운트되면 맨 앞 창의 활성 칸이 그 볼륨으로 간다.
+- 터미널 앱은 설정 > 일반에서 고른다.
 
 ## 목표
 
@@ -210,8 +265,8 @@ defaults write local.finderplus.FinderPlus terminalBundleID com.googlecode.iterm
 | 3. 파일 작업 (완료) | 복사·이동·이름 변경·새 폴더·복제·별칭·압축·휴지통, 드래그앤드롭, 실행 취소 | 잘라내기/붙여넣기(⌘X/⌘V), 작업 큐·진행률·충돌 처리 |
 | 4. 검색 (완료) | Spotlight 검색(내용 포함) | 퀵서치: 자체 파일명 인덱스 |
 | 5. 보기 (완료) | 아이콘·컬럼·갤러리 보기, 썸네일, 보기 옵션(정렬·그룹·크기), 미리보기 패널, 실시간 갱신 | 폴더별 보기 기억, 경로 자동완성 |
-| 6. 시스템 연동 | 정보 가져오기, 태그, 공유 메뉴, 다음으로 열기, 빠른 동작·서비스, iCloud 상태, 볼륨 꺼내기, 서버 연결 | |
-| 7. 대체 | | 기본 파일 뷰어 등록, 전역 단축키, 로그인 시 실행 |
+| 6. 시스템 연동 (완료) | 정보 가져오기, 태그, 공유 메뉴, 다음으로 열기, 빠른 동작·서비스, iCloud 상태, 볼륨 꺼내기, 서버 연결 | 사이드바 태그로 이 Mac 전체 찾기, 모든 보기 방식의 태그 점 |
+| 7. 대체 (완료) | | 기본 파일 뷰어 등록, 전역 단축키, 로그인 시 실행, 마지막 창을 닫아도 떠 있기·다시 열기 |
 
 ### 동등이 불가능한 것 (macOS 제약)
 
@@ -219,9 +274,33 @@ defaults write local.finderplus.FinderPlus terminalBundleID com.googlecode.iterm
 - Dropbox·OneDrive 등의 동기화 배지와 전용 메뉴: Finder 전용 확장이다.
 - 일부 앱의 "Finder에서 보기"는 대체 앱으로 넘어오지 않는다.
 
+## Finder 대신 쓰기
+
+FinderPlus는 Finder를 끄지 않고 옆에서 대신 쓰는 앱이다(Finder는 항상 실행 중이고 끌 수 없다).
+
+1. 앱을 서명해 응용 프로그램 폴더에 둔다: `SIGN_IDENTITY="Developer ID Application: …" bash Scripts/build-app.sh`,
+   `ditto build/FinderPlus.app /Applications/FinderPlus.app`. 임시 서명(기본)으로도 대부분 되지만, 로그인 항목 등록(`SMAppService`)과
+   폴더 기본 앱 지정은 서명이 바뀔 때마다(다시 빌드할 때마다) 끊기거나 다시 확인을 물을 수 있다. 빌드 폴더나 다운로드 폴더에서 실행하면
+   로그인 시 실행을 켤 수 없다(설정 창이 이유를 보인다).
+2. 설정(⌘,) > 일반 > "FinderPlus를 기본 파일 뷰어로 등록": 다른 앱의 "Finder에서 보기"(`NSFileViewer`)와 폴더 열기(폴더의 기본 앱)가
+   FinderPlus로 온다. "Finder로 되돌리기"는 등록 전 값으로 돌린다. 시스템이 확인을 물을 수 있다.
+3. 설정 > 일반 > 로그인 시 실행. 시스템 설정 > 일반 > 로그인 항목에서 허용해야 할 수 있다(설정 창에 바로가기가 보인다).
+4. 설정 > 단축키: "FinderPlus 불러오기"(앞으로 가져오고 창이 없으면 연다)와 "퀵서치"(어디서든 퀵서치 창)를 정한다. 기본값은 없다.
+5. 전체 디스크 접근 권한(시스템 설정 > 개인정보 보호 및 보안): 퀵서치 색인이 보호된 폴더까지 읽으려면 필요하다.
+
+동작:
+
+- 마지막 창을 닫아도 앱은 떠 있다. Dock 아이콘을 누르거나, 창 없이 앱으로 돌아오거나, "FinderPlus 불러오기"를 누르면 마지막으로 닫은 창을
+  그대로(탭·분할·위치) 다시 연다. 종료(⌘Q)할 때도 창 배치를 저장하고, 창 없이 종료했으면 다음 실행 때 마지막으로 닫은 창을 연다.
+- 폴더를 Dock 아이콘에 놓거나 `open -a FinderPlus 폴더`로 열면, 그리고 기본 앱으로 지정한 뒤 다른 앱이 폴더를 열면, 맨 앞 창의 활성 칸에
+  새 탭으로 연다(창이 없으면 새 창). "Finder에서 보기"는 그 항목의 폴더를 새 탭으로 열고 항목을 선택한다.
+
+Finder에 남는 것("동등이 불가능한 것"과 같다): 데스크탑 아이콘, Dock의 Finder 아이콘과 Finder 창(Finder를 이름으로 여는 앱, Finder에 직접
+Apple 이벤트를 보내는 앱), "Finder에서 보기"를 자체 구현한 앱, Dropbox·OneDrive 같은 Finder 확장의 배지와 메뉴, 휴지통 비우기 등 Finder 메뉴의 일부.
+
 ## 계획된 모듈
 
-5단계까지의 모듈은 모두 들어갔다. 6단계 모듈은 그 단계를 시작할 때 적는다.
+7단계까지의 모듈은 모두 들어갔다.
 
 ## 설계 메모
 

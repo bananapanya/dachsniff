@@ -68,6 +68,7 @@ extension BrowserViewController {
 
     /// ⌘R. 컬럼 보기는 모든 컬럼을 다시 읽는다.
     @objc func reloadDirectory(_ sender: Any?) {
+        interactions.decorations.invalidateAll()
         if let columns = columnView, !isShowingSearchResults {
             columns.reload()
             return
@@ -123,27 +124,9 @@ extension BrowserViewController {
 
     // MARK: - 문맥 메뉴
 
+    /// 모든 보기 방식이 같이 쓰는 문맥 메뉴. 열릴 때마다 대상에 맞춰 다시 채운다(`FileContextMenu`).
     func makeContextMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.addItem(makeContextItem("열기", #selector(openSelection(_:))))
-        menu.addItem(makeContextItem("새 탭에서 열기", #selector(openSelectionInNewTab(_:))))
-        menu.addItem(makeContextItem("오른쪽 분할에서 열기", #selector(openSelectionInSplit(_:))))
-        menu.addItem(makeContextItem("터미널에서 열기", #selector(openTerminalForSelection(_:))))
-        // 검색 결과에서만 보인다(검사에서 숨긴다).
-        menu.addItem(makeContextItem("상위 폴더에서 보기", #selector(revealInEnclosingFolder(_:))))
-        menu.addItem(.separator())
-        fileCommandContextItems(make: makeContextItem).forEach(menu.addItem)
-        menu.addItem(.separator())
-        menu.addItem(makeContextItem("즐겨찾기에 추가", #selector(addToFavorites(_:))))
-        menu.addItem(makeContextItem("Finder에서 보기", #selector(revealInFinder(_:))))
-        menu.addItem(makeContextItem("경로 복사", #selector(copyPath(_:))))
-        return menu
-    }
-
-    private func makeContextItem(_ title: String, _ action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        return item
+        contextMenuController.menu
     }
 
     // MARK: - 대상
@@ -204,7 +187,7 @@ extension BrowserViewController: NSMenuItemValidation {
             menuItem.state = settings.showHiddenFiles ? .on : .off
             return true
         default:
-            return validateViewCommand(menuItem) ?? validateFileCommand(menuItem) ?? true
+            return validateViewCommand(menuItem) ?? validateFileCommand(menuItem) ?? validateSystemCommand(menuItem) ?? true
         }
     }
 }

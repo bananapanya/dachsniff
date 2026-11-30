@@ -1,17 +1,30 @@
 import AppKit
 import FinderPlusCore
 
+/// 앱의 시작과 끝. 앱 전체 명령(열기 요청, 다시 열기, 전역 단축키, 설정, 서버 연결)은 `AppCommandRouter`가 한다.
+///
+/// Finder 대신 쓰는 앱이라 마지막 창을 닫아도 종료하지 않는다. 종료(⌘Q)할 때는 창 배치(닫은 창 포함)·보기 기억·색인을 저장한다.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var coordinator: WorkspaceCoordinator?
     private var progressWindow: OperationProgressWindowController?
     /// 앱에 하나인 퀵서치 색인과 창. 스냅샷 모드에서는 검색 시나리오만 만든다.
     private var searchIndex: SearchIndexService?
     private var quickSearch: QuickSearchWindowController?
+    /// 열기 요청 처리기를 붙들고 있어야 하므로 시작 전부터 끝까지 산다.
+    let router = AppCommandRouter()
+    private var fileMenuController: FileMenuController?
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // "Finder에서 보기" 이벤트는 앱이 그 요청으로 켜질 때도 받도록 일찍 등록한다. 스냅샷 모드는 시스템과 엮이지 않는다.
+        if !DebugSnapshot.isActive { router.installSystemHooks() }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 탭은 창 안에서 직접 그린다. 시스템 창 탭(보기 메뉴의 "탭 막대 보기" 등)은 끈다.
         NSWindow.allowsAutomaticWindowTabbing = false
-        NSApp.mainMenu = MainMenuBuilder().build()
+        let menuBuilder = MainMenuBuilder()
+        fileMenuController = menuBuilder.fileMenuController
+        NSApp.mainMenu = menuBuilder.build()
 
         let favorites = FavoritesStore(fileURL: AppStorage.fileURL("favorites.json"))
         let volumes = VolumeMonitor()
@@ -33,6 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if ViewModeSnapshot.runIfRequested(output: snapshotURL) { return }
             let coordinator = WorkspaceCoordinator(store: nil, favorites: favorites, volumes: volumes, fileOperations: fileOperations)
             self.coordinator = coordinator
+            router.coordinator = coordinator
+            DebugSystemScenario.router = router
             let scenario = DebugSnapshot.scenario
             if scenario == .search {
                 let index = SearchIndexService(roots: [DebugSearchScenario.root.path])
@@ -53,8 +68,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let store = PaneLayoutStore(fileURL: AppStorage.fileURL("workspace.json"))
         let coordinator = WorkspaceCoordinator(store: store, favorites: favorites, volumes: volumes, fileOperations: fileOperations)
         self.coordinator = coordinator
+        router.coordinator = coordinator
         setUpQuickSearch(SearchIndexService(), coordinator: coordinator)
         coordinator.restoreWindows()
+        router.markReady()
         NSApp.activate(ignoringOtherApps: true)
         // 창이 뜬 뒤 백그라운드에서 색인한다(스냅샷이 있으면 읽고 변경분만 재생).
         searchIndex?.start(after: 2)
@@ -62,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         coordinator?.saveNow()
+        router.uninstallSystemHooks()
         FolderViewSettings.shared.flush()
         guard let searchIndex else { return }
         // 색인 저장은 디스크 크기에 따라 잠깐 걸린다. 창을 먼저 내려 종료가 바로 된 것처럼 보이게 한 뒤 기다린다.
@@ -79,10 +97,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quickSearch.onReveal = { [weak coordinator] url in coordinator?.reveal(url) }
         quickSearch.onOpenFolder = { [weak coordinator] url in coordinator?.openFolder(url) }
         self.quickSearch = quickSearch
+        router.quickSearch = quickSearch
+        router.searchIndex = index
     }
 
+    // MARK: - Finder 대신 쓰기
+
+    /// 마지막 창을 닫아도 종료하지 않는다(Finder처럼 늘 떠 있다).
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        false
+    }
+
+    /// Dock 아이콘을 눌렀을 때. 탐색 창이 없으면 마지막으로 닫은 창을 다시 연다.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        router.reopen()
+        return false
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        router.applicationDidBecomeActive()
+    }
+
+    /// 폴더 열기(Dock 아이콘에 놓기, `open -a FinderPlus 폴더`, 기본 앱으로 지정한 뒤 다른 앱의 폴더 열기).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        router.openRequests.handle(openingURLs: urls)
     }
 
     // MARK: - 메뉴 액션
@@ -100,6 +138,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 퀵서치 창을 띄우거나 닫는다.
     @objc func toggleQuickSearch(_ sender: Any?) {
         quickSearch?.toggle()
+    }
+
+    /// 설정 창(⌘,).
+    @objc func showSettings(_ sender: Any?) {
+        router.showSettings()
+    }
+
+    /// 서버에 연결(⌘K). 창이 없어도 동작한다.
+    @objc func connectToServer(_ sender: Any?) {
+        router.connectToServer()
     }
 
     /// 퀵서치 색인을 처음부터 다시 만든다. 진행 상황은 퀵서치 창의 상태 줄에만 보이므로 창을 띄운다.

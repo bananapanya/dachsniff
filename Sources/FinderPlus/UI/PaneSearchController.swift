@@ -147,7 +147,7 @@ final class PaneSearchController {
         case .folder(let folder): spotlightScope = .folder(folder)
         case .thisMac: spotlightScope = .thisMac
         }
-        spotlightRunning = spotlight.start(text: request.text, includesContent: request.includesContent, scope: spotlightScope)
+        spotlightRunning = request.spotlightQuery.map { spotlight.start(query: $0, scope: spotlightScope) } ?? false
         bar.statusText = spotlightRunning ? "" : "Spotlight를 쓸 수 없음"
         runIndexQuery()
     }

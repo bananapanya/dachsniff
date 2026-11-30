@@ -8,6 +8,9 @@ enum FileOperationLane: Hashable {
     case volume(dev_t)
     /// `.serial` 정책에서 모든 작업이 서는 한 줄.
     case single
+    /// 실행 취소·복귀. 뒤의 되돌리기는 앞의 되돌리기가 끝난 상태에 기대므로(이름을 두 번 바꾼 뒤 ⌘Z 두 번)
+    /// 들어온 순서대로 하나씩 돈다. 겹쳐 돌면 뒤의 것이 아직 되돌려지지 않은 항목을 찾지 못해 실패한다.
+    case reverts
 
     static func of(
         _ operation: FileOperation,
@@ -15,6 +18,7 @@ enum FileOperationLane: Hashable {
         tuning: FileOperationContext.Tuning
     ) -> FileOperationLane {
         if policy == .serial { return .single }
+        if case .revert = operation { return .reverts }
         guard let target = heavyTarget(operation, tuning: tuning) else { return .immediate }
         return FileSystemPrimitives.device(target).map { .volume($0) } ?? .immediate
     }
@@ -30,12 +34,7 @@ enum FileOperationLane: Hashable {
             let instant = !tuning.forcesCrossVolumeMoves
                 && urls.allSatisfy { FileSystemPrimitives.sameVolume($0, folder) }
             return instant ? nil : folder
-        case .revert(let record):
-            // 다른 볼륨으로 되돌려 옮기는 효과가 있으면 그 볼륨 줄에 선다.
-            for case let .moved(from, to) in record.effects {
-                let folder = from.deletingLastPathComponent()
-                if tuning.forcesCrossVolumeMoves || !FileSystemPrimitives.sameVolume(to, folder) { return folder }
-            }
+        case .revert:
             return nil
         case .rename, .newFolder, .makeAlias, .moveToTrash, .restoreFromTrash:
             return nil

@@ -17,7 +17,7 @@ extension FileOperationEngine {
             } else {
                 try FileSystemPrimitives.renameExclusivePreservingLock(url, to: destination)
             }
-            effects.append(.moved(from: url, to: destination))
+            record(.moved(from: url, to: destination))
             resultURLs.append(destination)
         }
         context.addCompleted(items: 1)
@@ -42,7 +42,7 @@ extension FileOperationEngine {
         } catch {
             throw FileOperationError.classify(error, url: url)
         }
-        effects.append(.created(url))
+        record(.created(url))
         resultURLs.append(url)
         context.addCompleted(items: 1)
     }
@@ -67,7 +67,7 @@ extension FileOperationEngine {
                 discardTemporary(temporary)
                 throw error
             }
-            effects.append(.created(destination))
+            record(.created(destination))
             resultURLs.append(destination)
             context.addCompleted(items: 1)
         }
@@ -104,7 +104,7 @@ extension FileOperationEngine {
                 discardTemporary(temporary)
                 throw error
             }
-            effects.append(.created(destination))
+            record(.created(destination))
             resultURLs.append(destination)
             context.addCompleted(items: sources.count)
         } catch let error as FileOperationCancelled {

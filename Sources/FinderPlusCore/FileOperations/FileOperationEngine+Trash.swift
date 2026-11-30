@@ -19,8 +19,9 @@ extension FileOperationEngine {
     }
 
     /// 휴지통의 항목을 원래 자리로. 원래 자리가 차 있거나 원래 폴더가 사라졌으면 실패한다.
+    /// 엔진이 휴지통으로 보낸 항목이면, 그 휴지통 이름에 지금 있는 것이 바로 그 항목일 때만 꺼낸다.
     private func restore(_ item: TrashedItem) throws {
-        try requireExists(item.trashURL)
+        try requireOwnItem(item.trashURL, placedBy: .trashed(original: item.originalURL, trashURL: item.trashURL))
         guard !FileSystemPrimitives.exists(item.originalURL) else {
             throw FileOperationError(.alreadyExists, url: item.originalURL)
         }
@@ -31,13 +32,14 @@ extension FileOperationEngine {
         } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(EXDEV) {
             try fileManager.moveItem(at: item.trashURL, to: item.originalURL)
         }
-        effects.append(.restored(original: item.originalURL, fromTrash: item.trashURL))
+        record(.restored(original: item.originalURL, fromTrash: item.trashURL))
     }
 
     /// 기록의 효과를 뒤에서부터 되돌린다. 되돌린 효과마다 새 효과가 남으므로 결과 기록으로 다시 되돌릴 수 있다.
     /// 실패하거나 취소로 남은 효과는 `unreverted`에 원래 순서대로 모은다.
     func performRevert(_ record: FileOperationRecord) throws {
         let ordered = Array(record.effects.reversed())
+        let displaced = displacedItems(in: ordered)
         var leftover: [Int] = []
         defer {
             unreverted = leftover.sorted(by: >).map { ordered[$0] }
@@ -47,6 +49,7 @@ extension FileOperationEngine {
             do {
                 try context.checkpoint()
                 context.setCurrentItem(effect.primaryURL)
+                try requireDisplacedItemRestorable(before: effect, at: index, displaced: displaced, in: ordered)
                 try revert(effect)
             } catch let error as FileOperationCancelled {
                 leftover.append(contentsOf: index..<ordered.count)
@@ -59,13 +62,53 @@ extension FileOperationEngine {
         }
     }
 
+    /// 대치로 밀려나 휴지통에 간 항목: 원래 경로 → `ordered` 안의 위치(되돌리는 순서).
+    private func displacedItems(in ordered: [FileEffect]) -> [String: Int] {
+        var result: [String: Int] = [:]
+        for (index, effect) in ordered.enumerated() {
+            if case .trashed(let original, _) = effect, result[original.standardizedFileURL.path] == nil {
+                result[original.standardizedFileURL.path] = index
+            }
+        }
+        return result
+    }
+
+    /// 자리를 비우는 되돌리기(새 항목을 휴지통으로, 옮긴 항목을 되돌려 옮김) 뒤에 같은 자리로 밀려났던 항목을
+    /// 휴지통에서 되돌려야 한다면, 그 항목을 되돌릴 수 있는지 먼저 본다. 되돌릴 수 없으면(휴지통을 비웠다)
+    /// 지금 항목도 그대로 둔다. 둘 다 치워 자리가 비는 일이 없게 하기 위해서다.
+    private func requireDisplacedItemRestorable(
+        before effect: FileEffect,
+        at index: Int,
+        displaced: [String: Int],
+        in ordered: [FileEffect]
+    ) throws {
+        let vacated: URL
+        switch effect {
+        case .created(let url), .restored(let url, _): vacated = url
+        case .moved(_, let to): vacated = to
+        default: return
+        }
+        guard let later = displaced[vacated.standardizedFileURL.path], later > index,
+              case .trashed(_, let trashURL) = ordered[later] else { return }
+        guard FileSystemPrimitives.exists(trashURL),
+              FileIdentityLedger.shared.matches(ordered[later], placedAt: trashURL) else {
+            throw FileOperationError(.notFound, url: trashURL)
+        }
+    }
+
     private func revert(_ effect: FileEffect) throws {
         switch effect {
         case .created(let url):
-            try requireExists(url)
+            try requireOwnItem(url, placedBy: effect)
             try trash(url)
         case .moved(let from, let to):
             try requireExists(to)
+            if isCaseOnlyRename(from: from, to: to) {
+                // 대소문자를 구분하지 않는 볼륨에서는 원래 이름이 지금 항목 자신을 가리킨다.
+                try FileSystemPrimitives.renameReplacing(to, to: from)
+                record(.moved(from: to, to: from))
+                return
+            }
             guard !FileSystemPrimitives.exists(from) else { throw FileOperationError(.alreadyExists, url: from) }
             let folder = from.deletingLastPathComponent()
             guard FileSystemPrimitives.exists(folder) else { throw FileOperationError(.notFound, url: folder) }
@@ -73,22 +116,30 @@ extension FileOperationEngine {
         case .trashed(let original, let trashURL):
             try restore(TrashedItem(trashURL: trashURL, originalURL: original))
         case .restored(let original, _):
-            try requireExists(original)
+            try requireOwnItem(original, placedBy: effect)
             try trash(original)
         case .removedEmptyFolder(let url):
             guard !FileSystemPrimitives.exists(url) else { throw FileOperationError(.alreadyExists, url: url) }
             try fileManager.createDirectory(at: url, withIntermediateDirectories: false)
-            effects.append(.createdEmptyFolder(url))
+            record(.createdEmptyFolder(url))
         case .createdEmptyFolder(let url):
             try requireExists(url)
             guard (try fileManager.contentsOfDirectory(atPath: url.path)).isEmpty else {
                 throw FileOperationError(.alreadyExists, url: url)
             }
             try fileManager.removeItem(at: url)
-            effects.append(.removedEmptyFolder(url))
+            record(.removedEmptyFolder(url))
         case .deletedPermanently:
             // 되돌릴 수 없다. 조용히 넘어간다.
             break
         }
+    }
+
+    /// 같은 폴더에서 대소문자만 다른 이름으로 바꾼 것이고, 두 이름이 같은 항목을 가리키는지.
+    private func isCaseOnlyRename(from: URL, to: URL) -> Bool {
+        from.deletingLastPathComponent().standardizedFileURL.path == to.deletingLastPathComponent().standardizedFileURL.path
+            && from.lastPathComponent != to.lastPathComponent
+            && from.lastPathComponent.caseInsensitiveCompare(to.lastPathComponent) == .orderedSame
+            && FileSystemPrimitives.sameItem(from, to)
     }
 }

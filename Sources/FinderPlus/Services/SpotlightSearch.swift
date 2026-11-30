@@ -42,10 +42,18 @@ final class SpotlightSearch {
     /// 앞 검색을 취소하고 새로 시작한다. 조건이 될 낱말이 없으면 시작하지 않고 false.
     @discardableResult
     func start(text: String, includesContent: Bool, scope: Scope) -> Bool {
+        guard let queryString = SpotlightQueryString.make(text: text, includesContent: includesContent) else {
+            cancel()
+            return false
+        }
+        return start(query: queryString, scope: scope)
+    }
+
+    /// 만들어 둔 질의 문자열로 시작한다(태그 검색처럼 이름이 아닌 조건). 질의가 잘못됐으면 false.
+    @discardableResult
+    func start(query queryString: String, scope: Scope) -> Bool {
         cancel()
-        guard let queryString = SpotlightQueryString.make(text: text, includesContent: includesContent),
-              let predicate = NSPredicate(fromMetadataQueryString: queryString)
-        else { return false }
+        guard let predicate = NSPredicate(fromMetadataQueryString: queryString) else { return false }
 
         let query = NSMetadataQuery()
         query.predicate = predicate

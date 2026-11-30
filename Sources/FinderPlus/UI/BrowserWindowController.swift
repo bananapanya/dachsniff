@@ -161,12 +161,16 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         browser.onOpenInSplit = { [weak self] url in self?.openInSplit(url, besideTab: tabID) }
         browser.onAddToFavorites = { [weak self] url in self?.favorites.add(url) }
         browser.canAddToFavorites = { [weak self] url in self?.favorites.canAdd(url) ?? false }
+        browser.volumeProvider = { [weak self] in self?.sidebar.volumeMonitor.volumes ?? [] }
         return browser
     }
 
     private func bindSidebar() {
         sidebar.onSelect = { [weak self] url in
             self?.activeBrowser?.navigate(to: url)
+        }
+        sidebar.onSelectTag = { [weak self] tag in
+            self?.activeBrowser?.showItems(taggedWith: tag)
         }
         sidebar.onOpenInNewTab = { [weak self] url in
             guard let self else { return }

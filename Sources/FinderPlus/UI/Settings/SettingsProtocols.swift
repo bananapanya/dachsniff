@@ -1,0 +1,65 @@
+import Foundation
+import FinderPlusCore
+
+// 설정 창의 각 탭이 데이터와 동작을 받는 창구. 탭은 이 프로토콜만 알고, 실제 구현은 앱이 연결한다.
+// 가짜 구현(`SettingsPreviewData`)으로도 창을 띄울 수 있다.
+
+struct TerminalChoice: Equatable {
+    var bundleID: String
+    var name: String
+}
+
+/// "일반" 탭: 터미널 앱.
+protocol TerminalSettingsControlling: AnyObject {
+    var terminalBundleID: String { get set }
+    /// 고를 수 있는 터미널(설치된 것).
+    var availableTerminals: [TerminalChoice] { get }
+}
+
+/// "일반" 탭: 로그인 시 실행. 실제 구현은 `LaunchAtLoginService`.
+protocol LaunchAtLoginControlling {
+    var status: LaunchAtLoginStatus { get }
+    /// 로그인 항목으로 쓸 수 없는 환경이면 이유.
+    var environmentProblem: String? { get }
+    func enable() throws
+    func disable() throws
+    func openSystemSettings()
+}
+
+extension LaunchAtLoginService: LaunchAtLoginControlling {}
+
+/// "일반" 탭: 기본 파일 뷰어. 실제 구현은 `DefaultFileViewerService`.
+protocol DefaultViewerControlling: AnyObject {
+    var status: DefaultFileViewerStatus { get }
+    func register() async throws
+    func restore() async throws
+}
+
+/// "단축키" 탭. 실제 구현은 `HotKeyController`.
+protocol HotKeySettingsControlling: AnyObject {
+    func combination(for action: HotKeyAction) -> KeyCombination?
+    func assign(_ combination: KeyCombination?, to action: HotKeyAction) -> HotKeyAssignmentResult
+}
+
+extension HotKeyController: HotKeySettingsControlling {}
+
+/// "검색" 탭. 색인 상태와 다시 만들기는 검색 엔진이 맡으므로 앱이 연결한다(`SearchSettingsBinding`).
+protocol SearchSettingsControlling: AnyObject {
+    /// 예: "색인됨: 1,234,567개 · 방금 갱신".
+    var indexStatusText: String { get }
+    /// 색인 상태가 바뀌면 부른다. 탭이 보이는 동안 문구를 갱신한다.
+    var onIndexStatusChange: (() -> Void)? { get set }
+    var excludedFolders: [URL] { get }
+    @discardableResult func addExcludedFolder(_ folder: URL) -> Bool
+    func removeExcludedFolder(_ folder: URL)
+    func rebuildIndex()
+}
+
+/// 설정 창이 필요로 하는 것 전부.
+struct SettingsEnvironment {
+    var terminal: TerminalSettingsControlling
+    var launchAtLogin: LaunchAtLoginControlling
+    var defaultViewer: DefaultViewerControlling
+    var hotKeys: HotKeySettingsControlling
+    var search: SearchSettingsControlling
+}

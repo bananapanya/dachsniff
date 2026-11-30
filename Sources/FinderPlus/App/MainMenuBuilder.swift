@@ -7,7 +7,9 @@ import FinderPlusCore
 /// - 탐색(뒤로, 상위 폴더, 경로 입력 등): 활성 칸의 `BrowserViewController`.
 ///   포커스가 사이드바에 있어도 창이 활성 칸으로 넘긴다.
 /// - 탭·분할·사이드바: 창의 `BrowserWindowController`(창의 delegate).
-/// - 새 윈도우, 퀵서치, 색인 다시 만들기: `AppDelegate`(창이 없어도 동작한다).
+/// - 새 윈도우, 퀵서치, 색인 다시 만들기, 설정, 서버에 연결: `AppDelegate`(창이 없어도 동작한다. 실제 일은 `AppCommandRouter`).
+/// - 정보 가져오기, 꺼내기, 이동 메뉴의 목적지: 활성 칸의 `BrowserViewController`(사이드바에 포커스가 있으면
+///   꺼내기는 고른 볼륨 행). 다음으로 열기·공유·태그 하위 메뉴는 파일 메뉴가 열릴 때 `FileMenuController`가 채운다.
 /// - 찾기(⌘F)와 상위 폴더에서 보기: 활성 칸의 `BrowserViewController`(칸 안 검색).
 /// - 보기 메뉴(보기 방식, 정렬, 그룹, 미리보기, 아이콘 크기, 보기 옵션): 활성 칸의 `BrowserViewController`
 ///   (그 칸의 폴더 설정을 바꾸고 기억한다).
@@ -16,7 +18,7 @@ import FinderPlusCore
 ///   아니면 활성 칸의 `BrowserViewController`가 파일 작업으로 받는다.
 @MainActor
 struct MainMenuBuilder {
-    private enum Key {
+    enum Key {
         static let up = String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))
         static let down = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
         static let left = String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))
@@ -25,6 +27,13 @@ struct MainMenuBuilder {
         /// ⌫(Delete). 메뉴는 Backspace 문자로 적어야 ⌘⌫로 보이고 눌린다.
         static let backspace = String(Character(UnicodeScalar(UInt8(NSBackspaceCharacter))))
         static let f2 = String(Character(UnicodeScalar(NSF2FunctionKey)!))
+    }
+
+    /// 파일 메뉴의 다음으로 열기·공유·태그를 채우는 곳. 메뉴가 붙들고 있지 않으므로 부르는 쪽이 보관한다.
+    let fileMenuController: FileMenuController
+
+    init(fileMenuController: FileMenuController? = nil) {
+        self.fileMenuController = fileMenuController ?? FileMenuController()
     }
 
     func build() -> NSMenu {
@@ -44,47 +53,18 @@ struct MainMenuBuilder {
         let menu = NSMenu(title: "FinderPlus")
         menu.addItem(item("FinderPlus에 관하여", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         menu.addItem(.separator())
+        menu.addItem(item("설정…", #selector(AppDelegate.showSettings(_:)), ","))
+        menu.addItem(.separator())
         menu.addItem(item("퀵서치 색인 다시 만들기", #selector(AppDelegate.rebuildSearchIndex(_:))))
+        menu.addItem(.separator())
+        // 시스템 서비스(빠른 동작 포함). 선택한 파일은 탐색 화면이 내준다(`FileServicesProvider`).
+        SystemServices.install(into: menu)
         menu.addItem(.separator())
         menu.addItem(item("FinderPlus 가리기", #selector(NSApplication.hide(_:)), "h"))
         menu.addItem(item("기타 가리기", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
         menu.addItem(item("모두 보기", #selector(NSApplication.unhideAllApplications(_:))))
         menu.addItem(.separator())
         menu.addItem(item("FinderPlus 종료", #selector(NSApplication.terminate(_:)), "q"))
-        return menu
-    }
-
-    private func fileMenu() -> NSMenu {
-        let menu = NSMenu(title: "파일")
-        menu.addItem(item("새 윈도우", #selector(AppDelegate.newWindow(_:)), "n"))
-        menu.addItem(item("새 탭", #selector(BrowserWindowController.newBrowserTab(_:)), "t"))
-        menu.addItem(item("새 폴더", #selector(BrowserViewController.newFolderInCurrentDirectory(_:)), "n", [.command, .shift]))
-        menu.addItem(.separator())
-        menu.addItem(item("열기", #selector(BrowserViewController.openSelection(_:)), Key.down))
-        menu.addItem(item("새 탭에서 열기", #selector(BrowserViewController.openSelectionInNewTab(_:))))
-        menu.addItem(item("오른쪽 분할에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:))))
-        menu.addItem(item("훑어보기", #selector(BrowserViewController.togglePreview(_:)), "y"))
-        menu.addItem(.separator())
-        // ⌘F는 칸 안 Spotlight 검색(Finder의 찾기), ⌥⌘F는 앱 전체의 퀵서치 창(파일명 색인).
-        menu.addItem(item("찾기", #selector(BrowserViewController.findInPane(_:)), "f"))
-        menu.addItem(item("퀵서치", #selector(AppDelegate.toggleQuickSearch(_:)), "f", [.command, .option]))
-        menu.addItem(item("상위 폴더에서 보기", #selector(BrowserViewController.revealInEnclosingFolder(_:)), "r", [.command, .shift]))
-        menu.addItem(.separator())
-        // Return은 열기라(README) 이름 변경은 F2다. 이미 선택된 이름을 천천히 다시 눌러도 된다.
-        menu.addItem(item("이름 변경", #selector(BrowserViewController.renameSelectedItem(_:)), Key.f2, []))
-        menu.addItem(item("복제", #selector(BrowserViewController.duplicateSelectedItems(_:)), "d"))
-        menu.addItem(item("가상본 만들기", #selector(BrowserViewController.makeAliasOfSelectedItems(_:)), "a", [.command, .control]))
-        menu.addItem(item("압축", #selector(BrowserViewController.compressSelectedItems(_:))))
-        menu.addItem(.separator())
-        menu.addItem(item("휴지통으로 이동", #selector(BrowserViewController.moveSelectedItemsToTrash(_:)), Key.backspace))
-        menu.addItem(.separator())
-        menu.addItem(item("즐겨찾기에 추가", #selector(BrowserViewController.addToFavorites(_:)), "t", [.command, .control]))
-        menu.addItem(.separator())
-        menu.addItem(item("여기서 터미널 열기", #selector(BrowserViewController.openTerminalHere(_:)), "t", [.command, .option]))
-        menu.addItem(item("Finder에서 보기", #selector(BrowserViewController.revealInFinder(_:)), "r", [.command, .option]))
-        menu.addItem(.separator())
-        menu.addItem(item("탭 닫기", #selector(BrowserWindowController.closeBrowserTab(_:)), "w"))
-        menu.addItem(item("윈도우 닫기", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))
         return menu
     }
 
@@ -167,17 +147,6 @@ struct MainMenuBuilder {
         return parent
     }
 
-    private func goMenu() -> NSMenu {
-        let menu = NSMenu(title: "이동")
-        menu.addItem(item("뒤로", #selector(BrowserViewController.goBack(_:)), "["))
-        menu.addItem(item("앞으로", #selector(BrowserViewController.goForward(_:)), "]"))
-        menu.addItem(item("상위 폴더", #selector(BrowserViewController.goUp(_:)), Key.up))
-        menu.addItem(.separator())
-        menu.addItem(item("홈", #selector(BrowserViewController.goHome(_:)), "h", [.command, .shift]))
-        menu.addItem(item("경로 입력…", #selector(BrowserViewController.editPath(_:)), "l"))
-        return menu
-    }
-
     private func windowMenu() -> NSMenu {
         let menu = NSMenu(title: "윈도우")
         menu.addItem(item("최소화", #selector(NSWindow.performMiniaturize(_:)), "m"))
@@ -214,7 +183,7 @@ struct MainMenuBuilder {
         return parent
     }
 
-    private func item(
+    func item(
         _ title: String,
         _ action: Selector,
         _ key: String = "",

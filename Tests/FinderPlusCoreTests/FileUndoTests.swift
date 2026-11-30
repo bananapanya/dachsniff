@@ -112,17 +112,23 @@ import Foundation
         #expect(!sandbox.exists("a.txt"))
     }
 
+    /// 밀려난 항목과 새 항목이 휴지통을 오가므로 다른 시험 프로세스와 휴지통 이름이 겹치지 않게 고유 이름을 쓴다.
     @Test func undoReplaceRestoresReplacedItem() async throws {
-        let source = try sandbox.file("src/a.txt", "새것")
-        try sandbox.file("dest/a.txt", "헌것")
-        _ = await sandbox.run(.copy([source], to: sandbox.url("dest")), options: FileOperationOptions(defaultConflictAction: .replace))
-        #expect(sandbox.read("dest/a.txt") == "새것")
+        let name = sandbox.uniqueName("a")
+        let source = try sandbox.file("src/\(name)", "새것")
+        try sandbox.file("dest/\(name)", "헌것")
+        let copy = await sandbox.run(.copy([source], to: sandbox.url("dest")), options: FileOperationOptions(defaultConflictAction: .replace))
+        #expect(copy.failures.isEmpty)
+        #expect(sandbox.read("dest/\(name)") == "새것")
 
-        _ = await sandbox.undo()
-        #expect(sandbox.read("dest/a.txt") == "헌것")
+        let undo = try #require(await sandbox.undo())
+        #expect(undo.failures.isEmpty)
+        #expect(sandbox.read("dest/\(name)") == "헌것")
 
-        _ = await sandbox.redo()
-        #expect(sandbox.read("dest/a.txt") == "새것")
+        let redo = try #require(await sandbox.redo())
+        #expect(redo.failures.isEmpty)
+        #expect(sandbox.read("dest/\(name)") == "새것")
+        #expect(sandbox.names(in: "dest") == [name])
     }
 
     @Test func undoAndRedoMergeMove() async throws {

@@ -19,6 +19,8 @@ final class BrowserViewController: NSViewController {
     /// "즐겨찾기에 추가". `canAddToFavorites`가 false를 돌려주는 폴더에는 메뉴가 꺼진다.
     var onAddToFavorites: ((URL) -> Void)?
     var canAddToFavorites: ((URL) -> Bool)?
+    /// 마운트된 볼륨(꺼내기 메뉴). 창이 넣는다.
+    var volumeProvider: (() -> [VolumeInfo])?
 
     let pathBar = PathBarController()
     /// 칸의 파일 조작 연결. 보기 방식을 바꿔도 같은 것을 새 화면에 넘긴다.
@@ -66,7 +68,13 @@ final class BrowserViewController: NSViewController {
 
     private(set) lazy var toolbar = BrowserToolbar(
         target: self, pathBar: pathBar.view, back: #selector(goBack(_:)), forward: #selector(goForward(_:)),
-        up: #selector(goUp(_:)), terminal: #selector(openTerminalHere(_:)))
+        up: #selector(goUp(_:)), terminal: #selector(openTerminalHere(_:)), share: #selector(shareFromToolbar(_:)))
+    /// 문맥 메뉴(열릴 때마다 대상에 맞춰 다시 채운다). 모든 보기 방식이 같은 메뉴를 쓴다.
+    private(set) lazy var contextMenuController = FileContextMenu(browser: self)
+    /// 시스템 서비스 메뉴에 선택한 파일을 내준다(`validRequestor`).
+    private(set) lazy var servicesProvider = FileServicesProvider { [weak self] in
+        self?.activeView.selectedItems.map(\.url) ?? []
+    }
 
     init(startURL: URL) {
         history = NavigationHistory(start: startURL.standardizedFileURL)
@@ -184,6 +192,9 @@ final class BrowserViewController: NSViewController {
             self?.changeViewSettings { $0.mode = mode }
         }
         bindInteractions()
+        interactions.decorations.onUpdate = { [weak self] keys in
+            self?.activeView.refreshDecorations(keys)
+        }
         bindContentView(activeView)
         watcher.onChange = { [weak self] folder, change in
             self?.folderDidChange(folder, change)
@@ -216,6 +227,7 @@ final class BrowserViewController: NSViewController {
         updateNavigationButtons()
         onNavigate?(url)
         if !staysInColumns {
+            interactions.decorations.reset()
             loadViewSettings(for: url)
         }
         reload(selecting: child)
@@ -254,6 +266,7 @@ final class BrowserViewController: NSViewController {
     }
 
     func updateStatus() {
+        toolbar.setShareEnabled(!activeView.selectedItems.isEmpty)
         guard !isShowingSearchResults else {
             statusLabel.stringValue = searchStatusText
             return

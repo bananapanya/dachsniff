@@ -18,7 +18,18 @@ extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
             isFolder: item.isBrowsable,
             isDimmed: item.isHidden || cutKeys.contains(Self.key(item.url)) || interactions?.isCut(item.url) == true,
             font: font)
+        cell.decorationStack.apply(interactions?.decorations.decoration(for: item.url))
         return cell
+    }
+
+    /// 장식이 바뀐 항목의 보이는 칸만 고친다.
+    func refreshDecorations(_ keys: Set<String>) {
+        let visible = tableView.rows(in: tableView.visibleRect)
+        for row in visible.lowerBound..<visible.upperBound {
+            guard let item = item(at: row), keys.contains(ItemListDiff.key(for: item.url)),
+                  let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ColumnCellView else { continue }
+            cell.decorationStack.apply(interactions?.decorations.decoration(for: item.url))
+        }
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
