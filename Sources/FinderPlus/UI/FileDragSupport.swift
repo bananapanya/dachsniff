@@ -3,7 +3,6 @@ import FinderPlusCore
 
 /// 파일 끌어 놓기에서 목록·탭·사이드바가 같이 쓰는 부분: 끌어온 파일 읽기, 판정, 커서 표시.
 /// 판정 규칙은 Core의 `FileDropPlanner`에 있다.
-@MainActor
 enum FileDragSupport {
     /// 끌어오는 쪽에 허락할 동작. 다른 앱(Finder)이 이동·복사·가상본을 고를 수 있고,
     /// Dock의 휴지통에 놓으면 `.delete`로 끝난다(그때는 끌기를 시작한 쪽이 휴지통으로 보낸다).

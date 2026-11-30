@@ -1,0 +1,111 @@
+import Foundation
+import FinderPlusCore
+
+// MARK: - 폴더 읽기와 실시간 갱신
+//
+// 폴더 목록은 백그라운드에서 읽고 결과만 메인 스레드에서 화면에 반영한다(`apply`). 컬럼 보기는 컬럼이 스스로 읽는다.
+//
+// 이 탭이 보고 있는 폴더(컬럼 보기면 보이는 모든 폴더 컬럼)를 `DirectoryWatcher`로 지켜본다.
+// 이 앱이든 다른 앱이든 내용이 바뀌면:
+// - 바뀐 이름이 몇 개뿐이면 그 항목만 다시 읽어 목록을 고치고(`ItemListPatch`), 아니면 폴더를 다시 읽는다.
+// - 화면은 같은 폴더를 다시 받은 것으로 보고(`keepingState`) 바뀐 곳만 다시 그린다. 선택·스크롤·이름 편집이 그대로다.
+// - 컬럼 보기는 바뀐 폴더의 컬럼만 다시 읽는다.
+// 검색 결과를 보는 동안은 지켜보지 않는다(결과는 작업 알림으로 고친다). FSEvents가 오지 않는 볼륨을 위해
+// 파일 작업 뒤 다시 읽기(`+FileOperations`)는 그대로 둔다.
+
+extension BrowserViewController {
+    /// 목록을 백그라운드에서 읽는다. 읽는 동안 위치가 바뀌면 결과를 버린다.
+    func loadFolder() {
+        let url = history.current
+        let includeHidden = settings.showHiddenFiles
+        let loader = self.loader
+
+        loadGeneration += 1
+        let generation = loadGeneration
+        isLoadingFolder = true
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result { try loader.load(url, includeHidden: includeHidden) }
+            DispatchQueue.main.async {
+                guard let self, self.loadGeneration == generation else { return }
+                self.isLoadingFolder = false
+                self.apply(result, for: url)
+            }
+        }
+    }
+
+    /// 읽은 폴더 목록을 화면에 반영한다(실시간 갱신이 고친 목록도 여기로 온다).
+    func apply(_ result: Result<[FileItem], Error>, for url: URL) {
+        // 읽는 사이 검색 결과를 보여 주기 시작했거나 컬럼 보기로 바뀌었으면 버린다.
+        guard !isShowingSearchResults, columnView == nil else { return }
+        let isSameFolder = shownFolder.map { $0.url.path == url.path } ?? false
+        interactions.folderURL = url
+        switch result {
+        case .success(let items):
+            shownFolder = (url, items)
+            activeView.show(items, keepingState: isSameFolder)
+            applyPendingSelection()
+            updateStatus()
+            if !isSameFolder { updatePreviewPane() }
+        case .failure(let error):
+            shownFolder = (url, [])
+            activeView.show([], keepingState: false)
+            statusLabel.stringValue = error.localizedDescription
+        }
+        updateWatchedFolders()
+    }
+
+    /// 지켜볼 폴더를 지금 화면에 맞춘다(폴더 목록을 반영할 때, 컬럼이 바뀔 때, 검색을 시작·끝낼 때).
+    func updateWatchedFolders() {
+        if isShowingSearchResults {
+            watcher.watch([])
+        } else if let columns = columnView {
+            watcher.watch(columns.columnDirectories)
+        } else {
+            watcher.watch([currentURL])
+        }
+    }
+
+    func folderDidChange(_ folder: URL, _ change: DirectoryWatcher.Change) {
+        guard !isShowingSearchResults else { return }
+        if let columns = columnView {
+            columns.reloadColumn(folder)
+            return
+        }
+        guard ItemListDiff.key(for: folder) == ItemListDiff.key(for: currentURL),
+              shownFolder?.url.path == currentURL.path else { return }
+        // 폴더 전체를 읽는 중이면 그 결과가 이 변경 전의 것일 수 있어 처음부터 다시 읽는다.
+        let plan = isLoadingFolder ? ItemListPatch.Plan.reload
+            : ItemListPatch.plan(changedNames: change.changedNames, directoryChanged: change.directoryChanged)
+        switch plan {
+        case .reload:
+            loadFolder()
+        case .patch(let names):
+            patchFolder(names)
+        }
+    }
+
+    /// 바뀐 이름의 항목만 백그라운드에서 다시 읽고, 돌아오면 그때의 목록에 반영한다(고침이 겹쳐도 앞의 것을 잃지 않게).
+    /// 그 사이 폴더 전체를 다시 읽기 시작했으면 버린다.
+    private func patchFolder(_ names: Set<String>) {
+        let url = currentURL
+        let includeHidden = settings.showHiddenFiles
+        let loader = self.loader
+        let generation = loadGeneration
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var found: [String: FileItem] = [:]
+            for name in names {
+                let itemURL = url.appendingPathComponent(name)
+                if let item = loader.item(at: itemURL), includeHidden || !item.isHidden {
+                    found[ItemListDiff.key(for: itemURL)] = item
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self, self.loadGeneration == generation, !self.isLoadingFolder,
+                      let shown = self.shownFolder, shown.url.path == url.path else { return }
+                let patched = ItemListPatch.applying(names, to: shown.items, in: url) { found[ItemListDiff.key(for: $0)] }
+                self.apply(.success(patched), for: url)
+            }
+        }
+    }
+}

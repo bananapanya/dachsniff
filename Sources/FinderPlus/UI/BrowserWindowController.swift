@@ -116,6 +116,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         } while needsRenderAgain
         isRendering = false
         restoreFocusIfLost()
+        if window?.isKeyWindow == true {
+            ViewOptionsCoordinator.shared.activeBrowserDidChange(activeBrowser)
+        }
         onStateChange?()
     }
 
@@ -244,6 +247,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         onClose?(self)
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        ViewOptionsCoordinator.shared.activeBrowserDidChange(activeBrowser)
     }
 
     func windowDidMove(_ notification: Notification) {

@@ -1,12 +1,14 @@
 import AppKit
 import FinderPlusCore
 
-/// 탐색 화면 하나(경로 바 + 목록 + 상태 표시)의 조율. 창의 탭 하나가 이 컨트롤러 하나다.
+/// 탐색 화면 하나(경로 바 + 보기 방식 화면 + 미리보기 패널 + 상태 표시)의 조율. 창의 탭 하나가 이 컨트롤러 하나다.
 ///
 /// 탭·분할·즐겨찾기는 모른다. 그런 요청은 `onXxx` 콜백으로 창에 넘긴다.
+/// 화면(목록·아이콘·컬럼·갤러리)과는 `PaneContentView` 계약으로만 이야기한다(컬럼 보기는 `ColumnNavigatingView`도).
 /// 메뉴·버튼 액션은 `+Actions.swift`, 파일 작업 명령은 `+FileCommands.swift`,
 /// 파일 작업 연결(작업 뒤 다시 읽기·선택, 끌어 놓기)은 `+FileOperations.swift`,
-/// 칸 안 검색(⌘F)은 `+Search.swift`와 `PaneSearchController`에 있다.
+/// 칸 안 검색(⌘F)은 `+Search.swift`와 `PaneSearchController`, 보기 방식·폴더별 보기 기억은 `+ViewMode.swift`,
+/// 보기 메뉴는 `+ViewMenu.swift`, 폴더 읽기와 실시간 갱신은 `+Loading.swift`, 화면 영역과 미리보기 패널은 `BrowserContentController`에 있다.
 final class BrowserViewController: NSViewController {
     /// 현재 위치가 바뀔 때마다 호출된다(처음 표시할 때 포함).
     var onNavigate: ((URL) -> Void)?
@@ -19,19 +21,32 @@ final class BrowserViewController: NSViewController {
     var canAddToFavorites: ((URL) -> Bool)?
 
     let pathBar = PathBarController()
-    let fileList = FileListViewController()
+    /// 칸의 파일 조작 연결. 보기 방식을 바꿔도 같은 것을 새 화면에 넘긴다.
+    let interactions = FileItemInteractions()
+    lazy var content = BrowserContentController(interactions: interactions)
     let statusLabel = NSTextField(labelWithString: "")
     /// 이 탭의 칸 안 검색(막대, 결과).
     let search = PaneSearchController()
+    /// 보고 있는 폴더(컬럼 보기면 보이는 모든 컬럼)의 실시간 갱신.
+    let watcher = FolderWatchController()
 
-    private let loader = DirectoryLoader()
+    let loader = DirectoryLoader()
     private let resolver = PathResolver()
     let launcher = ExternalLauncher()
     let settings = BrowserSettings()
+    /// 앱 전체의 폴더별 보기 기억.
+    var folderSettings = FolderViewSettings.shared
 
     var history: NavigationHistory
-    private var loadGeneration = 0
-    private var settingsToken: NSObjectProtocol?
+    var loadGeneration = 0
+    /// 폴더 전체를 읽는 중인지. 그동안 온 실시간 변경은 다시 읽기로 처리한다.
+    var isLoadingFolder = false
+    var observations: [Any] = []
+
+    /// 지금 적용한 보기 설정과, 그 설정이 속한 폴더(이 폴더에 기억한다). 다른 곳으로 이동하거나 보기 방식을 바꾸면
+    /// 현재 폴더가 되고, 컬럼 보기 안에서 컬럼을 따라 들어갈 때는 그대로다.
+    var viewSettings = ViewSettings.standard
+    lazy var settingsFolder: URL = history.current
 
     /// 앱 전체의 파일 작업 창구. 창이 탐색 화면을 만들 때 넣는다. 없으면 파일 작업 메뉴가 꺼진다.
     var fileOperations: FileOperationCoordinator? {
@@ -46,13 +61,12 @@ final class BrowserViewController: NSViewController {
     /// 다음에 목록을 읽은 뒤 선택할 항목(작업 결과, 상위로 올라간 뒤의 원래 폴더 등).
     /// 목록에 나타날 때까지 유지하고, 다른 폴더로 가면 버린다.
     var pendingSelection: (urls: [URL], rename: Bool)?
-    /// 마지막으로 목록에 반영한 폴더. 같은 폴더를 다시 읽으면 선택과 스크롤 위치를 지킨다.
-    private var shownURL: URL?
+    /// 마지막으로 화면에 반영한 폴더 목록. 같은 폴더를 다시 읽으면 선택과 스크롤 위치를 지키고, 실시간 갱신이 고친다.
+    var shownFolder: (url: URL, items: [FileItem])?
 
-    private lazy var backButton: NSButton = makeButton(symbol: "chevron.left", tooltip: "뒤로", action: #selector(goBack(_:)))
-    private lazy var forwardButton: NSButton = makeButton(symbol: "chevron.right", tooltip: "앞으로", action: #selector(goForward(_:)))
-    private lazy var upButton: NSButton = makeButton(symbol: "arrow.up", tooltip: "상위 폴더", action: #selector(goUp(_:)))
-    private lazy var terminalButton: NSButton = makeButton(symbol: "terminal", tooltip: "여기서 터미널 열기", action: #selector(openTerminalHere(_:)))
+    private(set) lazy var toolbar = BrowserToolbar(
+        target: self, pathBar: pathBar.view, back: #selector(goBack(_:)), forward: #selector(goForward(_:)),
+        up: #selector(goUp(_:)), terminal: #selector(openTerminalHere(_:)))
 
     init(startURL: URL) {
         history = NavigationHistory(start: startURL.standardizedFileURL)
@@ -64,16 +78,16 @@ final class BrowserViewController: NSViewController {
         fatalError("init(coder:)는 지원하지 않습니다.")
     }
 
-    deinit {
-        if let settingsToken {
-            NotificationCenter.default.removeObserver(settingsToken)
-        }
-    }
-
     // MARK: - 외부 인터페이스
 
     /// 지금 보여 주는 폴더.
     var currentURL: URL { history.current }
+
+    /// 지금 보기 방식의 화면.
+    var activeView: PaneContentView { content.activeView }
+
+    /// 컬럼 보기일 때 그 화면.
+    var columnView: ColumnNavigatingView? { activeView as? ColumnNavigatingView }
 
     /// 다른 폴더로 이동한다(사이드바 클릭 등). 이력에 남는다.
     func navigate(to url: URL) {
@@ -97,9 +111,9 @@ final class BrowserViewController: NSViewController {
 
     private static let textEditingActions: Set<Selector> = [#selector(BrowserViewController.undo(_:)), #selector(BrowserViewController.redo(_:))]
 
-    /// 목록에 키보드 포커스를 준다.
+    /// 지금 화면에 키보드 포커스를 준다.
     func focus() {
-        fileList.focus()
+        activeView.focus()
     }
 
     // MARK: - 뷰 구성
@@ -111,7 +125,7 @@ final class BrowserViewController: NSViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         addChild(pathBar)
-        addChild(fileList)
+        addChild(content)
         layoutContents()
         bindChildren()
         configureSearch()
@@ -120,23 +134,13 @@ final class BrowserViewController: NSViewController {
     }
 
     private func layoutContents() {
-        let toolbar = NSStackView(views: [backButton, forwardButton, upButton, pathBar.view, terminalButton])
-        toolbar.orientation = .horizontal
-        toolbar.spacing = 6
-        toolbar.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
-        toolbar.setHuggingPriority(.defaultHigh, for: .vertical)
-        // 좁은 칸에서는 경로 바가 먼저 줄어든다.
-        toolbar.setClippingResistancePriority(.defaultLow, for: .horizontal)
-        pathBar.view.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        pathBar.view.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         statusLabel.lineBreakMode = .byTruncatingMiddle
         statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         // 경로 줄 아래에 검색 막대(⌘F)가 내려온다. 숨긴 막대는 쌓인 뷰가 자리를 접는다.
-        let header = NSStackView(views: [toolbar, search.bar])
+        let header = NSStackView(views: [toolbar.view, search.bar])
         header.orientation = .vertical
         header.alignment = .leading
         header.spacing = 0
@@ -145,22 +149,21 @@ final class BrowserViewController: NSViewController {
             row.widthAnchor.constraint(equalTo: header.widthAnchor).isActive = true
         }
 
-        let listView = fileList.view
-        let contents: [NSView] = [header, listView, statusLabel]
-        for content in contents {
-            content.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(content)
+        let contentView = content.view
+        for subview in [header, contentView, statusLabel] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(subview)
         }
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: view.topAnchor),
             header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            listView.topAnchor.constraint(equalTo: header.bottomAnchor),
-            listView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            listView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            contentView.topAnchor.constraint(equalTo: header.bottomAnchor),
+            contentView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            contentView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            statusLabel.topAnchor.constraint(equalTo: listView.bottomAnchor, constant: 4),
+            statusLabel.topAnchor.constraint(equalTo: contentView.bottomAnchor, constant: 4),
             statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
             statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
             statusLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4),
@@ -175,57 +178,55 @@ final class BrowserViewController: NSViewController {
             self?.submitPath(text) ?? false
         }
         pathBar.onFinishEditing = { [weak self] in
-            self?.fileList.focus()
+            self?.focus()
         }
-        fileList.onOpen = { [weak self] items in
-            self?.open(items)
+        toolbar.onModeChange = { [weak self] mode in
+            self?.changeViewSettings { $0.mode = mode }
         }
-        fileList.onOpenInNewTab = { [weak self] items in
-            self?.openInNewTabs(items)
+        bindInteractions()
+        bindContentView(activeView)
+        watcher.onChange = { [weak self] folder, change in
+            self?.folderDidChange(folder, change)
         }
-        fileList.onBack = { [weak self] in
-            self?.goBack(nil)
-        }
-        fileList.onSelectionChange = { [weak self] in
-            self?.updateStatus()
-        }
-        fileList.contextMenu = makeContextMenu()
-        bindFileList()
     }
 
-    /// 숨김 파일 설정은 모든 탭이 같이 쓴다. 다른 탭에서 바꿔도 다시 읽는다.
+    /// 숨김 파일 설정은 모든 탭이 같이 쓴다. 다른 탭에서 바꿔도 다시 읽는다. 폴더별 보기 기억이 바뀌면 다시 맞춘다.
     private func observeSettings() {
-        settingsToken = NotificationCenter.default.addObserver(
-            forName: BrowserSettings.didChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            self?.reload()
-        }
-    }
-
-    private func makeButton(symbol: String, tooltip: String, action: Selector) -> NSButton {
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: tooltip) ?? NSImage()
-        let button = NSButton(image: image, target: self, action: action)
-        button.bezelStyle = .texturedRounded
-        button.toolTip = tooltip
-        return button
+        observations = [
+            NotificationObservation(name: BrowserSettings.didChangeNotification, object: nil) { [weak self] in
+                self?.hiddenFilesSettingDidChange()
+            },
+            NotificationObservation(name: FolderViewSettings.didChangeNotification, object: nil) { [weak self] in
+                self?.storedViewSettingsDidChange()
+            },
+        ]
     }
 
     // MARK: - 탐색
 
     /// 현재 위치를 화면에 반영한다. `child`가 있으면 목록에서 그 항목을 선택한다.
+    /// 그 폴더에 기억한 보기 설정(없으면 기본)을 적용한다. 컬럼 보기 안에서의 이동(보이는 컬럼이나 가장 깊은 컬럼의
+    /// 하위 폴더로: 폴더 열기, 위로, 뒤로)은 컬럼 줄만 맞추고 설정은 그대로 둔다.
     func showCurrentDirectory(selecting child: URL? = nil) {
+        let url = history.current
+        let staysInColumns = isWithinColumns(url)
         endSearchForNavigation()
         pendingSelection = nil
-        let url = history.current
         pathBar.show(url)
-        backButton.isEnabled = history.canGoBack
-        forwardButton.isEnabled = history.canGoForward
-        upButton.isEnabled = hasParent(url)
+        updateNavigationButtons()
         onNavigate?(url)
+        if !staysInColumns {
+            loadViewSettings(for: url)
+        }
         reload(selecting: child)
+        updatePreviewPane()
     }
 
-    /// 목록을 백그라운드에서 읽는다. 읽는 동안 위치가 바뀌면 결과를 버린다.
+    func updateNavigationButtons() {
+        toolbar.updateNavigation(canGoBack: history.canGoBack, canGoForward: history.canGoForward, canGoUp: hasParent(currentURL))
+    }
+
+    /// 지금 폴더를 다시 읽는다. 검색 결과면 같은 조건으로 다시 묻고, 컬럼 보기면 컬럼을 맞춘다.
     /// `child`가 있으면 읽은 뒤 그 항목을 선택한다.
     func reload(selecting child: URL? = nil) {
         guard !isShowingSearchResults else {
@@ -235,36 +236,10 @@ final class BrowserViewController: NSViewController {
         if let child {
             pendingSelection = ([child], false)
         }
-        let url = history.current
-        let includeHidden = settings.showHiddenFiles
-        let loader = self.loader
-
-        loadGeneration += 1
-        let generation = loadGeneration
-
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try loader.load(url, includeHidden: includeHidden) }
-            DispatchQueue.main.async {
-                guard let self, self.loadGeneration == generation else { return }
-                self.apply(result, for: url)
-            }
-        }
-    }
-
-    private func apply(_ result: Result<[FileItem], Error>, for url: URL) {
-        // 읽는 사이 검색 결과를 보여 주기 시작했으면 폴더 목록은 버린다.
-        guard !isShowingSearchResults else { return }
-        let isSameFolder = shownURL.map { $0.path == url.path } ?? false
-        shownURL = url
-        fileList.folderURL = url
-        switch result {
-        case .success(let items):
-            fileList.show(items, keepingState: isSameFolder)
-            applyPendingSelection()
-            updateStatus()
-        case .failure(let error):
-            fileList.show([])
-            statusLabel.stringValue = error.localizedDescription
+        if columnView != nil {
+            reloadColumns()
+        } else {
+            loadFolder()
         }
     }
 
@@ -283,8 +258,11 @@ final class BrowserViewController: NSViewController {
             statusLabel.stringValue = searchStatusText
             return
         }
-        let total = fileList.itemCount
-        let selected = fileList.selectedItems.count
+        let total = activeView.itemCount
+        // 컬럼 보기에서는 앞 컬럼에서 고른 폴더(지금 폴더 자신)를 세지 않는다.
+        let here = ItemListDiff.key(for: currentURL)
+        let selected = columnView == nil ? activeView.selectedItems.count
+            : activeView.selectedItems.filter { ItemListDiff.key(for: $0.url.deletingLastPathComponent()) == here }.count
         statusLabel.stringValue = selected > 0 ? "\(total)개 중 \(selected)개 선택" : "\(total)개 항목"
     }
 

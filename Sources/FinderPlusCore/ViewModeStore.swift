@@ -47,6 +47,8 @@ public final class ViewModeStore {
     /// 경로 → `entries` 위치. 순서가 바뀔 때마다 다시 만든다(항목 수가 작다).
     private var index: [String: Int] = [:]
     public private(set) var defaultSettings: ViewSettings = .standard
+    /// 만들 때 저장 파일을 읽었는지. 없었으면(처음 실행) 이전 설정을 옮겨 올 수 있다.
+    public private(set) var loadedSavedFile = false
 
     public init(fileURL: URL, limit: Int = ViewModeStore.defaultLimit) {
         self.fileURL = fileURL
@@ -107,6 +109,16 @@ public final class ViewModeStore {
         save()
     }
 
+    /// 처음 실행(저장 파일이 없었음)일 때만 `initial`을 전역 기본 설정으로 삼고 저장한다.
+    /// 이전 버전의 전역 설정(목록 컬럼 구성)을 한 번만 옮겨 오는 데 쓴다. 옮겼으면 true.
+    @discardableResult
+    public func adoptInitialDefault(_ initial: () -> ViewSettings?) -> Bool {
+        guard !loadedSavedFile, let settings = initial() else { return false }
+        loadedSavedFile = true
+        setDefaultSettings(settings)
+        return true
+    }
+
     /// 이 폴더의 기억을 지워 전역 기본 설정을 따르게 한다.
     public func reset(_ folder: URL) {
         guard let position = index[Self.key(for: folder)] else { return }
@@ -128,6 +140,7 @@ public final class ViewModeStore {
     private func load() {
         guard let data = try? Data(contentsOf: fileURL),
               let contents = try? JSONDecoder().decode(FileContents.self, from: data) else { return }
+        loadedSavedFile = true
         defaultSettings = contents.defaultSettings
         // 같은 경로가 겹치면 뒤의 것(더 최근)을 남긴다.
         var seen = Set<String>()

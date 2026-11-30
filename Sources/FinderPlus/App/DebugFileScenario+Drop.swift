@@ -12,7 +12,7 @@ extension DebugFileScenario {
         let all = FileDragSupport.sourceOperations
         return [
             ("AppKit이 부를 끌어 놓기 메서드가 연결됐는지", { [self] in
-                let list = browser(0).fileList
+                let list = browser(0).listView
                 let methods: [(String, Selector)] = [
                     ("끌기 시작", #selector(NSTableViewDataSource.tableView(_:pasteboardWriterForRow:))),
                     ("끌기 시작 알림", #selector(NSTableViewDataSource.tableView(_:draggingSession:willBeginAt:forRowIndexes:))),
@@ -63,15 +63,16 @@ extension DebugFileScenario {
     private func info(_ names: [String], from index: Int, at location: NSPoint, mask: NSDragOperation, fromApp: Bool = true) -> DebugDraggingInfo {
         let browser = browser(index)
         let urls = names.map { browser.currentURL.appendingPathComponent($0) }
-        let source: AnyObject? = fromApp ? browser.fileList.tableView : nil
+        let source: AnyObject? = fromApp ? browser.activeView.view : nil
         return DebugDraggingInfo(urls: urls, location: location, mask: mask, source: source, window: controller.window)
     }
 
     /// 목록에 놓기. `ontoRow`가 nil이면 빈 곳(행 사이), 아니면 그 이름의 행 위.
     private func listDrop(_ names: [String], from source: Int, to target: Int, ontoRow: String?, mask: NSDragOperation, fromApp: Bool = true) {
-        let list = browser(target).fileList
+        let list = browser(target).listView
         let drag = info(names, from: source, at: .zero, mask: mask, fromApp: fromApp)
-        let row = ontoRow.flatMap { name in list.folderURL.flatMap { list.row(of: $0.appendingPathComponent(name)) } } ?? list.itemCount
+        let folder = browser(target).interactions.folderURL
+        let row = ontoRow.flatMap { name in folder.flatMap { list.row(of: $0.appendingPathComponent(name)) } } ?? list.itemCount
         let dropOperation: NSTableView.DropOperation = ontoRow == nil ? .above : .on
         let operation = list.tableView(list.tableView, validateDrop: drag, proposedRow: row, proposedDropOperation: dropOperation)
         DebugSnapshot.log("  목록 검사: \(Self.describe(operation))")

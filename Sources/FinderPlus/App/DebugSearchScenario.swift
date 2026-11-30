@@ -120,7 +120,7 @@ final class DebugSearchScenario {
     /// 목록(선택은 *)과 상태 줄, 결과면 위치를 적는다.
     func logList(_ label: String = "목록") {
         let browser = self.browser
-        let list = browser.fileList
+        let list = browser.activeView
         let selected = Set(list.selectedItems.map(\.url.path))
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let rows = list.items.map { item -> String in
@@ -145,8 +145,8 @@ final class DebugSearchScenario {
     }
 
     func select(_ names: [String]) {
-        let urls = browser.fileList.items.filter { names.contains($0.name) }.map(\.url)
-        browser.fileList.select(urls)
+        let urls = browser.activeView.items.filter { names.contains($0.name) }.map(\.url)
+        browser.activeView.select(urls)
         DebugSnapshot.log("  선택: \(names.joined(separator: ", "))")
     }
 
