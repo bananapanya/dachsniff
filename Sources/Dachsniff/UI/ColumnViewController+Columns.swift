@@ -76,6 +76,10 @@ extension ColumnViewController {
                 self.onLoadError?(column.directory, error)
             }
             defer { self.onColumnLoad?(column.directory) }
+            if column.autoSizesWidth {
+                column.autoSizesWidth = false
+                self.autoSize(column)
+            }
             if selectionChanged {
                 self.columnSelectionDidChange(column)
             } else if column === self.columns.last {
@@ -234,22 +238,46 @@ extension ColumnViewController {
         if allColumns {
             for (offset, column) in columns.enumerated() where startWidths.indices.contains(offset) {
                 column.width = Self.clampedWidth(startWidths[offset] + delta)
+                column.autoSizesWidth = false
             }
             defaultColumnWidth = Self.clampedWidth(startWidths[index] + delta)
         } else {
             columns[index].width = Self.clampedWidth(startWidths[index] + delta)
+            columns[index].autoSizesWidth = false
         }
         layoutColumns()
     }
 
     /// 가장 긴 이름이 잘리지 않는 너비로 맞춘다.
     private func fitWidth(of column: BrowserColumn) {
+        column.autoSizesWidth = false
+        column.width = Self.clampedWidth(neededWidth(of: column, sampleLimit: .max))
+        layoutColumns()
+    }
+
+    /// 처음 읽은 컬럼의 너비를 내용에 맞춘다(`ColumnAutoWidth`). 기본 너비보다 좁히지는 않는다.
+    private func autoSize(_ column: BrowserColumn) {
+        guard column.loadError == nil, !column.items.isEmpty else { return }
+        let others = columns.lazy.filter { $0 !== column }.map(\.width).reduce(0, +)
+        let preview = previewColumn == nil ? 0 : ColumnPreviewView.defaultWidth
+        let room = scrollView.contentView.bounds.width - others - preview
+        let width = ColumnAutoWidth.width(needed: neededWidth(of: column, sampleLimit: 5000),
+                                          base: defaultColumnWidth, room: room,
+                                          minimumWidth: Self.minColumnWidth, maximumWidth: Self.maxColumnWidth)
+        guard abs(width - column.width) > 0.5 else { return }
+        column.width = width
+        layoutColumns()
+        if column === columns.last { revealLastColumn() }
+    }
+
+    /// 가장 긴 이름(앞에서 `sampleLimit`개까지)이 잘리지 않는 컬럼 너비.
+    private func neededWidth(of column: BrowserColumn, sampleLimit: Int) -> CGFloat {
         let attributes: [NSAttributedString.Key: Any] = [.font: column.font]
-        let widest = column.items.lazy.map { ($0.name as NSString).size(withAttributes: attributes).width }.max() ?? 0
+        let widest = column.items.prefix(sampleLimit).lazy
+            .map { ($0.name as NSString).size(withAttributes: attributes).width }.max() ?? 0
         // 테이블 inset 스타일의 좌우 여백, 세로 스크롤 막대, 손잡이 자리.
         let extra = ColumnCellView.chromeWidth + 20 + NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay)
-        column.width = Self.clampedWidth(ceil(widest) + extra + ColumnResizeHandle.width)
-        layoutColumns()
+        return ceil(widest) + extra + ColumnResizeHandle.width
     }
 
     static func clampedWidth(_ width: CGFloat) -> CGFloat {

@@ -14,6 +14,8 @@ final class BrowserColumn: NSObject {
     let view = NSView()
     let handle = ColumnResizeHandle()
     var width: CGFloat
+    /// 처음 읽은 뒤 너비를 내용에 맞출지. 한 번 맞추거나 사용자가 너비를 바꾸면 false.
+    var autoSizesWidth = true
 
     private(set) var items: [FileItem] = []
     private(set) var isLoaded = false
