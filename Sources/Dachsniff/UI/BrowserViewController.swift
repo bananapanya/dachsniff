@@ -33,6 +33,8 @@ final class BrowserViewController: NSViewController {
     let watcher = FolderWatchController()
 
     let loader = DirectoryLoader()
+    /// 색인으로 센 폴더 크기가 새로 나오면 보이는 폴더의 크기를 다시 채운다(`+Loading`).
+    var folderSizeObservation: Observation?
     private let resolver = PathResolver()
     let launcher = ExternalLauncher()
     let settings = BrowserSettings()
@@ -58,7 +60,10 @@ final class BrowserViewController: NSViewController {
     /// 앱 전체의 퀵서치 색인. 칸 안 검색이 이름 결과를 바로 보여 주는 데 쓴다. 없으면 Spotlight만 쓴다.
     var searchIndex: SearchIndexService? {
         get { search.searchIndex }
-        set { search.searchIndex = newValue }
+        set {
+            search.searchIndex = newValue
+            folderSizeObservation = newValue?.folderSizes.observe { [weak self] in self?.refreshFolderSizes() }
+        }
     }
     /// 다음에 목록을 읽은 뒤 선택할 항목(작업 결과, 상위로 올라간 뒤의 원래 폴더 등).
     /// 목록에 나타날 때까지 유지하고, 다른 폴더로 가면 버린다.

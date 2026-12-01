@@ -50,6 +50,7 @@ open build/Dachsniff.app
 | `CutMarker`, `PastePlanner` | 잘라내기 표시(클립보드 변경 번호에 묶임)와 붙여넣기 판정 |
 | `FileOperationResult+Summary` | 작업이 바꾼 폴더(목록 다시 읽기), 실패 요약 문구 |
 | `QuickSearchEngine` (`FileIndex`, `IndexBuilder`, `IndexUpdater`, `IndexSnapshot`, `IndexSearcher`, `FileEventStream`) | 퀵서치 파일명 색인: 병렬 최초 색인, FSEvents 반영, 스냅샷 저장·재생, 멀티스레드 검색(`SearchQuery`) |
+| `FolderSizeTable` | 색인으로 센 폴더 크기: 색인을 한 번 훑어 모든 폴더의 디스크 사용량(할당 크기) 합, 목록 항목에 채우기 |
 | `SpotlightQueryString` | 검색어 → Spotlight 질의(이름, 내용 포함, 와일드카드, 따옴표) |
 | `PaneSearchRequest`, `SearchResultSet`, `PaneSearchStatusText` | 칸 안 검색: 어디에 물을지(색인 병합 여부, 태그로 찾기), 결과 합치기(경로 중복 제거·상한), 상태 줄 문구와 결과 위치 |
 | `FileInfo`, `FileInfoLoader`, `FileAttributeEditor`, `InfoText`, `PosixPermissions` | 정보 가져오기: 항목·여러 항목 요약 정보, 잠금·숨김·확장자·설명·권한 바꾸기, 표시 문구 |
@@ -73,6 +74,7 @@ open build/Dachsniff.app
 | `FolderWatchController` | 탐색 화면 하나가 보는 폴더들(컬럼 보기면 모든 컬럼)의 `DirectoryWatcher` |
 | `ThumbnailCache` | Quick Look 썸네일 생성과 메모리 캐시. 아이콘·갤러리·미리보기 컬럼·미리보기 패널이 같이 쓴다 |
 | `SearchIndexService`, `SearchIndexSettings` | 앱에 하나인 퀵서치 색인: 실행 뒤 백그라운드 시작, 종료 시 저장, 다시 만들기, 상태 관찰, 제외 폴더 |
+| `FolderSizeService` | 앱에 하나인 폴더 크기 표(`SearchIndexService.folderSizes`): 색인이 바뀌면 몇 초 안에 백그라운드에서 다시 세고 탐색 화면에 알림 |
 | `SpotlightSearch` | `NSMetadataQuery`로 이름·내용·태그 검색(폴더 아래 또는 이 Mac), 찾는 대로 묶음 전달 |
 | `TagCenter`, `InfoWindowPresenter` | 태그 읽기·쓰기 창구(바뀌면 알림), 정보 창·요약 창 띄우기(속성이 바뀌면 알림) |
 | `OpenWithMenu`, `ShareMenu`, `SystemServices`, `FileServicesProvider` | 다음으로 열기·공유 하위 메뉴와 공유 선택기, 앱 메뉴의 서비스 메뉴와 선택한 파일 내주기 |
@@ -229,6 +231,10 @@ open build/Dachsniff.app
   적용한다. 기억이 없는 폴더는 전역 기본값을 쓴다. 보기 옵션(⌘J)의 "기본값으로 사용"은 지금 설정을 기본값으로, "이 폴더 초기화"는
   그 폴더의 기억을 지운다. 2단계의 목록 컬럼 구성은 처음 실행할 때 기본값으로 옮겨 온다.
   컬럼 보기에서 컬럼을 따라 들어가는 것은 "이동"이 아니라 보기 방식이 바뀌지 않는다(설정은 컬럼 보기로 들어온 폴더에 기억한다).
+- 폴더 크기: 목록의 크기 칸에 폴더(패키지 포함)가 차지하는 디스크 크기가 나온다. 퀵서치 색인을 한 번 훑어 모든 폴더를 함께 세므로
+  (수백만 항목에서 0.1초 안팎) 폴더마다 기다리지 않고, 크기순 정렬·크기로 묶기도 폴더에 된다. 크기는 할당 크기라 Docker 디스크 같은
+  희소 파일은 실제로 쓰는 만큼만 센다. 색인에 없는 곳(제외 폴더, 권한이 없어 읽지 못한 폴더)은 빠지고, 하드 링크는 경로마다 세어
+  `du`보다 조금 클 수 있다. 처음 색인이 끝나기 전에는 비어 있고(`--`), 바뀐 내용은 몇 초 안에 반영된다.
 - 정렬과 그룹은 모든 보기 방식에 적용된다. 그룹은 목록(머리글 줄)과 아이콘(구간 머리글)에서 쓰고, 컬럼·갤러리는 묶지 않는다.
 - 컬럼 보기: 홈 아래 폴더는 홈부터, 그 밖은 볼륨 맨 위부터 컬럼을 늘어놓는다. 숨김 폴더(예: ~/Library) 안을 보면 그 폴더도 앞 컬럼에 보인다.
   칸 안 검색(⌘F)의 결과는 여러 폴더의 항목이라 결과를 보는 동안만 목록으로 보여 주고, 검색을 닫으면 컬럼으로 돌아온다.

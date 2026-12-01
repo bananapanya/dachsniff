@@ -50,8 +50,26 @@ import Foundation
         let report = try #require(loaded.lookup(path: "/r/Documents/Report.PDF"))
         #expect(loaded.entry(report)?.size == 9)
         // 되살린 인덱스도 계속 고칠 수 있다(빈 칸 재사용 포함).
+        #expect(loaded.entry(report)?.allocatedSize == 9)
         #expect(loaded.insert(name: "after", under: loaded.lookup(path: "/r")!, isDirectory: false) != nil)
         #expect(try loaded.paths("after") == ["/r/after"])
+    }
+
+    /// 할당 크기는 논리 크기와 따로 저장된다(성긴 파일).
+    @Test func roundTripsAllocatedSizeSeparately() throws {
+        let index = makeIndex(["dir/"])
+        let dir = try #require(index.lookup(path: "/r/dir"))
+        let sparse = try #require(index.insert(
+            name: "sparse.img", under: dir, isDirectory: false, size: 1 << 30, allocatedSize: 4_096
+        ))
+
+        try IndexSnapshot.save(index, info: info, to: file)
+        let loaded = try IndexSnapshot.load(from: file).index
+
+        let entry = try #require(loaded.entry(sparse))
+        #expect(entry.size == 1 << 30)
+        #expect(entry.allocatedSize == 4_096)
+        #expect(loaded.folderSizes().size(ofFolderAt: "/r/dir") == 4_096)
     }
 
     @Test func writesAtomicallyWithoutLeftoverTemporaryFiles() throws {

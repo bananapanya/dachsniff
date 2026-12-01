@@ -24,7 +24,7 @@ enum DirectoryScanner {
             ATTR_CMN_ERROR | ATTR_CMN_NAME | ATTR_CMN_OBJTYPE | ATTR_CMN_MODTIME | ATTR_CMN_FLAGS
         )
         request.dirattr = attrgroup_t(ATTR_DIR_MOUNTSTATUS)
-        request.fileattr = attrgroup_t(ATTR_FILE_DATALENGTH)
+        request.fileattr = attrgroup_t(ATTR_FILE_DATALENGTH | ATTR_FILE_DATAALLOCSIZE)
 
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: bufferSize, alignment: 16)
         defer { buffer.deallocate() }
@@ -89,6 +89,12 @@ enum DirectoryScanner {
             size = field.loadUnaligned(as: Int64.self)
             field += 8
         }
+        // 비트 순서상 데이터 길이(0x200) 다음이 할당 크기(0x400)다.
+        var allocated: Int64 = 0
+        if returned.fileattr & attrgroup_t(ATTR_FILE_DATAALLOCSIZE) != 0 {
+            allocated = field.loadUnaligned(as: Int64.self)
+            field += 8
+        }
 
         var kind: EntryFlags = []
         if objectType == UInt32(VDIR.rawValue) { kind.insert(.directory) }
@@ -98,6 +104,7 @@ enum DirectoryScanner {
             name: UnsafeBufferPointer(start: namePointer, count: nameLength),
             kind: kind,
             size: kind.contains(.directory) ? 0 : size,
+            allocated: kind.contains(.directory) ? 0 : allocated,
             modified: modified,
             isMountPoint: isMountPoint
         )
@@ -111,8 +118,8 @@ enum DirectoryScanner {
         }
     }
 
-    /// 항목 하나의 속성을 `lstat`으로 읽는다. 없으면 nil.
-    static func attributes(of path: String) -> (kind: EntryFlags, size: Int64, modified: Int64)? {
+    /// 항목 하나의 속성을 `lstat`으로 읽는다. 없으면 nil. 할당 크기는 `st_blocks`(512바이트 단위)로 센다.
+    static func attributes(of path: String) -> DiskAttributes? {
         var info = stat()
         guard lstat(path, &info) == 0 else { return nil }
         var kind: EntryFlags = []
@@ -123,7 +130,9 @@ enum DirectoryScanner {
         }
         if info.st_flags & UInt32(UF_HIDDEN) != 0 { kind.insert(.selfHidden) }
         if CanonicalPath.lastComponent(of: path).hasPrefix(".") { kind.insert(.selfHidden) }
-        let size = kind.contains(.directory) ? 0 : Int64(info.st_size)
-        return (kind, size, Int64(info.st_mtimespec.tv_sec))
+        let isDirectory = kind.contains(.directory)
+        let size = isDirectory ? 0 : Int64(info.st_size)
+        let allocated = isDirectory ? 0 : Int64(info.st_blocks) * 512
+        return (kind, size, allocated, Int64(info.st_mtimespec.tv_sec))
     }
 }

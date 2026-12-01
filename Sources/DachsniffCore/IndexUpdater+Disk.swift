@@ -1,6 +1,7 @@
 import Foundation
 
-typealias DiskAttributes = (kind: EntryFlags, size: Int64, modified: Int64)
+/// `size`는 논리 크기, `allocated`는 디스크에서 차지하는 크기(폴더는 둘 다 0).
+typealias DiskAttributes = (kind: EntryFlags, size: Int64, allocated: Int64, modified: Int64)
 
 /// 갱신기가 본 디스크의 한 경로.
 enum DiskState: Equatable {
@@ -12,9 +13,20 @@ enum DiskState: Equatable {
     static func == (lhs: DiskState, rhs: DiskState) -> Bool {
         switch (lhs, rhs) {
         case (.missing, .missing), (.blocked, .blocked): return true
-        case let (.present(a), .present(b)): return a.kind == b.kind && a.size == b.size && a.modified == b.modified
+        case let (.present(a), .present(b)):
+            return a.kind == b.kind && a.size == b.size && a.allocated == b.allocated && a.modified == b.modified
         default: return false
         }
+    }
+}
+
+extension IndexStore {
+    /// 디스크에서 읽은 속성을 그대로 반영한다.
+    func setAttributes(_ id: ID, _ attributes: DiskAttributes) {
+        setAttributes(
+            id, kind: attributes.kind, size: attributes.size, allocated: attributes.allocated,
+            modified: attributes.modified
+        )
     }
 }
 

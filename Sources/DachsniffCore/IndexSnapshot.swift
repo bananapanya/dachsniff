@@ -57,8 +57,8 @@ public enum IndexSnapshotError: Error, Equatable {
 /// 인덱스 스냅샷 파일. 형식: 매직 "FPIX", 버전, 정보(JSON), 저장소 배열들, 끝에 64비트 해시.
 /// 바이트 순서는 이 기계 그대로다(다른 기계로 옮기지 않는다).
 public enum IndexSnapshot {
-    /// 2: 글자 종류 마스크(`charMask`) 추가.
-    public static let currentVersion: UInt64 = 2
+    /// 2: 글자 종류 마스크(`charMask`) 추가. 3: 할당 크기(`allocated`) 추가.
+    public static let currentVersion: UInt64 = 3
     private static let magic = Array("FPIX".utf8)
     private static let byteOrderMark: UInt64 = 0x0102_0304_0506_0708
 
@@ -82,6 +82,7 @@ public enum IndexSnapshot {
                 try writer.write(array: store.foldOffset)
                 try writer.write(array: store.foldLength)
                 try writer.write(array: store.size)
+                try writer.write(array: store.allocated)
                 try writer.write(array: store.modified)
                 try writer.write(array: store.flags)
                 try writer.write(array: store.depth)
@@ -126,6 +127,7 @@ public enum IndexSnapshot {
         store.foldOffset = try reader.readArray(of: UInt32.self, maxCount: limit)
         store.foldLength = try reader.readArray(of: UInt16.self, maxCount: limit)
         store.size = try reader.readArray(of: Int64.self, maxCount: limit)
+        store.allocated = try reader.readArray(of: Int64.self, maxCount: limit)
         store.modified = try reader.readArray(of: Int64.self, maxCount: limit)
         store.flags = try reader.readArray(of: UInt8.self, maxCount: limit)
         store.depth = try reader.readArray(of: UInt8.self, maxCount: limit)
@@ -170,7 +172,7 @@ public enum IndexSnapshot {
         let arrays = [
             store.parent.count, store.firstChild.count, store.nextSibling.count, store.nameOffset.count,
             store.nameLength.count, store.foldOffset.count, store.foldLength.count, store.size.count,
-            store.modified.count, store.depth.count, store.charMask.count,
+            store.allocated.count, store.modified.count, store.depth.count, store.charMask.count,
         ]
         guard arrays.allSatisfy({ $0 == count }), !store.bytes.isEmpty, count < Int(IndexStore.none) else { return false }
         let byteCount = store.bytes.count

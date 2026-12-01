@@ -94,7 +94,7 @@ extension IndexUpdater {
             if let attributes {
                 store.setAttributes(
                     directoryID, kind: store.entryFlags(directoryID).union(attributes.kind.intersection(.selfHidden)),
-                    size: 0, modified: attributes.modified
+                    size: 0, allocated: 0, modified: attributes.modified
                 )
             }
             var existing = store.childrenByName(of: directoryID)
@@ -105,10 +105,14 @@ extension IndexUpdater {
                 if let id = existing.removeValue(forKey: Array(listing.bytes[item.nameRange])) {
                     let wasDirectory = store.entryFlags(id).contains(.directory)
                     if wasDirectory == item.isDirectory {
-                        if store.size[Int(id)] != item.size || store.modified[Int(id)] != item.modified {
+                        let index = Int(id)
+                        if store.size[index] != item.size || store.allocated[index] != item.allocated
+                            || store.modified[index] != item.modified {
                             result.changed += 1
                         }
-                        store.setAttributes(id, kind: item.kind, size: item.size, modified: item.modified)
+                        store.setAttributes(
+                            id, kind: item.kind, size: item.size, allocated: item.allocated, modified: item.modified
+                        )
                         if collectExisting, item.isDirectory, !item.isMountPoint || builder.crossesVolumes,
                            let path = childPaths[position] {
                             result.existingDirectories.append(path)

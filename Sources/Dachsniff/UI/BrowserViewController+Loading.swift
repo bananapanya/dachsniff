@@ -13,6 +13,10 @@ import DachsniffCore
 // 태그 점·iCloud 상태(장식)는 바뀐 이름만 다시 읽는다(`ItemDecorationController`).
 // 검색 결과를 보는 동안은 지켜보지 않는다(결과는 작업 알림으로 고친다). FSEvents가 오지 않는 볼륨을 위해
 // 파일 작업 뒤 다시 읽기(`+FileOperations`)는 그대로 둔다.
+//
+// 폴더 항목의 크기는 퀵서치 색인으로 센 값(`FolderSizeService`)을 읽는 김에 채운다. 그래서 목록의 크기 칸·크기순 정렬·
+// 크기로 묶기가 폴더에도 그대로 된다. 색인이 아직 준비되지 않았거나 색인 밖(제외 폴더 등)이면 지금처럼 비어 있다.
+// 표가 새로 나오면(색인이 바뀌면) 보이는 목록의 크기만 다시 채운다(`refreshFolderSizes`).
 
 extension BrowserViewController {
     /// 목록을 백그라운드에서 읽는다. 읽는 동안 위치가 바뀌면 결과를 버린다.
@@ -20,6 +24,7 @@ extension BrowserViewController {
         let url = history.current
         let includeHidden = settings.showHiddenFiles
         let loader = self.loader
+        let sizes = searchIndex?.folderSizes.table
 
         loadGeneration += 1
         let generation = loadGeneration
@@ -27,6 +32,7 @@ extension BrowserViewController {
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = Result { try loader.load(url, includeHidden: includeHidden) }
+                .map { Self.fillingFolderSizes($0, in: url, from: sizes) }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
                 self.isLoadingFolder = false
@@ -98,20 +104,43 @@ extension BrowserViewController {
         let url = currentURL
         let includeHidden = settings.showHiddenFiles
         let loader = self.loader
+        let sizes = searchIndex?.folderSizes.table
         let generation = loadGeneration
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var found: [String: FileItem] = [:]
-            for name in names {
-                let itemURL = url.appendingPathComponent(name)
-                if let item = loader.item(at: itemURL), includeHidden || !item.isHidden {
-                    found[ItemListDiff.key(for: itemURL)] = item
-                }
+            let items = names.compactMap { loader.item(at: url.appendingPathComponent($0)) }
+            for item in Self.fillingFolderSizes(items, in: url, from: sizes) where includeHidden || !item.isHidden {
+                found[ItemListDiff.key(for: item.url)] = item
             }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation, !self.isLoadingFolder,
                       let shown = self.shownFolder, shown.url.path == url.path else { return }
                 let patched = ItemListPatch.applying(names, to: shown.items, in: url) { found[ItemListDiff.key(for: $0)] }
                 self.apply(.success(patched), for: url)
+            }
+        }
+    }
+
+    // MARK: - 폴더 크기
+
+    /// 색인으로 센 크기를 폴더 항목에 채운다. 백그라운드에서 부른다(경로 풀기와 색인 잠금).
+    static func fillingFolderSizes(_ items: [FileItem], in folder: URL, from table: FolderSizeTable?) -> [FileItem] {
+        guard let table, items.contains(where: \.isDirectory) else { return items }
+        return table.filling(items, inFolderAt: SearchIndexService.canonicalPath(folder))
+    }
+
+    /// 새로 센 폴더 크기를 보이는 목록에 채운다. 바뀐 크기가 있을 때만 다시 그린다(선택·스크롤은 그대로).
+    func refreshFolderSizes() {
+        guard !isShowingSearchResults, columnView == nil, !isLoadingFolder, let shown = shownFolder,
+              let table = searchIndex?.folderSizes.table else { return }
+        let generation = loadGeneration
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let filled = Self.fillingFolderSizes(shown.items, in: shown.url, from: table)
+            guard filled != shown.items else { return }
+            DispatchQueue.main.async {
+                guard let self, self.loadGeneration == generation, !self.isLoadingFolder,
+                      let current = self.shownFolder, current.url == shown.url, current.items == shown.items else { return }
+                self.apply(.success(filled), for: shown.url)
             }
         }
     }

@@ -40,6 +40,16 @@ final class SearchIndexService {
     /// 개발용 측정에서 App Nap 영향을 비교하려고 끌 수 있다.
     var holdsActivityWhileIndexing = true
 
+    /// 색인으로 센 폴더 크기. 처음 색인(또는 스냅샷 읽기)이 끝난 뒤에만 센다. 그 뒤 변경 재생(`catchingUp`)은
+    /// 바쁜 디스크에서 몇 분 걸리지만 그동안의 색인도 거의 맞으므로 기다리지 않는다. 엔진이 바뀌면 새 색인으로 다시 센다.
+    private(set) lazy var folderSizes = FolderSizeService { [weak self] in
+        guard let self else { return nil }
+        switch self.status.state {
+        case .ready, .catchingUp: return self.engine.index
+        case .idle, .loading, .building, .stopped: return nil
+        }
+    }
+
     /// - Parameters:
     ///   - roots: 색인할 폴더. nil이면 `/`(스냅샷 모드에서는 시작 폴더나 빈 임시 폴더).
     ///   - snapshotURL: 인덱스 스냅샷 위치. 스냅샷 모드에서는 무시한다(쓰지 않는다).
@@ -82,6 +92,7 @@ final class SearchIndexService {
         beginIndexingActivity()
         let work = DispatchWorkItem { [weak self] in self?.engine.start() }
         pendingStart = work
+        folderSizes.start()
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
@@ -91,6 +102,7 @@ final class SearchIndexService {
         pendingStart?.cancel()
         pendingStart = nil
         volumeSync.stopWatchingUnmounts()
+        folderSizes.stop()
         engine.stop(saveSnapshot: snapshotURL != nil)
         endIndexingActivity()
     }
@@ -197,6 +209,8 @@ final class SearchIndexService {
             guard let self else { return }
             self.status = status
             self.updateIndexingActivity(for: status.state)
+            // 준비되자마자 폴더 크기를 센다(다음 확인 주기까지 기다리지 않게).
+            if status.state == .ready || status.state == .catchingUp { self.folderSizes.checkSoon() }
             self.observers.notify(status)
         }
     }

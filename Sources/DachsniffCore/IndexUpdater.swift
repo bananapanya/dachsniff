@@ -185,7 +185,7 @@ public final class IndexUpdater {
                     return false
                 }
                 newName.withUnsafeBufferPointer { store.move(id, to: newParent, name: $0) }
-                store.setAttributes(id, kind: attributes.kind, size: attributes.size, modified: attributes.modified)
+                store.setAttributes(id, attributes)
                 return true
             }
             guard moved else { continue }
@@ -250,12 +250,12 @@ public final class IndexUpdater {
         var listing = DirectoryListing()
         listing.append(
             name: CanonicalPath.lastComponent(of: path), kind: attributes.kind,
-            size: attributes.size, modified: attributes.modified
+            size: attributes.size, allocated: attributes.allocated, modified: attributes.modified
         )
         let newDirectory: IndexStore.ID? = index.write { store in
             if let id = store.lookup(path: path) {
                 if store.entryFlags(id).contains(.directory) == isDirectory {
-                    store.setAttributes(id, kind: attributes.kind, size: attributes.size, modified: attributes.modified)
+                    store.setAttributes(id, attributes)
                     return nil
                 }
                 store.removeSubtree(id)

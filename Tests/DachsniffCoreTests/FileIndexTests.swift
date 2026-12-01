@@ -120,7 +120,12 @@ import Foundation
         index.updateAttributes(id, size: 42, modificationDate: date)
 
         #expect(index.entry(id)?.size == 42)
+        #expect(index.entry(id)?.allocatedSize == 42)
         #expect(index.entry(id)?.modificationDate == date)
+
+        index.updateAttributes(id, size: 1 << 30, allocatedSize: 4_096, modificationDate: date)
+        #expect(index.entry(id)?.size == 1 << 30)
+        #expect(index.entry(id)?.allocatedSize == 4_096)
     }
 
     @Test func changeCountGrowsOnWrites() {

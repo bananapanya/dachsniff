@@ -35,7 +35,10 @@ final class IndexStore {
     var nameLength: [UInt16] = []
     var foldOffset: [UInt32] = []
     var foldLength: [UInt16] = []
+    /// 논리 크기. 퀵서치 결과가 보여 주고 정렬한다.
     var size: [Int64] = []
+    /// 디스크에서 차지하는 크기(할당 크기). 폴더 크기 합(`FolderSizeTable`)에 쓴다.
+    var allocated: [Int64] = []
     /// 1970년 기준 초.
     var modified: [Int64] = []
     var flags: [UInt8] = []
@@ -78,6 +81,7 @@ final class IndexStore {
         foldOffset.append(0)
         foldLength.append(0)
         size.append(0)
+        allocated.append(0)
         modified.append(0)
         flags.append(0)
         depth.append(0)
@@ -147,12 +151,14 @@ final class IndexStore {
         folded: UnsafeBufferPointer<UInt8>?,
         kind: EntryFlags,
         size fileSize: Int64,
+        allocated allocatedSize: Int64,
         modified date: Int64
     ) -> ID {
         let id = allocate()
         let index = Int(id)
         storeName(id, name: name, folded: folded)
         size[index] = fileSize
+        allocated[index] = allocatedSize
         modified[index] = date
         var entryFlags = kind.intersection([.directory, .symlink, .selfHidden])
         entryFlags.insert(.live)
@@ -176,7 +182,7 @@ final class IndexStore {
                 let folded = item.foldRange.map { UnsafeBufferPointer(rebasing: buffer[$0]) }
                 ids.append(insert(
                     parent: parentID, name: name, folded: folded,
-                    kind: item.kind, size: item.size, modified: item.modified
+                    kind: item.kind, size: item.size, allocated: item.allocated, modified: item.modified
                 ))
             }
         }

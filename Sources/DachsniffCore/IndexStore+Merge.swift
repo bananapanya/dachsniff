@@ -28,7 +28,9 @@ extension IndexStore {
             let name = Array(listing.bytes[item.nameRange])
             if let id = existing.removeValue(forKey: name) {
                 if entryFlags(id).contains(.directory) == item.isDirectory {
-                    setAttributes(id, kind: item.kind, size: item.size, modified: item.modified)
+                    setAttributes(
+                        id, kind: item.kind, size: item.size, allocated: item.allocated, modified: item.modified
+                    )
                     ids[position] = id
                     continue
                 }

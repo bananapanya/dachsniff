@@ -56,10 +56,13 @@ extension IndexStore {
     }
 
     /// 크기·수정일·종류를 고친다. 숨김이 바뀌면 아래 항목의 숨김 상태도 다시 계산한다.
-    func setAttributes(_ id: ID, kind: EntryFlags, size newSize: Int64, modified date: Int64) {
+    func setAttributes(
+        _ id: ID, kind: EntryFlags, size newSize: Int64, allocated newAllocated: Int64, modified date: Int64
+    ) {
         guard isLive(id) else { return }
         let index = Int(id)
         size[index] = newSize
+        allocated[index] = newAllocated
         modified[index] = date
         var current = entryFlags(id)
         let wasHidden = current.contains(.selfHidden)
@@ -150,6 +153,7 @@ extension IndexStore {
         foldOffset = trimmed(foldOffset)
         foldLength = trimmed(foldLength)
         size = trimmed(size)
+        allocated = trimmed(allocated)
         modified = trimmed(modified)
         flags = trimmed(flags)
         depth = trimmed(depth)
@@ -162,7 +166,7 @@ extension IndexStore {
         let idArrays = (parent.capacity + firstChild.capacity + nextSibling.capacity) * MemoryLayout<ID>.stride
         let offsets = (nameOffset.capacity + foldOffset.capacity) * MemoryLayout<UInt32>.stride
         let lengths = (nameLength.capacity + foldLength.capacity) * MemoryLayout<UInt16>.stride
-        let numbers = (size.capacity + modified.capacity) * MemoryLayout<Int64>.stride
+        let numbers = (size.capacity + allocated.capacity + modified.capacity) * MemoryLayout<Int64>.stride
         let small = flags.capacity + depth.capacity + bytes.capacity + charMask.capacity * 4
         return idArrays + offsets + lengths + numbers + small + freeList.capacity * MemoryLayout<ID>.stride
     }

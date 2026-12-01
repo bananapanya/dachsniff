@@ -19,14 +19,16 @@ public final class FileIndex {
         /// 자신이나 상위 폴더 중 하나가 숨김이다.
         public let isHidden: Bool
         public let isRoot: Bool
-        /// 바이트. 폴더는 0.
+        /// 논리 크기(바이트). 폴더는 0.
         public let size: Int64
+        /// 디스크에서 차지하는 크기(바이트). 성긴 파일·압축 파일은 `size`보다 작다. 폴더는 0.
+        public let allocatedSize: Int64
         public let modificationDate: Date
     }
 
     let lock = ReadWriteLock()
     let store: IndexStore
-    private var changeCounter = 0
+    private(set) var changeCounter = 0
 
     public init() {
         store = IndexStore()
@@ -91,6 +93,7 @@ public final class FileIndex {
             isHidden: flags.contains(.hidden),
             isRoot: flags.contains(.root),
             size: store.size[index],
+            allocatedSize: store.allocated[index],
             modificationDate: Date(timeIntervalSince1970: TimeInterval(store.modified[index]))
         )
     }
@@ -111,6 +114,7 @@ public final class FileIndex {
     }
 
     /// `parent` 아래에 항목을 넣는다. 부모가 없거나 폴더가 아니면 nil.
+    /// `allocatedSize`(디스크에서 차지하는 크기)가 nil이면 `size`와 같다고 본다.
     @discardableResult
     public func insert(
         name: String,
@@ -118,12 +122,16 @@ public final class FileIndex {
         isDirectory: Bool,
         isSymlink: Bool = false,
         size: Int64 = 0,
+        allocatedSize: Int64? = nil,
         modificationDate: Date = Date(timeIntervalSince1970: 0)
     ) -> EntryID? {
         var listing = DirectoryListing()
         var kind: EntryFlags = isDirectory ? .directory : []
         if isSymlink { kind.insert(.symlink) }
-        listing.append(name: name, kind: kind, size: size, modified: Int64(modificationDate.timeIntervalSince1970))
+        listing.append(
+            name: name, kind: kind, size: size, allocated: allocatedSize,
+            modified: Int64(modificationDate.timeIntervalSince1970)
+        )
         return write { store in
             guard store.isLive(parent), store.entryFlags(parent).contains(.directory) else { return nil }
             return store.insert(listing, parent: parent).first
@@ -155,11 +163,15 @@ public final class FileIndex {
         }
     }
 
-    public func updateAttributes(_ id: EntryID, size: Int64, modificationDate: Date) {
+    /// `allocatedSize`가 nil이면 `size`와 같다고 본다.
+    public func updateAttributes(_ id: EntryID, size: Int64, allocatedSize: Int64? = nil, modificationDate: Date) {
         write { store in
             guard store.isLive(id) else { return }
             let kind = store.entryFlags(id)
-            store.setAttributes(id, kind: kind, size: size, modified: Int64(modificationDate.timeIntervalSince1970))
+            store.setAttributes(
+                id, kind: kind, size: size, allocated: allocatedSize ?? size,
+                modified: Int64(modificationDate.timeIntervalSince1970)
+            )
         }
     }
 
