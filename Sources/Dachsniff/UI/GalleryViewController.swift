@@ -160,7 +160,7 @@ final class GalleryViewController: FileCollectionController {
 /// 갤러리 전체 배경.
 private final class GalleryBackgroundView: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.controlBackgroundColor.setFill()
+        Theme.content.setFill()
         dirtyRect.fill()
     }
 }

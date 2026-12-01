@@ -1,6 +1,6 @@
 import AppKit
 
-/// 설정 창(⌘,). 일반 · 단축키 · 검색 탭을 툴바 스타일로 보여 준다.
+/// 설정 창(⌘,). 일반 · 모양 · 단축키 · 검색 탭을 툴바 스타일로 보여 준다.
 ///
 /// 연결: 앱이 `SettingsEnvironment`를 만들어 한 번 `SettingsWindowController`를 만들고 보관한다.
 /// 메뉴의 "설정…"은 `show()`를 부른다. 이미 열려 있으면 앞으로 가져온다.
@@ -19,6 +19,7 @@ final class SettingsWindowController: NSWindowController {
             GeneralSettingsViewController(
                 terminal: environment.terminal, launchAtLogin: environment.launchAtLogin, defaultViewer: environment.defaultViewer),
             symbol: "gearshape")
+        tabController.addTab(AppearanceSettingsViewController(appearance: environment.appearance), symbol: "paintpalette")
         tabController.addTab(HotKeySettingsViewController(hotKeys: environment.hotKeys), symbol: "keyboard")
         tabController.addTab(SearchSettingsViewController(search: environment.search), symbol: "magnifyingglass")
         window.title = tabController.tabViewItems.first?.label ?? "설정"

@@ -44,17 +44,18 @@ extension DebugSystemScenario {
         }
         let search = environment.search
         DebugSnapshot.log("  검색: \(search.indexStatusText), 제외 폴더 \(search.excludedFolders.count)개")
+        DebugSnapshot.log("  모양: \(environment.appearance.appearanceMode.title), 테마 \(environment.appearance.themeID.title)")
 
         let window = router.settingsController
         window.show()
         var tab = 0
         func next() {
-            guard tab < 3 else {
+            guard tab < 4 else {
                 window.close()
                 return done()
             }
             window.select(tabAt: tab)
-            let names = ["settings-general", "settings-hotkeys", "settings-search"]
+            let names = ["settings-general", "settings-appearance", "settings-hotkeys", "settings-search"]
             after(0.4) {
                 DebugSnapshot.log("  설정 탭: \(window.window?.title ?? "")")
                 self.capture(names[tab], window: window.window)

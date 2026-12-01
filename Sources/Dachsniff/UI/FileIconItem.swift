@@ -187,13 +187,13 @@ final class FileIconItemView: NSView {
         let box = style.boxFrame(in: bounds)
         let radius = min(8, max(4, (style.boxSide * 0.06).rounded()))
         if isSelected {
-            NSColor.unemphasizedSelectedContentBackgroundColor.setFill()
+            Theme.unemphasizedSelection.setFill()
             NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius).fill()
         }
         if isMenuTarget {
             let ring = NSBezierPath(roundedRect: box.insetBy(dx: 1, dy: 1), xRadius: radius, yRadius: radius)
             ring.lineWidth = 2
-            NSColor.controlAccentColor.setStroke()
+            Theme.accent.setStroke()
             ring.stroke()
         }
         drawLabel()
@@ -209,7 +209,7 @@ final class FileIconItemView: NSView {
         let frame = labelFrame
         let emphasized = isSelected && isEmphasized
         if isSelected {
-            (emphasized ? NSColor.selectedContentBackgroundColor : NSColor.unemphasizedSelectedContentBackgroundColor).setFill()
+            (emphasized ? Theme.selection : Theme.unemphasizedSelection).setFill()
             NSBezierPath(roundedRect: frame, xRadius: 4, yRadius: 4).fill()
         }
         let color = emphasized ? NSColor.alternateSelectedControlTextColor : NSColor.labelColor

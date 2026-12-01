@@ -9,7 +9,13 @@ enum SettingsPreviewData {
             launchAtLogin: FakeLaunchAtLogin(),
             defaultViewer: FakeDefaultViewer(),
             hotKeys: FakeHotKeys(),
-            search: FakeSearchSettings())
+            search: FakeSearchSettings(),
+            appearance: FakeAppearance())
+    }
+
+    final class FakeAppearance: AppearanceSettingsControlling {
+        var appearanceMode = AppearanceMode.system
+        var themeID = ThemeID.dachs
     }
 
     final class FakeTerminalSettings: TerminalSettingsControlling {

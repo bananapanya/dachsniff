@@ -67,12 +67,13 @@ final class PaneViewController: NSViewController {
     }
 }
 
-/// 칸의 바탕. 창 바탕색을 직접 칠해, 칸을 옮기거나 스냅샷으로 찍을 때도 같은 색으로 보이게 한다.
+/// 칸의 바탕. 테마의 바탕색(`Theme.surface`)을 직접 칠해, 칸을 옮기거나 스냅샷으로 찍을 때도 같은 색으로 보이게 한다.
+/// 위쪽 줄과 상태 줄은 이 바탕 위에 그린다.
 private final class PaneBackgroundView: NSView {
     override var isOpaque: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
+        Theme.surface.setFill()
         dirtyRect.fill()
     }
 }

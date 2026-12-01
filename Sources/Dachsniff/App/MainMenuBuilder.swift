@@ -12,7 +12,7 @@ import DachsniffCore
 ///   꺼내기는 고른 볼륨 행). 다음으로 열기·공유·태그 하위 메뉴는 파일 메뉴가 열릴 때 `FileMenuController`가 채운다.
 /// - 찾기(⌘F)와 상위 폴더에서 보기: 활성 칸의 `BrowserViewController`(칸 안 검색).
 /// - 보기 메뉴(보기 방식, 정렬, 그룹, 미리보기, 아이콘 크기, 보기 옵션): 활성 칸의 `BrowserViewController`
-///   (그 칸의 폴더 설정을 바꾸고 기억한다).
+///   (그 칸의 폴더 설정을 바꾸고 기억한다). 테마·모양 하위 메뉴는 `ThemeManager.shared`(대상을 정해 둔다).
 /// - 파일 작업(새 폴더, 이름 변경, 휴지통 등)과 편집 메뉴의 오려두기·복사하기·붙여넣기·실행 취소:
 ///   첫 응답자부터 찾는다. 경로·이름 입력란을 편집 중이면 입력란이 글자 편집으로 받고,
 ///   아니면 활성 칸의 `BrowserViewController`가 파일 작업으로 받는다.
@@ -110,6 +110,8 @@ struct MainMenuBuilder {
         menu.addItem(item("보기 옵션 보기", #selector(BrowserViewController.toggleViewOptions(_:)), "j"))
         menu.addItem(.separator())
         menu.addItem(item("사이드바 가리기", #selector(BrowserWindowController.toggleSidebarVisibility(_:)), "s", [.command, .control]))
+        menu.addItem(ThemeMenu.themeItem())
+        menu.addItem(ThemeMenu.appearanceItem())
         menu.addItem(.separator())
         menu.addItem(item("숨김 파일 보기", #selector(BrowserViewController.toggleHiddenFiles(_:)), ".", [.command, .shift]))
         menu.addItem(item("새로 고침", #selector(BrowserViewController.reloadDirectory(_:)), "r"))

@@ -29,6 +29,11 @@ extension FileListViewController: NSTableViewDelegate {
         return cell
     }
 
+    /// 테마의 선택 강조·줄무늬를 그리는 행.
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        ThemedTableRowView()
+    }
+
     /// 그룹 머리글 줄은 컬럼을 가로질러 한 칸으로 그린다(`viewFor`가 컬럼 없이 불린다).
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
         rows.header(at: row) != nil

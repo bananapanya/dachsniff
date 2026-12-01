@@ -95,7 +95,7 @@ extension VolumeSearchSnapshot {
         let window = SettingsWindowController(environment: environment)
         settingsWindow = window
         window.show()
-        window.select(tabAt: 2)
+        window.select(tabAt: 3)
         DebugSnapshot.log("  설정: 외장 \(binding.indexesExternalVolumes), 네트워크 \(binding.indexesNetworkVolumes), 색인한 볼륨 \(binding.indexedVolumesText ?? "없음")")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             DebugSnapshot.capture(window.window, name: "settings")

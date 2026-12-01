@@ -66,7 +66,7 @@ final class PreviewPaneViewController: NSViewController {
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = .controlBackgroundColor
+        scrollView.backgroundColor = Theme.content
         view = scrollView
         view.frame = NSRect(x: 0, y: 0, width: Self.preferredWidth, height: 500)
         configureContent()

@@ -6,11 +6,12 @@ final class PathBarBackgroundView: NSView {
 
     override var wantsUpdateLayer: Bool { true }
 
+    /// 테마가 바뀌면 `ThemeManager`가 다시 그리게 하고, 그때 색을 다시 넘긴다(레이어 색은 넘긴 때 값으로 굳는다).
     override func updateLayer() {
-        layer?.cornerRadius = 5
+        layer?.cornerRadius = 6
         layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.cgColor
-        layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+        layer?.borderColor = Theme.separator.cgColor
+        layer?.backgroundColor = Theme.field.cgColor
     }
 
     override func mouseDown(with event: NSEvent) {

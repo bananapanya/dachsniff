@@ -7,6 +7,7 @@ import DachsniffCore
 /// - `DACHSNIFF_START_PATH`: 첫 탭의 폴더.
 /// - `DACHSNIFF_SNAPSHOT_SCENARIO`: 창 배치(`DebugSnapshotScenario` 참고). 기본은 `single`.
 /// - `DACHSNIFF_SNAPSHOT_APPEARANCE`: `light` 또는 `dark`. 없으면 시스템 설정을 따른다.
+/// - `DACHSNIFF_SNAPSHOT_THEME`: 테마 id(`ThemeID`, 예: `dachs`, `frost`). 없거나 모르는 이름이면 기본 테마.
 /// - `DACHSNIFF_SNAPSHOT_DELAY`: 찍기 전 대기 시간(초, 기본 1.5).
 enum DebugSnapshot {
     private static let environment = ProcessInfo.processInfo.environment
@@ -35,6 +36,11 @@ enum DebugSnapshot {
         case "light": return NSAppearance(named: .aqua)
         default: return nil
         }
+    }
+
+    /// 지정한 테마. 모르는 이름이면 nil(기본 테마).
+    static var theme: ThemeID? {
+        environment["DACHSNIFF_SNAPSHOT_THEME"].flatMap(ThemeID.init(rawValue:))
     }
 
     private static var delay: TimeInterval {

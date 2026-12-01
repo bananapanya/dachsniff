@@ -48,6 +48,7 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
     var renameField: NSTextField?
     /// 끌어 놓기를 `interactions`로 잇는 기본 처리기(`dragDropDelegate`를 따로 정하지 않았을 때).
     lazy var defaultDragDrop = CollectionDragDropHandler(controller: self)
+    private var themeObservation: NotificationObservation?
 
     init(settings: ViewSettings = .standard, thumbnails: ThumbnailCache = .shared,
          interactions: FileItemInteractions? = nil) {
@@ -100,7 +101,7 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = .controlBackgroundColor
+        scrollView.backgroundColor = Theme.content
     }
 
     override func viewDidLoad() {
@@ -110,7 +111,11 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         collectionView.isSelectable = true
         collectionView.allowsMultipleSelection = true
         collectionView.allowsEmptySelection = true
-        collectionView.backgroundColors = [.controlBackgroundColor]
+        // 컬렉션 뷰는 바탕색을 레이어에 넣어 두므로 테마가 바뀌면 다시 넣는다.
+        collectionView.backgroundColors = [Theme.content]
+        themeObservation = NotificationObservation(name: ThemeManager.didChangeNotification, object: nil) { [weak self] in
+            self?.collectionView.backgroundColors = [Theme.content]
+        }
         collectionView.register(FileIconItem.self, forItemWithIdentifier: FileIconItem.identifier)
         collectionView.dataSource = self
         collectionView.delegate = self

@@ -1,0 +1,24 @@
+import Foundation
+
+/// 외관(시스템·라이트·다크)과 테마 설정. 저장 위치(UserDefaults)를 주입받는다.
+///
+/// 저장된 값을 모르면(없거나 다음 버전에서 없앤 테마) 기본값(시스템, 기본 테마)으로 본다.
+public final class ThemeSettingsStore {
+    private static let appearanceKey = "appearance.mode"
+    private static let themeKey = "appearance.theme"
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    public var appearanceMode: AppearanceMode {
+        get { defaults.string(forKey: Self.appearanceKey).flatMap(AppearanceMode.init(rawValue:)) ?? .system }
+        set { defaults.set(newValue.rawValue, forKey: Self.appearanceKey) }
+    }
+
+    public var themeID: ThemeID {
+        get { defaults.string(forKey: Self.themeKey).flatMap(ThemeID.init(rawValue:)) ?? .system }
+        set { defaults.set(newValue.rawValue, forKey: Self.themeKey) }
+    }
+}

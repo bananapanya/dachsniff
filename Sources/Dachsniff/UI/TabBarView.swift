@@ -8,7 +8,11 @@ import DachsniffCore
 final class TabBarView: NSView {
     static let height: CGFloat = 28
     private static let maximumTabWidth: CGFloat = 240
-    private static let addButtonWidth: CGFloat = 28
+    private static let addButtonSize = NSSize(width: 24, height: 22)
+    /// 탭 무리 뒤와 새 탭 단추 사이.
+    private static let addButtonGap: CGFloat = 4
+    /// 탭 추가·닫기·순서 바꾸기 때 탭이 미끄러지는 시간.
+    private static let animationDuration: TimeInterval = 0.18
 
     var onSelectTab: ((UUID) -> Void)?
     var onCloseTab: ((UUID) -> Void)?
@@ -21,8 +25,13 @@ final class TabBarView: NSView {
     var onDropFiles: ((_ urls: [URL], _ tabID: UUID, _ intent: TransferIntent) -> Void)?
 
     private(set) var itemViews: [TabItemView] = []
-    private let addButton = NSButton()
-    let dropIndicator = NSView()
+    private let addButton = ToolbarButton(symbol: "plus", label: "새 탭", pointSize: 11, weight: .medium, size: TabBarView.addButtonSize)
+    let dropIndicator = TabDropIndicatorView()
+    /// 다음 배치를 움직여 보일지(탭 목록이 바뀐 뒤). 첫 배치와 창 크기 변경은 움직이지 않는다.
+    private var animatesNextLayout = false
+    /// 막 생긴 탭(나타나며 흐려졌다 또렷해진다).
+    private var appearingViews: [TabItemView] = []
+    private var lastLayoutSize: NSSize?
     /// 파일을 끌고 지나가는 탭(강조)과, 잠시 머물면 그 탭을 여는 타이머(스프링 로딩).
     weak var fileDropTab: TabItemView?
     var springLoadTimer: Timer?
@@ -51,6 +60,10 @@ final class TabBarView: NSView {
             view.configure(url: tab.url, isSelected: tab.id == selectedID, isActivePane: isActivePane)
             return view
         }
+        if views.map(\.tabID) != itemViews.map(\.tabID), lastLayoutSize != nil {
+            animatesNextLayout = true
+            appearingViews = views.filter { existing[$0.tabID] == nil }
+        }
         for view in itemViews where !views.contains(where: { $0 === view }) {
             view.removeFromSuperview()
         }
@@ -58,7 +71,28 @@ final class TabBarView: NSView {
             addSubview(view, positioned: .below, relativeTo: dropIndicator)
         }
         itemViews = views
+        refreshTabDecorations()
         needsLayout = true
+    }
+
+    /// 탭 사이 구분선(선택·마우스가 올라간 탭 옆은 숨김)과 활성 칸 표시(칸이 여럿일 때만)를 맞춘다.
+    private func refreshTabDecorations() {
+        let showsActive = !isSolePane
+        for (index, view) in itemViews.enumerated() {
+            let next = index + 1 < itemViews.count ? itemViews[index + 1] : nil
+            view.showsTrailingSeparator = next.map { !$0.isSelectedTab && !$0.isHoveredTab && !view.isSelectedTab && !view.isHoveredTab } ?? false
+            view.showsActivePaneIndicator = showsActive
+        }
+    }
+
+    /// 창에 칸이 하나뿐인지. 그때는 활성 칸 표시가 필요 없다.
+    private var isSolePane: Bool {
+        var ancestor = superview
+        while let view = ancestor {
+            if view is PaneSplitView { return false }
+            ancestor = view.superview
+        }
+        return true
     }
 
     // MARK: - 뷰 구성
@@ -67,24 +101,18 @@ final class TabBarView: NSView {
         let view = TabItemView(tabID: tabID)
         view.onSelect = { [weak self] in self?.onSelectTab?(tabID) }
         view.onClose = { [weak self] in self?.onCloseTab?(tabID) }
+        view.onHoverChange = { [weak self] in self?.refreshTabDecorations() }
         return view
     }
 
     private func configureAddButton() {
-        addButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "새 탭")
-        addButton.isBordered = false
-        addButton.bezelStyle = .regularSquare
-        addButton.imageScaling = .scaleProportionallyDown
-        addButton.contentTintColor = .secondaryLabelColor
-        addButton.toolTip = "새 탭"
+        addButton.shape = .rounded(6)
         addButton.target = self
         addButton.action = #selector(addClicked)
         addSubview(addButton)
     }
 
     private func configureDropIndicator() {
-        dropIndicator.wantsLayer = true
-        dropIndicator.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
         dropIndicator.isHidden = true
         addSubview(dropIndicator)
     }
@@ -100,15 +128,45 @@ final class TabBarView: NSView {
     override func layout() {
         super.layout()
         let inset = windowButtonInset
-        let available = max(bounds.width - inset - Self.addButtonWidth, 0)
+        let available = max(bounds.width - inset - Self.addButtonGap - Self.addButtonSize.width - 4, 0)
         let count = CGFloat(max(itemViews.count, 1))
         let width = min(Self.maximumTabWidth, (available / count).rounded(.down))
-        for (index, view) in itemViews.enumerated() {
-            // 선택된 탭은 아래 경계선을 덮어 내용과 이어 보이게 한다.
-            view.frame = NSRect(x: inset + CGFloat(index) * width, y: 0, width: width, height: bounds.height)
+        // 선택된 탭은 아래 경계선을 덮어 내용과 이어 보이게 한다.
+        let frames = itemViews.indices.map { NSRect(x: inset + CGFloat($0) * width, y: 0, width: width, height: bounds.height) }
+        let addX = inset + CGFloat(itemViews.count) * width + Self.addButtonGap
+        let addFrame = NSRect(
+            x: addX, y: TabItemView.contentCenterY - Self.addButtonSize.height / 2,
+            width: Self.addButtonSize.width, height: Self.addButtonSize.height)
+
+        // 창 크기를 바꾸는 중이거나 처음 배치할 때는 움직이지 않는다.
+        let animate = animatesNextLayout && lastLayoutSize == bounds.size && window != nil
+        let appearing = appearingViews
+        animatesNextLayout = false
+        appearingViews = []
+        lastLayoutSize = bounds.size
+        // 칸이 분할되거나 합쳐지면 칸 크기가 바뀌어 여기로 온다. 활성 칸 표시를 다시 정한다.
+        refreshTabDecorations()
+        guard animate else {
+            for (view, frame) in zip(itemViews, frames) {
+                view.frame = frame
+                view.alphaValue = 1
+            }
+            addButton.frame = addFrame
+            return
         }
-        let addX = inset + CGFloat(itemViews.count) * width
-        addButton.frame = NSRect(x: addX, y: 0, width: Self.addButtonWidth, height: bounds.height - 1)
+        for view in appearing {
+            view.frame = frames[itemViews.firstIndex(of: view) ?? 0]
+            view.alphaValue = 0
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.animationDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            for (view, frame) in zip(itemViews, frames) {
+                view.animator().frame = frame
+                view.animator().alphaValue = 1
+            }
+            addButton.animator().frame = addFrame
+        }
     }
 
     /// 제목 줄 자리에 놓인 탭 막대가 창 왼쪽 위의 닫기·최소화·확대 단추와 겹치면 그만큼 탭을 오른쪽으로 민다
@@ -130,11 +188,9 @@ final class TabBarView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
+        Theme.chrome.setFill()
         bounds.fill()
-        NSColor.labelColor.withAlphaComponent(0.07).setFill()
-        bounds.fill()
-        NSColor.separatorColor.setFill()
+        Theme.separator.setFill()
         NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
     }
 

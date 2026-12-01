@@ -82,10 +82,7 @@ final class SidebarViewController: NSViewController {
     // MARK: - 뷰 구성
 
     override func loadView() {
-        let background = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 200, height: 400))
-        background.material = .sidebar
-        background.blendingMode = .behindWindow
-        background.state = .followsWindowActiveState
+        let background = SidebarBackgroundView(frame: NSRect(x: 0, y: 0, width: 200, height: 400))
 
         let scrollView = NSScrollView()
         scrollView.documentView = outlineView

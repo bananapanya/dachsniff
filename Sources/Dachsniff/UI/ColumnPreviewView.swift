@@ -28,7 +28,7 @@ final class ColumnPreviewView: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.controlBackgroundColor.setFill()
+        Theme.content.setFill()
         dirtyRect.fill()
     }
 
