@@ -254,7 +254,7 @@ open build/Dachsniff.app
 
 ## 목표
 
-**Finder+** = Finder가 하는 것은 전부 된다 + Finder의 불편함을 없앤다 + 추가 기능.
+**Dachsniff** = Finder가 하는 것은 전부 된다 + Finder의 불편함을 없앤다 + 추가 기능.
 
 - **동등**: Finder에 있는 기능. 빠지면 Finder로 돌아가게 되므로 선택이 아니라 필수다.
 - **플러스**: 불편 해소와 추가 기능. 매 단계에 섞어 넣어 초기부터 쓸 이유를 만든다.
