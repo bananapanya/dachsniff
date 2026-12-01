@@ -111,7 +111,8 @@ final class BrowserViewController: NSViewController {
     /// 글자를 편집하는 동안에는 실행 취소·복귀를 창(글자 편집의 실행 취소)에 넘긴다.
     /// 오려두기·복사하기·붙여넣기는 입력란이 응답자 체인에서 먼저 받는다.
     override func responds(to aSelector: Selector!) -> Bool {
-        if Self.textEditingActions.contains(aSelector), isEditingText {
+        // 손쉬운 사용은 NULL 셀렉터로 물을 수 있어서 강제로 풀지 않는다.
+        if let aSelector, Self.textEditingActions.contains(aSelector), isEditingText {
             return false
         }
         return super.responds(to: aSelector)
