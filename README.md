@@ -53,3 +53,7 @@ Finder에 남는 것: 데스크탑 아이콘, Dropbox·OneDrive 같은 Finder �
 - [개발과 배포](docs/DEVELOPMENT.md): 빌드 옵션, 서명·공증
 - [구조](docs/ARCHITECTURE.md): 모듈별 책임, 설계 메모
 - [작업 규칙](docs/CONVENTIONS.md): 코드 규칙, 테스트, UI 스냅샷
+
+## 라이선스
+
+[MIT](LICENSE) © 2026 BananaPanya
