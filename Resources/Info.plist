@@ -6,6 +6,8 @@
     <string>ko</string>
     <key>CFBundleExecutable</key>
     <string>FinderPlus</string>
+    <key>CFBundleIconFile</key>
+    <string>Dachsniff.icns</string>
     <key>CFBundleIdentifier</key>
     <string>local.finderplus.FinderPlus</string>
     <key>CFBundleInfoDictionaryVersion</key>

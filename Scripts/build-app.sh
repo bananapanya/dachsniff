@@ -45,6 +45,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/FinderPlus"
 cp "$PLIST" "$APP/Contents/Info.plist"
+cp "$ROOT/Resources/Dachsniff.icns" "$APP/Contents/Resources/"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 IDENTITY="${SIGN_IDENTITY:--}"
