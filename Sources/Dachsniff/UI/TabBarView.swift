@@ -99,15 +99,34 @@ final class TabBarView: NSView {
 
     override func layout() {
         super.layout()
-        let available = max(bounds.width - Self.addButtonWidth, 0)
+        let inset = windowButtonInset
+        let available = max(bounds.width - inset - Self.addButtonWidth, 0)
         let count = CGFloat(max(itemViews.count, 1))
         let width = min(Self.maximumTabWidth, (available / count).rounded(.down))
         for (index, view) in itemViews.enumerated() {
             // 선택된 탭은 아래 경계선을 덮어 내용과 이어 보이게 한다.
-            view.frame = NSRect(x: CGFloat(index) * width, y: 0, width: width, height: bounds.height)
+            view.frame = NSRect(x: inset + CGFloat(index) * width, y: 0, width: width, height: bounds.height)
         }
-        let addX = CGFloat(itemViews.count) * width
+        let addX = inset + CGFloat(itemViews.count) * width
         addButton.frame = NSRect(x: addX, y: 0, width: Self.addButtonWidth, height: bounds.height - 1)
+    }
+
+    /// 제목 줄 자리에 놓인 탭 막대가 창 왼쪽 위의 닫기·최소화·확대 단추와 겹치면 그만큼 탭을 오른쪽으로 민다
+    /// (사이드바를 접어 맨 왼쪽 칸이 창 가장자리에 닿을 때). 전체 화면에서는 단추가 숨으므로 밀지 않는다.
+    private var windowButtonInset: CGFloat {
+        guard let window, !window.styleMask.contains(.fullScreen),
+              let zoom = window.standardWindowButton(.zoomButton), !zoom.isHidden, let superview = zoom.superview else { return 0 }
+        let buttons = superview.convert(zoom.frame, to: nil)
+        let bar = convert(bounds, to: nil)
+        guard bar.maxY > buttons.minY, bar.minY < buttons.maxY, bar.minX < buttons.maxX else { return 0 }
+        return buttons.maxX + 10 - bar.minX
+    }
+
+    /// 제목 줄 자리(창 맨 위)에 있는지. 이때 빈 곳을 끌면 창이 움직인다.
+    private var isInTitlebarArea: Bool {
+        guard let window, window.styleMask.contains(.fullSizeContentView), let content = window.contentView else { return false }
+        let bar = convert(bounds, to: nil)
+        return bar.maxY >= content.frame.maxY - 1
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -123,10 +142,23 @@ final class TabBarView: NSView {
         NSSize(width: NSView.noIntrinsicMetric, height: Self.height)
     }
 
-    /// 빈 곳을 두 번 누르면 새 탭(Safari와 같다).
+    /// 창 이동은 `mouseDown`에서 직접 한다(시스템에 맡기면 두 번 누르기가 창 확대가 된다).
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    /// 뒤에 있는 창도 빈 곳을 한 번 눌러 끌 수 있게 첫 클릭을 받는다(제목 줄과 같다).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// 빈 곳을 두 번 누르면 새 탭(Safari와 같다). 제목 줄 자리의 탭 막대는 빈 곳을 끌면 창을 옮긴다.
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 {
             onNewTab?()
+        } else if isInTitlebarArea {
+            window?.performDrag(with: event)
         }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        needsLayout = true
     }
 }

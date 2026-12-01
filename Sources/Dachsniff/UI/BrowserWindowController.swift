@@ -53,10 +53,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
         let window = BrowserWindow(
             contentRect: NSRect(origin: .zero, size: Self.defaultContentSize),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
+        // 제목 줄을 따로 두지 않는다. 폴더 이름은 탭과 경로 줄에 이미 있어서, 사이드바를 창 맨 위까지 올리고
+        // 칸의 탭 막대를 제목 줄 자리에 둔다(Finder·Safari와 같다). 제목은 윈도우 메뉴·Mission Control에 쓰도록 그대로 정한다.
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.tabbingMode = .disallowed

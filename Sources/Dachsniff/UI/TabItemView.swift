@@ -173,6 +173,9 @@ final class TabItemView: NSView {
         isHovered = false
     }
 
+    /// 탭은 제목 줄 자리에 있어도 누르면 선택·끌기다(창을 옮기지 않는다).
+    override var mouseDownCanMoveWindow: Bool { false }
+
     override func mouseDown(with event: NSEvent) {
         mouseDownPoint = event.locationInWindow
         onSelect?()
