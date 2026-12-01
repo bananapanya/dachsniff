@@ -90,6 +90,8 @@ extension BrowserWindowController: NSMenuItemValidation {
             return layout.activePane.tabs.count > 1
         case #selector(selectBrowserTabByNumber(_:)):
             return layout.tab(forShortcutNumber: menuItem.tag) != nil
+        case #selector(moveActiveTabToNewWindow(_:)):
+            return canMoveTabToNewWindow
         case #selector(closeActivePane(_:)), #selector(focusNextPane(_:)), #selector(focusPreviousPane(_:)):
             return layout.paneCount > 1
         case #selector(equalizePaneSizes(_:)):

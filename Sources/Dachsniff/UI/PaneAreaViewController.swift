@@ -14,6 +14,11 @@ final class PaneAreaViewController: NSViewController {
     var onDropTab: ((_ tabID: UUID, _ paneID: UUID, _ insertionIndex: Int) -> Void)?
     var onResizeSplit: ((_ splitID: UUID, _ fractions: [Double]) -> Void)?
     var canAcceptTab: ((UUID) -> Bool)?
+    /// 탭을 칸의 내용 영역에 끌고 있을 때 그 자리에 놓을 수 있는지, 놓았을 때(받았으면 true).
+    var canDropTabOnContent: ((_ tabID: UUID, _ paneID: UUID, _ zone: PaneDropZone) -> Bool)?
+    var onDropTabOnContent: ((_ tabID: UUID, _ paneID: UUID, _ zone: PaneDropZone) -> Bool)?
+    /// 탭의 오른쪽 클릭 메뉴.
+    var menuForTab: ((UUID) -> NSMenu?)?
     /// 탭에 파일을 놓았을 때: 놓은 파일, 탭 id, 복사·이동.
     var onDropFilesOnTab: ((_ urls: [URL], _ tabID: UUID, _ intent: TransferIntent) -> Void)?
     /// 탭을 처음 보여 줄 때 그 탭의 탐색 화면을 만든다. 콜백 연결은 창이 한다.
@@ -51,6 +56,36 @@ final class PaneAreaViewController: NSViewController {
     /// 뷰가 들어 있는 칸.
     func paneID(containing view: NSView) -> UUID? {
         paneControllers.first { _, controller in view.isDescendant(of: controller.view) }?.key
+    }
+
+    /// 칸의 내용 영역(탭을 끌어 놓는 곳).
+    func contentDropView(forPane paneID: UUID) -> PaneContentDropView? {
+        paneControllers[paneID]?.contentView
+    }
+
+    /// 탭 막대 위의 탭 뷰.
+    func tabItemView(forTab tabID: UUID) -> TabItemView? {
+        for controller in paneControllers.values {
+            if let item = controller.tabBar.itemViews.first(where: { $0.tabID == tabID }) { return item }
+        }
+        return nil
+    }
+
+    // MARK: - 다른 창과 탐색 화면 주고받기
+
+    /// 다른 창으로 옮길 탭의 탐색 화면을 이 영역에서 떼어 돌려준다(버리지 않는다). 아직 만들지 않았으면 nil.
+    /// 부른 뒤 곧 레이아웃에서 그 탭을 빼야 한다. 그 전에 `render`하면 새 화면을 만든다.
+    func takeBrowser(forTab tabID: UUID) -> BrowserViewController? {
+        guard let browser = browsers.removeValue(forKey: tabID) else { return nil }
+        browser.view.removeFromSuperview()
+        browser.removeFromParent()
+        return browser
+    }
+
+    /// 다른 창에서 온 탐색 화면을 그 탭의 화면으로 넣는다. 콜백은 이 창에 맞게 다시 연결해 넘겨야 한다.
+    func adoptBrowser(_ browser: BrowserViewController, forTab tabID: UUID) {
+        browsers[tabID] = browser
+        addChild(browser)
     }
 
     // MARK: - 그리기
@@ -130,6 +165,13 @@ final class PaneAreaViewController: NSViewController {
         tabBar.onDropTab = { [weak self] tabID, index in self?.onDropTab?(tabID, paneID, index) }
         tabBar.canAcceptTab = { [weak self] tabID in self?.canAcceptTab?(tabID) ?? false }
         tabBar.onDropFiles = { [weak self] urls, tabID, intent in self?.onDropFilesOnTab?(urls, tabID, intent) }
+        tabBar.menuForTab = { [weak self] tabID in self?.menuForTab?(tabID) }
+        controller.contentView.canDropTab = { [weak self] tabID, zone in
+            self?.canDropTabOnContent?(tabID, paneID, zone) ?? false
+        }
+        controller.contentView.onDropTab = { [weak self] tabID, zone in
+            self?.onDropTabOnContent?(tabID, paneID, zone) ?? false
+        }
         paneControllers[paneID] = controller
         addChild(controller)
         return controller

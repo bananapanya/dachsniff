@@ -6,7 +6,7 @@ import DachsniffCore
 /// 즐겨찾기 저장소, 볼륨 감시, 파일 작업 창구, 퀵서치 색인은 앱에 하나만 두고 모든 창이 같이 쓴다.
 /// 상태는 바뀔 때마다 잠시 모았다가 저장하고(갑자기 종료돼도 잃지 않게), 종료할 때 한 번 더 저장한다.
 /// 마지막으로 닫은 창(`lastClosedWindow`)도 함께 저장해, 창이 없을 때 다시 열거나 다음에 실행할 때 그 창을 되살린다.
-/// 다른 앱의 열기 요청과 꺼낸 볼륨 처리는 `+Requests.swift`에 있다.
+/// 다른 앱의 열기 요청과 꺼낸 볼륨 처리는 `+Requests.swift`, 창 사이 탭 옮기기와 새 창으로 떼어 내기는 `+TabTransfer.swift`에 있다.
 final class WorkspaceCoordinator {
     private let store: PaneLayoutStore?
     private let favorites: FavoritesStore
@@ -27,6 +27,7 @@ final class WorkspaceCoordinator {
         self.volumes = volumes
         self.fileOperations = fileOperations
         observeUnmounts()
+        TabDragSession.handler = self
     }
 
     private static var homeURL: URL {
@@ -59,7 +60,7 @@ final class WorkspaceCoordinator {
 
     /// 주어진 상태의 창들을 띄운다. 맨 앞 창이 마지막에 key 창이 된다.
     func open(_ state: WorkspaceState, bringToFront: Bool = true) {
-        let opened = state.windows.map(makeController)
+        let opened = state.windows.map { makeController($0) }
         for controller in opened.reversed() {
             if bringToFront {
                 controller.showWindow(nil)
@@ -119,16 +120,21 @@ final class WorkspaceCoordinator {
         controller.focusActiveBrowser()
     }
 
-    private func makeController(_ state: WindowState) -> BrowserWindowController {
+    /// 창 컨트롤러를 만들어 목록에 넣는다(아직 띄우지 않는다).
+    /// `browsers`는 다른 창에서 떼어 온 탭의 탐색 화면(탭 id별)이다.
+    func makeController(_ state: WindowState, browsers: [UUID: BrowserViewController] = [:]) -> BrowserWindowController {
         let controller = BrowserWindowController(
-            state: state, favorites: favorites, volumes: volumes, fileOperations: fileOperations, searchIndex: searchIndex
+            state: state, favorites: favorites, volumes: volumes, fileOperations: fileOperations, searchIndex: searchIndex,
+            transferredBrowsers: browsers
         )
+        controller.tabTransfer = self
         controller.onStateChange = { [weak self] in
             self?.scheduleSave()
         }
         controller.onClose = { [weak self] closed in
             // 닫힌 창은 바로 저장 대상에서 뺀다. 컨트롤러는 닫기 처리가 끝날 때까지 살려 둔다.
-            self?.lastClosedWindow = closed.state
+            // 마지막 탭을 다른 창으로 옮겨 닫히는 창은 다시 열 창으로 기억하지 않는다(그 탭은 다른 창에 있다).
+            if !closed.isEmptiedByTransfer { self?.lastClosedWindow = closed.state }
             self?.controllers.removeAll { $0 === closed }
             DispatchQueue.main.async { withExtendedLifetime(closed) {} }
             self?.scheduleSave()
@@ -142,7 +148,8 @@ final class WorkspaceCoordinator {
     /// 앞에서 뒤 순서의 창 상태.
     var currentState: WorkspaceState {
         let order = NSApp.orderedWindows
-        let sorted = controllers.sorted { lhs, rhs in
+        // 마지막 탭을 내주고 닫히는 중인 창은 뺀다(그 탭은 이미 다른 창에 있다).
+        let sorted = controllers.filter { !$0.isEmptiedByTransfer }.sorted { lhs, rhs in
             let left = lhs.window.flatMap { window in order.firstIndex { $0 === window } } ?? Int.max
             let right = rhs.window.flatMap { window in order.firstIndex { $0 === window } } ?? Int.max
             return left < right

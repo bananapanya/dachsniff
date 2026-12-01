@@ -15,8 +15,10 @@ final class TabBarView: NSView {
     var onNewTab: (() -> Void)?
     /// 탭을 놓았을 때: 탭 id와 탭 사이 위치(0...탭 수, 끌고 있는 탭도 센다).
     var onDropTab: ((UUID, Int) -> Void)?
-    /// 이 창의 탭인지. 다른 창의 탭은 받지 않는다.
+    /// 받을 수 있는 탭인지(이 창의 탭, 또는 옮겨 올 수 있는 다른 창의 탭).
     var canAcceptTab: ((UUID) -> Bool)?
+    /// 탭의 오른쪽 클릭 메뉴.
+    var menuForTab: ((UUID) -> NSMenu?)?
     /// 탭 위에 파일을 놓았을 때: 놓은 파일, 탭 id, 복사·이동. 넣을 폴더는 그 탭의 폴더다.
     var onDropFiles: ((_ urls: [URL], _ tabID: UUID, _ intent: TransferIntent) -> Void)?
 

@@ -39,6 +39,8 @@ enum DebugSnapshotScenario: String {
     case systemMenus = "system-menus"
     /// 7단계: 설정 창(실제 연결, 읽기만), 열기 요청(폴더 열기·Finder에서 보기), 마지막 창 닫은 뒤 다시 열기.
     case systemApp = "system-app"
+    /// 탭 끌기: 칸 내용 영역에 놓아 분할·옮기기, 다른 창으로 옮기기, 새 창으로 떼어 내기, 탭 문맥 메뉴(`DebugTabDragScenario`).
+    case tabDrag = "tab-drag"
 
     /// 띄울 작업 공간. `start`는 첫 탭의 폴더다(파일 작업 시나리오는 무시하고 임시 폴더를 쓴다).
     func workspace(start: URL) -> WorkspaceState {
@@ -57,6 +59,8 @@ enum DebugSnapshotScenario: String {
             return WorkspaceState(windows: [WindowState(layout: layout)])
         case .single, .commands, .commandsClose:
             return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: start))])
+        case .tabDrag:
+            return DebugTabDragScenario.workspace()
         case .threePanes:
             return WorkspaceState(windows: [WindowState(layout: threePaneLayout(start: start), sidebarWidth: 230)])
         case .sidebarHidden:
@@ -75,6 +79,8 @@ enum DebugSnapshotScenario: String {
             DebugViewScenario.run(self, on: controller, done: done)
         case .systemMenus, .systemApp:
             DebugSystemScenario.run(self, on: controller, done: done)
+        case .tabDrag:
+            DebugTabDragScenario.run(on: controller, done: done)
         default:
             perform(on: controller)
             done()

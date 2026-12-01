@@ -3,8 +3,9 @@ import DachsniffCore
 
 // MARK: - 탭 끌어 놓기 받기
 //
-// 같은 막대 안에서 놓으면 순서를 바꾸고, 다른 칸의 막대에 놓으면 그 칸으로 옮긴다.
-// 실제 변경은 창이 모델에 한다(`PaneLayout.dropTab`). 여기서는 놓을 위치만 계산해 알린다.
+// 같은 막대 안에서 놓으면 순서를 바꾸고, 다른 칸·다른 창의 막대에 놓으면 그 칸으로 옮긴다.
+// 실제 변경은 창이 모델에 한다(같은 창은 `PaneLayout.dropTab`, 다른 창의 탭은 `WorkspaceCoordinator`가 옮김).
+// 여기서는 놓을 위치만 계산해 알린다.
 // 탭이 아니라 파일을 끌어오면 `+FileDrop.swift`가 받는다.
 
 extension TabBarView {
@@ -44,13 +45,9 @@ extension TabBarView {
         return .move
     }
 
-    /// 이 창의 탭을 끌고 있으면 그 id.
+    /// 받을 수 있는 탭(이 창의 탭, 또는 다른 창의 탭)을 끌고 있으면 그 id.
     private func draggedTabID(_ info: NSDraggingInfo) -> UUID? {
-        guard info.draggingSource is TabItemView,
-              let value = info.draggingPasteboard.string(forType: TabItemView.dragType),
-              let id = UUID(uuidString: value),
-              canAcceptTab?(id) ?? false
-        else { return nil }
+        guard let id = TabItemView.draggedTabID(info), canAcceptTab?(id) ?? false else { return nil }
         return id
     }
 

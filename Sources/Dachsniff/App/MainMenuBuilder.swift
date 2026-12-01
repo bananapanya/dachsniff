@@ -163,6 +163,7 @@ struct MainMenuBuilder {
         menu.addItem(item("다음 탭", #selector(BrowserWindowController.showNextBrowserTab(_:)), Key.tab, .control))
         menu.addItem(item("이전 탭", #selector(BrowserWindowController.showPreviousBrowserTab(_:)), Key.tab, [.control, .shift]))
         menu.addItem(tabNumberItem())
+        menu.addItem(item("탭을 새 창으로 옮기기", #selector(BrowserWindowController.moveActiveTabToNewWindow(_:))))
         menu.addItem(.separator())
         menu.addItem(item("모두 앞으로 가져오기", #selector(NSApplication.arrangeInFront(_:))))
         return menu

@@ -14,9 +14,7 @@ final class DebugDraggingInfo: NSObject, NSDraggingInfo {
     ///   - mask: 끌어온 쪽이 허락한 동작. ⌥를 누르면 시스템이 `.copy`만 남긴다.
     ///   - source: 끌기를 시작한 객체(이 앱의 목록이면 그 표, 다른 앱이면 nil).
     init(urls: [URL], location: NSPoint, mask: NSDragOperation, source: AnyObject?, window: NSWindow?) {
-        let name = NSPasteboard.Name("local.dachsniff.snapshot-drag.\(ProcessInfo.processInfo.processIdentifier)")
-        draggingPasteboard = NSPasteboard(name: name)
-        draggingPasteboard.clearContents()
+        draggingPasteboard = Self.pasteboard()
         draggingPasteboard.writeObjects(urls.map { $0 as NSURL })
         draggingLocation = location
         draggingSourceOperationMask = mask
@@ -25,10 +23,30 @@ final class DebugDraggingInfo: NSObject, NSDraggingInfo {
         super.init()
     }
 
+    /// 탭 끌기. 실제 끌기처럼 클립보드에는 탭 형식(탭 id)만 올린다. `source`는 끌기 시작한 탭 뷰다.
+    init(tabID: UUID, location: NSPoint, source: TabItemView?, window: NSWindow?) {
+        draggingPasteboard = Self.pasteboard()
+        draggingPasteboard.setString(tabID.uuidString, forType: TabItemView.dragType)
+        draggingLocation = location
+        draggingSourceOperationMask = .move
+        self.source = source
+        self.window = window
+        super.init()
+    }
+
+    private static func pasteboard() -> NSPasteboard {
+        let pasteboard = NSPasteboard(name: pasteboardName)
+        pasteboard.clearContents()
+        return pasteboard
+    }
+
+    private static var pasteboardName: NSPasteboard.Name {
+        NSPasteboard.Name("local.dachsniff.snapshot-drag.\(ProcessInfo.processInfo.processIdentifier)")
+    }
+
     /// 끌기 클립보드를 놓아 준다(종료할 때).
     static func releasePasteboard() {
-        let name = NSPasteboard.Name("local.dachsniff.snapshot-drag.\(ProcessInfo.processInfo.processIdentifier)")
-        NSPasteboard(name: name).releaseGlobally()
+        NSPasteboard(name: pasteboardName).releaseGlobally()
     }
 
     var draggingDestinationWindow: NSWindow? { window }

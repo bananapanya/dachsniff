@@ -54,6 +54,22 @@ extension PaneLayout {
         return newPane.id
     }
 
+    /// 다른 창에서 온 탭(같은 id)으로 `paneID` 옆에 새 칸을 만든다. 새 칸은 활성이 된다.
+    /// 칸이 없거나 같은 id의 탭이 이미 이 레이아웃에 있으면 아무것도 바꾸지 않고 nil.
+    @discardableResult
+    public mutating func splitPane(
+        _ paneID: UUID,
+        axis: SplitAxis,
+        placement: PanePlacement = .after,
+        insertingTab tab: PaneTab
+    ) -> UUID? {
+        guard pane(id: paneID) != nil, self.tab(id: tab.id) == nil else { return nil }
+        let newPane = Pane(tab: tab)
+        insert(newPane, beside: paneID, axis: axis, placement: placement)
+        activePaneID = newPane.id
+        return newPane.id
+    }
+
     private mutating func insert(_ newPane: Pane, beside paneID: UUID, axis: SplitAxis, placement: PanePlacement) {
         if let parent = parentSplit(of: paneID), parent.axis == axis {
             root.modifySplit(parent.id) { split in

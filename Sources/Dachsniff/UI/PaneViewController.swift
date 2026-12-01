@@ -1,15 +1,15 @@
 import AppKit
 import DachsniffCore
 
-/// 분할 트리의 칸 하나: 탭 막대와, 선택된 탭의 탐색 화면.
+/// 분할 트리의 칸 하나: 탭 막대와, 선택된 탭의 탐색 화면(`PaneContentDropView` 안).
 ///
 /// 탐색 화면(`BrowserViewController`)은 탭 id로 `PaneAreaViewController`가 갖고 있다.
 /// 탭을 다른 칸으로 옮겨도 이력·선택·스크롤 위치가 남게 하기 위해서다. 칸은 받은 화면을 보여 주기만 한다.
 final class PaneViewController: NSViewController {
     let paneID: UUID
     let tabBar = TabBarView()
-
-    private let contentView = NSView()
+    /// 선택된 탭의 탐색 화면을 담고, 끌어 온 탭을 받는 곳(분할·옮기기).
+    let contentView = PaneContentDropView()
     private weak var shownBrowser: BrowserViewController?
 
     init(paneID: UUID) {
@@ -62,7 +62,7 @@ final class PaneViewController: NSViewController {
         browserView.translatesAutoresizingMaskIntoConstraints = true
         browserView.autoresizingMask = [.width, .height]
         browserView.frame = contentView.bounds
-        contentView.addSubview(browserView)
+        contentView.addContent(browserView)
         shownBrowser = browser
     }
 }

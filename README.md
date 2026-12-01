@@ -29,9 +29,11 @@ open build/Dachsniff.app
 | `FileItemSorter` | 정렬 (폴더 우선) |
 | `NavigationHistory` | 뒤로/앞으로 이력 |
 | `PathResolver` | 입력 경로 검증·변환 |
-| `PaneLayout` (`Pane`, `PaneSplit`, `PaneNode`, `PaneTab`) | 창 하나의 N분할 트리, 칸마다의 탭, 활성 칸, 분할 비율 |
+| `PaneLayout` (`Pane`, `PaneSplit`, `PaneNode`, `PaneTab`) | 창 하나의 N분할 트리, 칸마다의 탭, 활성 칸, 분할 비율. 탭을 칸 내용 영역에 놓기(`+TabDrop`), 창 사이 탭 주고받기(`+Transfer`: 같은 id로 떼기·넣기) |
 | `WorkspaceState`, `WindowState`, `PaneLayoutStore` | 모든 창의 배치·사이드바·창 위치 저장/복원, 사라진 폴더는 홈으로 |
 | `PaneGeometry` | 분할 비율 ↔ 포인트, 탭을 놓을 위치 계산 |
+| `PaneDropZone` | 탭을 칸 내용 영역에 끌어 놓을 자리(가장 가까운 변의 바깥 28% 띠면 그쪽, 아니면 가운데)와 표시할 사각형 |
+| `TearOffPlacement` | 창 밖으로 떼어 낸 창의 위치(잡은 탭이 커서 아래, 화면의 보이는 영역 안으로) |
 | `FavoritesStore` | 즐겨찾기 저장/복원 |
 | `VolumeLister`, `VolumeInfo` | 마운트된 볼륨 목록 |
 | `ColumnLayout` | 목록 컬럼 표시·순서·너비·정렬(보기 설정의 `listColumns`) |
@@ -65,7 +67,7 @@ open build/Dachsniff.app
 | `SearchSettingsStore`, `IndexStatusText` | 퀵서치 제외 폴더(설정 창과 색인이 같이 쓰는 저장소 하나, 4단계 키에서 옮김), 색인 상태 문구 |
 | `WorkspaceState.lastClosedWindow` | 마지막으로 닫은 창(창이 없을 때 다시 열기, 다음 실행 때 복원) |
 | `Sources/Dachsniff/App` | 앱 시작, 메인 메뉴 |
-| `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 마지막으로 닫은 창 다시 열기, 퀵서치·열기 요청·서버 연결의 폴더를 맨 앞 창에 열기, 해제된 볼륨을 보던 탭을 홈으로(`+Requests`) |
+| `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 마지막으로 닫은 창 다시 열기, 퀵서치·열기 요청·서버 연결의 폴더를 맨 앞 창에 열기, 해제된 볼륨을 보던 탭을 홈으로(`+Requests`), 창 사이 탭 옮기기·새 창으로 떼어 내기(`+TabTransfer`) |
 | `AppCommandRouter` | 앱 전체 명령: 열기 요청(폴더 열기·Finder에서 보기, 준비 전 요청은 모아 둠), 다시 열기(Dock·활성화·전역 단축키), 전역 단축키, 설정 창, 서버에 연결 |
 | `MainMenuBuilder` (`+FileGo`), `FileMenuController` | 메인 메뉴. 파일 메뉴의 다음으로 열기·공유·태그는 메뉴가 열릴 때 활성 칸의 선택으로 채운다 |
 | `Sources/Dachsniff/Services` | 설정, 외부 앱 실행, Quick Look, 볼륨 감시(`VolumeMonitor`), 퀵서치 색인, Spotlight |
@@ -82,13 +84,15 @@ open build/Dachsniff.app
 | `VolumeEjector`, `VolumeEjectCommand`, `ServerConnector` | 볼륨 꺼내기(실패하면 한국어 설명), 서버 주소 열기와 마운트 기다리기 |
 | `OpenRequestHandler`, `HotKeyController` (`GlobalHotKey`), `LaunchAtLoginService`, `DefaultFileViewerService` | 열기 요청 받기, 전역 단축키 등록, 로그인 시 실행, 기본 파일 뷰어 |
 | `Sources/Dachsniff/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 보기 방식 화면, 경로 바, 검색 막대, 퀵서치 창 |
-| `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적 |
+| `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적, 탐색 화면 만들기·연결(`+Browsers`), 탭 끌어 놓기와 창 사이 주고받기(`+TabTransfer`), 탭 문맥 메뉴(`+TabMenu`) |
 | `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
 | `SidebarViewController` | 사이드바(즐겨찾기·위치) 표시와 선택 |
 | `PaneAreaViewController` | 분할 트리를 중첩 분할 뷰로 그림. 탭 id별 탐색 화면을 살려 둠 |
 | `PaneSplitView` | 분할 노드 하나. 비율대로 배치, 구분선 끌기를 모델에 알림 |
 | `PaneViewController` | 칸 하나: 탭 막대 + 선택된 탭의 탐색 화면 |
-| `TabBarView`, `TabItemView` | 탭 막대와 탭: 선택, 닫기, 끌어서 순서 바꾸기·다른 칸으로 옮기기 |
+| `PaneContentDropView`, `PaneDropOverlayView` | 칸 내용 영역: 끌어 온 탭의 놓을 자리 표시(반투명 강조색, 흐려지며 나타나고 자리 사이를 미끄러짐)와 받기. 탭 형식만 받고 파일 끌기는 안쪽 화면이 받는다 |
+| `TabBarView`, `TabItemView` (`+Drag`) | 탭 막대와 탭: 선택, 닫기, 문맥 메뉴, 끌어서 순서 바꾸기·다른 칸·다른 창으로 옮기기 |
+| `TabDragSession` | 받는 곳 없이 끝난 탭 끌기: 탐색 창 밖이면 새 창으로 떼어 내기(Esc 취소는 무시) |
 | `BrowserViewController` | 탐색 화면 하나(경로 바 + 보기 방식 화면 + 상태). 탭 하나가 이 컨트롤러 하나. 화면과는 `PaneContentView`로만 이야기한다 |
 | `BrowserViewController+ViewMode`, `+ViewMenu`, `+Loading` | 보기 방식 전환·폴더별 보기 기억 적용, 보기 메뉴 명령과 검사, 폴더 읽기와 실시간 갱신 |
 | `BrowserStatusBar` | 맨 아래 줄: 왼쪽은 항목 수·선택·크기, 오른쪽은 볼륨과 남은 공간(백그라운드에서 읽음) |
@@ -153,6 +157,8 @@ open build/Dachsniff.app
 | 칸 닫기 | ⌃⌘W |
 | 다음 칸 / 이전 칸 | ⌥⌘→ / ⌥⌘← |
 | 칸 크기 균등하게 | ⌥⌘= |
+| 탭을 분할해 옮기기 | 탭을 칸 내용 영역의 가장자리로 끌기, 탭 문맥 메뉴(오른쪽·아래) |
+| 탭을 새 창으로 옮기기 (창의 탭이 둘 이상일 때) | 윈도우 메뉴, 탭 문맥 메뉴, 탭을 창 밖으로 끌기 |
 | 새 폴더 (만든 뒤 바로 이름 변경) | ⇧⌘N, 문맥 메뉴 |
 | 이름 변경 | F2, 이미 선택된 이름을 천천히 다시 클릭, 문맥 메뉴 (Return은 열기) |
 | 복제 | ⌘D |
@@ -190,7 +196,13 @@ open build/Dachsniff.app
 - 넣지 않은 이동 목적지: 최근 사용(⇧⌘F), 네트워크(⇧⌘K), 공유 폴더(⇧⌘S), 최근 사용한 폴더. 단축키는 비워 둔다.
 - 전역 단축키는 기본값이 없다. 다른 앱과 겹치면 등록하지 않고 설정 창에 이유를 보인다.
 
-탭은 끌어서 순서를 바꾸고, 다른 칸의 탭 막대에 놓으면 그 칸으로 옮긴다. 칸 사이 구분선은 끌어서 크기를 바꾼다.
+탭은 끌어서 순서를 바꾸고, 다른 칸이나 다른 창의 탭 막대에 놓으면 그 자리로 옮긴다. 칸의 내용 영역(탭 막대 아래)으로 끌면
+놓을 자리가 반투명하게 보인다. 가장자리(가장 가까운 변의 바깥 28% 띠)에 놓으면 그쪽 절반에 새 칸을 만들어 탭을 옮기고(VS Code와 같다),
+가운데에 놓으면 그 칸의 끝으로 옮긴다. 자기 칸의 가운데나, 칸의 유일한 탭을 자기 칸에 놓는 것처럼 바뀌는 것이 없으면 표시하지 않는다.
+탐색 창 밖에서 놓으면 그 탭만 가진 새 창이 된다(원래 창 크기, 잡은 탭이 커서 아래). 창의 탭이 하나뿐이면 그 창이 그 자리로 옮겨 간다.
+탐색 창 안의 받지 않는 곳에 놓거나 Esc로 취소하면 아무 일도 없다. 옮긴 탭은 이력·선택·스크롤 위치·보기 방식이 그대로이고,
+마지막 탭을 내준 창은 닫힌다. 탭을 오른쪽 클릭하면 탭 닫기, 다른 탭 닫기(같은 칸), 새 창으로 옮기기, 오른쪽·아래로 분할해 옮기기가 있다.
+칸 사이 구분선은 끌어서 크기를 바꾼다.
 
 창에는 따로 된 제목 줄이 없다. 사이드바가 창 맨 위까지 오고, 맨 위 칸들의 탭 막대가 제목 줄 자리에 있다. 탭 막대의 빈 곳을 끌면
 창이 움직이고, 두 번 누르면 새 탭이다. 사이드바를 접으면 맨 왼쪽 탭 막대는 창 단추만큼 비켜 선다. 창 제목(지금 폴더 이름)은

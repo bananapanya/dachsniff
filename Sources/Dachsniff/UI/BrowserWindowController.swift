@@ -5,7 +5,8 @@ import DachsniffCore
 ///
 /// 흐름: 사용자 동작 → `update`로 모델을 바꿈 → `PaneAreaViewController.render`가 뷰를 모델에 맞춤.
 /// 메뉴 명령은 `BrowserWindowController+Commands.swift`, 활성 칸 추적은 `+Focus.swift`,
-/// 탭·사이드바에 파일을 놓는 처리는 `+FileDrop.swift`에 있다.
+/// 탭·사이드바에 파일을 놓는 처리는 `+FileDrop.swift`, 탐색 화면 만들기·연결은 `+Browsers.swift`,
+/// 탭 끌어 놓기(분할, 다른 창으로 옮기기, 새 창으로 떼어 내기)와 탭 문맥 메뉴는 `+TabTransfer.swift`·`+TabMenu.swift`에 있다.
 final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private static let defaultContentSize = NSSize(width: 1100, height: 680)
 
@@ -13,6 +14,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     var onStateChange: (() -> Void)?
     /// 창이 닫힐 때.
     var onClose: ((BrowserWindowController) -> Void)?
+    /// 다른 창과 탭을 주고받는 곳(모든 창을 아는 `WorkspaceCoordinator`).
+    weak var tabTransfer: TabTransferRouting?
+    /// 마지막 탭을 다른 창으로 옮겨 곧 닫히는 창. 레이아웃에는 그 탭이 남아 있으므로 다시 그리지 않고,
+    /// "마지막으로 닫은 창"으로도 기억하지 않는다.
+    var isEmptiedByTransfer = false
 
     private(set) var layout: PaneLayout
     let favorites: FavoritesStore
@@ -34,7 +40,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         favorites: FavoritesStore,
         volumes: VolumeMonitor,
         fileOperations: FileOperationCoordinator,
-        searchIndex: SearchIndexService? = nil
+        searchIndex: SearchIndexService? = nil,
+        transferredBrowsers: [UUID: BrowserViewController] = [:]
     ) {
         layout = state.layout
         self.favorites = favorites
@@ -80,6 +87,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         window.setContentSize(Self.defaultContentSize)
         window.minSize = NSSize(width: 600, height: 360)
         placeWindow(window, frame: state.frame)
+        // 다른 창에서 떼어 온 탭은 탐색 화면을 그대로 이어 쓴다(이력·선택·스크롤 위치).
+        for (tabID, browser) in transferredBrowsers {
+            adoptBrowser(browser, forTab: tabID)
+        }
         modelDidChange()
     }
 
@@ -115,6 +126,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// 그리는 중에 모델이 또 바뀌면(탐색 화면이 처음 뜨며 위치를 알릴 때) 끝난 뒤 한 번 더 그린다.
     private func modelDidChange() {
+        guard !isEmptiedByTransfer else { return }
         guard !isRendering else {
             needsRenderAgain = true
             return
@@ -152,29 +164,21 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         paneArea.onCloseTab = { [weak self] tabID in self?.closeTab(tabID) }
         paneArea.onNewTab = { [weak self] paneID in self?.newTab(inPane: paneID) }
         paneArea.onDropTab = { [weak self] tabID, paneID, index in
-            self?.update { $0.dropTab(tabID, onPane: paneID, insertionIndex: index) }
-            self?.focusActiveBrowser()
+            self?.dropTab(tabID, on: .tabBar(paneID: paneID, index: index))
         }
+        paneArea.canDropTabOnContent = { [weak self] tabID, paneID, zone in
+            self?.canDropTab(tabID, on: .content(paneID: paneID, zone: zone)) ?? false
+        }
+        paneArea.onDropTabOnContent = { [weak self] tabID, paneID, zone in
+            self?.dropTab(tabID, on: .content(paneID: paneID, zone: zone)) ?? false
+        }
+        paneArea.menuForTab = { [weak self] tabID in self?.tabContextMenu(for: tabID) }
         paneArea.onResizeSplit = { [weak self] splitID, fractions in
             self?.update { $0.setFractions(fractions, forSplit: splitID) }
         }
         paneArea.canAcceptTab = { [weak self] tabID in
-            self?.layout.tab(id: tabID) != nil
+            self?.canAcceptTab(tabID) ?? false
         }
-    }
-
-    private func makeBrowser(for tab: PaneTab) -> BrowserViewController {
-        let tabID = tab.id
-        let browser = BrowserViewController(startURL: tab.url)
-        browser.fileOperations = fileOperations
-        browser.searchIndex = searchIndex
-        browser.onNavigate = { [weak self] url in self?.tab(tabID, didNavigateTo: url) }
-        browser.onOpenInNewTab = { [weak self] url in self?.openInNewTab(url, besideTab: tabID) }
-        browser.onOpenInSplit = { [weak self] url in self?.openInSplit(url, besideTab: tabID) }
-        browser.onAddToFavorites = { [weak self] url in self?.favorites.add(url) }
-        browser.canAddToFavorites = { [weak self] url in self?.favorites.canAdd(url) ?? false }
-        browser.volumeProvider = { [weak self] in self?.sidebar.volumeMonitor.volumes ?? [] }
-        return browser
     }
 
     private func bindSidebar() {
@@ -235,27 +239,6 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             $0.addTab(url: pane.selectedTab.url, toPane: paneID)
             $0.activatePane(paneID)
         }
-        focusActiveBrowser()
-    }
-
-    private func tab(_ tabID: UUID, didNavigateTo url: URL) {
-        guard let current = layout.tab(id: tabID)?.url,
-              current.standardizedFileURL.path != url.standardizedFileURL.path else { return }
-        update { $0.updateTabURL(tabID, to: url) }
-    }
-
-    private func openInNewTab(_ url: URL, besideTab tabID: UUID) {
-        guard let pane = layout.pane(containingTab: tabID) else { return }
-        update {
-            $0.addTab(url: url, toPane: pane.id)
-            $0.activatePane(pane.id)
-        }
-        focusActiveBrowser()
-    }
-
-    private func openInSplit(_ url: URL, besideTab tabID: UUID) {
-        guard let pane = layout.pane(containingTab: tabID) else { return }
-        update { $0.splitPane(pane.id, axis: .sideBySide, url: url) }
         focusActiveBrowser()
     }
 
