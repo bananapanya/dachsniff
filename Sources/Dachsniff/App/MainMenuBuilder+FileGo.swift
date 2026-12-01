@@ -3,7 +3,7 @@ import DachsniffCore
 
 // MARK: - 파일 메뉴와 이동 메뉴
 //
-// 단축키는 Finder를 따르되, 이 앱이 이미 정한 단축키와 겹치면 이 앱의 것을 지킨다(README의 단축키 표).
+// 단축키는 Finder를 따르되, 이 앱이 이미 정한 단축키와 겹치면 이 앱의 것을 지킨다(docs/SHORTCUTS.md).
 // - ⌘I 정보 가져오기, ⌃⌘I 요약 정보 가져오기(⌃를 누르면 보임), ⌘E 꺼내기, ⌘K 서버에 연결: Finder와 같다.
 // - 이동: ⇧⌘O 문서, ⇧⌘D 데스크탑, ⌥⌘L 다운로드, ⇧⌘H 홈, ⇧⌘C 컴퓨터, ⇧⌘I iCloud Drive, ⇧⌘A 응용 프로그램,
 //   ⇧⌘U 유틸리티, ⇧⌘G 폴더로 이동(경로 입력과 같은 자동완성 입력란). 모두 Finder와 같고 겹치는 것이 없다.
@@ -31,7 +31,7 @@ extension MainMenuBuilder {
         let summary = item("요약 정보 가져오기", #selector(BrowserViewController.getSummaryInfo(_:)), "i", [.command, .control])
         summary.isAlternate = true
         menu.addItem(summary)
-        // Return은 열기라(README) 이름 변경은 F2다. 이미 선택된 이름을 천천히 다시 눌러도 된다.
+        // Return은 열기라(docs/SHORTCUTS.md) 이름 변경은 F2다. 이미 선택된 이름을 천천히 다시 눌러도 된다.
         menu.addItem(item("이름 변경", #selector(BrowserViewController.renameSelectedItem(_:)), Key.f2, []))
         menu.addItem(item("복제", #selector(BrowserViewController.duplicateSelectedItems(_:)), "d"))
         menu.addItem(item("가상본 만들기", #selector(BrowserViewController.makeAliasOfSelectedItems(_:)), "a", [.command, .control]))

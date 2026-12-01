@@ -10,7 +10,7 @@ import DachsniffCore
 /// - `public.folder`의 Launch Services 기본 앱(`NSWorkspace.setDefaultApplication`): 다른 앱이나 `open` 명령이
 ///   폴더를 열 때(`NSWorkspace.open(folderURL)`) 어느 앱으로 열지 정한다.
 ///
-/// 바꾸지 못하는 것(README "동등이 불가능한 것"): 데스크탑 아이콘과 Dock의 Finder 아이콘은 Finder 프로세스가 맡고,
+/// 바꾸지 못하는 것(docs/ROADMAP.md "동등이 불가능한 것"): 데스크탑 아이콘과 Dock의 Finder 아이콘은 Finder 프로세스가 맡고,
 /// Finder에 직접 Apple 이벤트를 보내거나 Finder를 이름으로 실행하는 앱, "Finder에서 보기"를 자체 구현한 앱은 계속 Finder로 간다.
 /// Finder는 항상 실행 중이다. 이 설정으로 끌 수 없다.
 /// 폴더 기본 앱 지정은 시스템이 확인 창을 띄울 수 있다(이 환경에서는 확인하지 못했다).
