@@ -40,8 +40,8 @@ final class DefaultsTerminalSettings: TerminalSettingsControlling {
     }
 }
 
-/// 검색 탭의 실제 연결: 앱에 하나인 퀵서치 색인(`SearchIndexService`). 제외 폴더는 색인이 쓰는 저장소
-/// (`SearchSettingsStore`) 하나에만 있고, 바꾸면 색인이 바로 새 설정으로 다시 만들어진다.
+/// 검색 탭의 실제 연결: 앱에 하나인 퀵서치 색인(`SearchIndexService`). 제외 폴더와 볼륨 색인 켜기는 색인이 쓰는 저장소
+/// (`SearchSettingsStore`) 하나에만 있다. 제외 폴더를 바꾸면 색인이 새 설정으로 다시 만들어지고, 볼륨 켜기는 볼륨만 넣고 뺀다.
 final class SearchSettingsBinding: SearchSettingsControlling {
     var onIndexStatusChange: (() -> Void)?
 
@@ -54,7 +54,20 @@ final class SearchSettingsBinding: SearchSettingsControlling {
     }
 
     var indexStatusText: String { IndexStatusText.describe(index.status) }
+    var indexedVolumesText: String? {
+        IndexStatusText.indexedVolumes(index.status, name: index.volumeDisplayName(forPath:))
+    }
     var excludedFolders: [URL] { index.excludedFolders }
+
+    var indexesExternalVolumes: Bool {
+        get { index.indexesExternalVolumes }
+        set { index.indexesExternalVolumes = newValue }
+    }
+
+    var indexesNetworkVolumes: Bool {
+        get { index.indexesNetworkVolumes }
+        set { index.indexesNetworkVolumes = newValue }
+    }
 
     func addExcludedFolder(_ folder: URL) -> Bool { index.addExcludedFolder(folder) }
     func removeExcludedFolder(_ folder: URL) { index.removeExcludedFolder(folder) }

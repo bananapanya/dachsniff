@@ -1,11 +1,13 @@
 import Foundation
 
-/// 퀵서치 색인에서 뺄 폴더 목록. 저장 위치(UserDefaults)를 주입받는다.
+/// 퀵서치 색인 설정: 뺄 폴더 목록과 볼륨 색인 켜기(`VolumeIndexPolicy`). 저장 위치(UserDefaults)를 주입받는다.
 ///
 /// 경로는 표준화(`..`·끝 `/` 정리)해서 저장한다. 이미 제외된 폴더 안의 폴더는 추가하지 않고,
 /// 상위 폴더를 추가하면 그 안에 있던 항목은 정리한다. 조회는 폴더 경계로 비교한다(`/a/b`는 `/a/bc`를 포함하지 않는다).
 public final class SearchSettingsStore {
     private static let key = "search.excludedFolders"
+    private static let externalVolumesKey = "search.indexesExternalVolumes"
+    private static let networkVolumesKey = "search.indexesNetworkVolumes"
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults) {
@@ -58,5 +60,24 @@ public final class SearchSettingsStore {
     public func isExcluded(_ url: URL) -> Bool {
         let path = Self.normalized(url)
         return paths.contains { Self.contains($0, path) }
+    }
+
+    // MARK: - 볼륨
+
+    /// "외장 볼륨 색인": 시동 디스크가 아닌 로컬 볼륨을 색인한다. 기본 켬.
+    public var indexesExternalVolumes: Bool {
+        get { defaults.object(forKey: Self.externalVolumesKey) as? Bool ?? VolumeIndexPolicy().indexesExternalVolumes }
+        set { defaults.set(newValue, forKey: Self.externalVolumesKey) }
+    }
+
+    /// "네트워크 볼륨 색인": 연결된 네트워크 볼륨을 색인한다. 기본 끔.
+    public var indexesNetworkVolumes: Bool {
+        get { defaults.object(forKey: Self.networkVolumesKey) as? Bool ?? VolumeIndexPolicy().indexesNetworkVolumes }
+        set { defaults.set(newValue, forKey: Self.networkVolumesKey) }
+    }
+
+    /// 두 켜기를 묶은 정책.
+    public var volumeIndexPolicy: VolumeIndexPolicy {
+        VolumeIndexPolicy(indexesExternalVolumes: indexesExternalVolumes, indexesNetworkVolumes: indexesNetworkVolumes)
     }
 }

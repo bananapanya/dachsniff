@@ -15,6 +15,10 @@ public struct VolumeInfo: Equatable {
     public let totalCapacity: Int64?
     /// 바이트. 지울 수 있는 캐시 등을 포함한 "사용 가능" 용량(Finder 표시와 같은 기준).
     public let availableCapacity: Int64?
+    /// 읽기 전용으로 마운트됐는지(디스크 이미지 등).
+    public let isReadOnly: Bool
+    /// Time Machine 백업 디스크인지(`TimeMachineVolume`). 로컬 볼륨만 확인한다.
+    public let isTimeMachineBackup: Bool
 
     public init(
         url: URL,
@@ -25,7 +29,9 @@ public struct VolumeInfo: Equatable {
         isInternal: Bool = true,
         isLocal: Bool = true,
         totalCapacity: Int64? = nil,
-        availableCapacity: Int64? = nil
+        availableCapacity: Int64? = nil,
+        isReadOnly: Bool = false,
+        isTimeMachineBackup: Bool = false
     ) {
         self.url = url
         self.name = name
@@ -36,6 +42,8 @@ public struct VolumeInfo: Equatable {
         self.isLocal = isLocal
         self.totalCapacity = totalCapacity
         self.availableCapacity = availableCapacity
+        self.isReadOnly = isReadOnly
+        self.isTimeMachineBackup = isTimeMachineBackup
     }
 
     public var isNetwork: Bool { !isLocal }
@@ -47,6 +55,7 @@ public struct VolumeLister {
         .volumeLocalizedNameKey, .volumeNameKey, .volumeIsRootFileSystemKey, .volumeIsBrowsableKey,
         .volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsInternalKey, .volumeIsLocalKey,
         .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey,
+        .volumeIsReadOnlyKey,
     ]
 
     public init() {}
@@ -57,7 +66,8 @@ public struct VolumeLister {
             includingResourceValuesForKeys: Self.keys,
             options: [.skipHiddenVolumes]
         ) ?? []
-        return Self.ordered(urls.compactMap(makeVolume))
+        let backups = TimeMachineVolume.Checker()
+        return Self.ordered(urls.compactMap { makeVolume($0, backups: backups) })
     }
 
     /// 시동 볼륨, 로컬 볼륨, 네트워크 볼륨 순. 같은 종류 안에서는 이름순.
@@ -69,23 +79,28 @@ public struct VolumeLister {
         }
     }
 
-    private func makeVolume(_ url: URL) -> VolumeInfo? {
+    private func makeVolume(_ url: URL, backups: TimeMachineVolume.Checker) -> VolumeInfo? {
         guard let values = try? url.resourceValues(forKeys: Set(Self.keys)) else { return nil }
         // 숨김 옵션을 빠져나온 시스템 볼륨(탐색 불가)도 Finder처럼 뺀다.
         if values.volumeIsBrowsable == false { return nil }
 
         let available = values.volumeAvailableCapacityForImportantUsage
             ?? values.volumeAvailableCapacity.map(Int64.init)
+        let isBoot = values.volumeIsRootFileSystem ?? (url.path == "/")
+        let isLocal = values.volumeIsLocal ?? true
         return VolumeInfo(
             url: url,
             name: values.volumeLocalizedName ?? values.volumeName ?? url.lastPathComponent,
-            isBoot: values.volumeIsRootFileSystem ?? (url.path == "/"),
+            isBoot: isBoot,
             isEjectable: values.volumeIsEjectable ?? false,
             isRemovable: values.volumeIsRemovable ?? false,
             isInternal: values.volumeIsInternal ?? false,
-            isLocal: values.volumeIsLocal ?? true,
+            isLocal: isLocal,
             totalCapacity: values.volumeTotalCapacity.map(Int64.init),
-            availableCapacity: available
+            availableCapacity: available,
+            isReadOnly: values.volumeIsReadOnly ?? false,
+            // 네트워크 볼륨은 묻지 않는다(응답 없는 서버에서 더 멈추지 않게). 네트워크 백업은 디스크 이미지로 붙어 로컬 볼륨으로 보인다.
+            isTimeMachineBackup: !isBoot && isLocal && backups.isBackupDestination(url)
         )
     }
 }

@@ -1,9 +1,12 @@
 import AppKit
 
-/// "검색" 탭: 색인 상태, 제외 폴더, 색인 다시 만들기.
+/// "검색" 탭: 색인 상태, 볼륨 색인 켜기(외장·네트워크), 제외 폴더, 색인 다시 만들기.
 final class SearchSettingsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     private let search: SearchSettingsControlling
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
+    private let externalCheckbox = NSButton(checkboxWithTitle: "외장 볼륨 색인", target: nil, action: nil)
+    private let networkCheckbox = NSButton(checkboxWithTitle: "네트워크 볼륨 색인", target: nil, action: nil)
+    private let volumesLabel = SettingsUI.note("")
     private let tableView = NSTableView()
     private let removeButton = NSButton(title: "−", target: nil, action: nil)
     private var folders: [URL] = []
@@ -29,6 +32,8 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
         let statusRow = NSStackView(views: [statusTitle, statusLabel, rebuild])
         statusRow.spacing = 10
         statusRow.alignment = .firstBaseline
+
+        let volumes = makeVolumeSection()
 
         let heading = NSTextField(labelWithString: "색인에서 제외할 폴더")
         heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
@@ -63,11 +68,12 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
         let buttons = NSStackView(views: [add, removeButton])
         buttons.spacing = 0
 
-        let stack = NSStackView(views: [statusRow, heading, note, scroll, buttons])
+        let stack = NSStackView(views: [statusRow, volumes, heading, note, scroll, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        stack.setCustomSpacing(22, after: statusRow)
+        stack.setCustomSpacing(18, after: statusRow)
+        stack.setCustomSpacing(22, after: volumes)
         stack.setCustomSpacing(2, after: heading)
         stack.setCustomSpacing(4, after: scroll)
         view = SettingsUI.container(stack, width: 520)
@@ -78,8 +84,37 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
         }
     }
 
+    /// 볼륨 켜기 두 개와 그 설명, 지금 색인한 볼륨.
+    private func makeVolumeSection() -> NSView {
+        for checkbox in [externalCheckbox, networkCheckbox] {
+            checkbox.target = self
+            checkbox.action = #selector(volumeToggleChanged(_:))
+        }
+        let externalNote = Self.indented(SettingsUI.note(
+            "USB·외장 디스크처럼 시동 디스크가 아닌 볼륨을 연결하면 색인합니다. Time Machine 백업 디스크는 색인하지 않습니다."))
+        let networkNote = Self.indented(SettingsUI.note(
+            "다른 컴퓨터에서 바꾼 내용은 다시 연결할 때 반영됩니다. 연결이 느리면 색인도 오래 걸립니다."))
+        let stack = NSStackView(views: [externalCheckbox, externalNote, networkCheckbox, networkNote, volumesLabel])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 2
+        stack.setCustomSpacing(10, after: externalNote)
+        stack.setCustomSpacing(10, after: networkNote)
+        return stack
+    }
+
+    /// 체크 상자 제목 줄에 맞춰 들여 쓴다.
+    private static func indented(_ label: NSTextField) -> NSView {
+        label.preferredMaxLayoutWidth = 440
+        let stack = NSStackView(views: [label])
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
+        return stack
+    }
+
     override func viewWillAppear() {
         super.viewWillAppear()
+        externalCheckbox.state = search.indexesExternalVolumes ? .on : .off
+        networkCheckbox.state = search.indexesNetworkVolumes ? .on : .off
         refreshStatus()
         reloadFolders()
     }
@@ -88,6 +123,7 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
 
     private func refreshStatus() {
         statusLabel.stringValue = search.indexStatusText
+        volumesLabel.stringValue = "색인한 볼륨: " + (search.indexedVolumesText ?? "없음")
     }
 
     private func reloadFolders() {
@@ -137,6 +173,15 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
     }
 
     // MARK: - 동작
+
+    @objc private func volumeToggleChanged(_ sender: NSButton) {
+        if sender === externalCheckbox {
+            search.indexesExternalVolumes = sender.state == .on
+        } else {
+            search.indexesNetworkVolumes = sender.state == .on
+        }
+        refreshStatus()
+    }
 
     @objc private func rebuildIndex(_ sender: Any?) {
         search.rebuildIndex()
