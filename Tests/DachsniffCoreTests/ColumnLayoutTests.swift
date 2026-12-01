@@ -190,21 +190,14 @@ import Foundation
 }
 
 @Suite struct ColumnLayoutStoreTests {
-    private func makeDefaults() throws -> (UserDefaults, String) {
-        let suite = "dachsniff-test-\(UUID().uuidString)"
-        return (try #require(UserDefaults(suiteName: suite)), suite)
-    }
+    private let scratch = ScratchDefaults()
+    private var defaults: UserDefaults { scratch.defaults }
 
-    @Test func loadsStandardWhenNothingSaved() throws {
-        let (defaults, suite) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
-
+    @Test func loadsStandardWhenNothingSaved() {
         #expect(ColumnLayoutStore(defaults: defaults).load() == .standard)
     }
 
-    @Test func saveThenLoadRestoresLayout() throws {
-        let (defaults, suite) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+    @Test func saveThenLoadRestoresLayout() {
         var layout = ColumnLayout.standard
         layout.toggle(.created)
         layout.setWidth(222, for: .kind)
@@ -215,17 +208,13 @@ import Foundation
         #expect(ColumnLayoutStore(defaults: defaults).load() == layout)
     }
 
-    @Test func corruptDataFallsBackToStandard() throws {
-        let (defaults, suite) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+    @Test func corruptDataFallsBackToStandard() {
         defaults.set(Data("not json".utf8), forKey: "listColumnLayout")
 
         #expect(ColumnLayoutStore(defaults: defaults).load() == .standard)
     }
 
-    @Test func storesAreIsolatedByKey() throws {
-        let (defaults, suite) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+    @Test func storesAreIsolatedByKey() {
         var layout = ColumnLayout.standard
         layout.toggle(.kind)
 

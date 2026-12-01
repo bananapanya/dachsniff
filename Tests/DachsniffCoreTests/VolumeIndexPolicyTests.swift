@@ -54,9 +54,11 @@ struct VolumeIndexPolicyTests {
 
     @Test func worksWithTheSettingsStoreExclusions() {
         let scratch = ScratchDefaults()
-        let store = SearchSettingsStore(defaults: scratch.defaults)
-        store.addExcludedFolder(URL(fileURLWithPath: "/Volumes/Windows", isDirectory: true))
-        #expect(store.volumeIndexPolicy.roots(for: [boot, usb, other], isExcluded: store.isExcluded) == ["/Volumes/USB"])
+        withExtendedLifetime(scratch) {
+            let store = SearchSettingsStore(defaults: scratch.defaults)
+            store.addExcludedFolder(URL(fileURLWithPath: "/Volumes/Windows", isDirectory: true))
+            #expect(store.volumeIndexPolicy.roots(for: [boot, usb, other], isExcluded: store.isExcluded) == ["/Volumes/USB"])
+        }
     }
 }
 

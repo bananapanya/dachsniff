@@ -2,20 +2,6 @@ import Testing
 import Foundation
 @testable import DachsniffCore
 
-/// 전용 UserDefaults suite를 만들고 끝나면 지운다.
-final class ScratchDefaults {
-    let suite = "dachsniff-test-\(UUID().uuidString)"
-    let defaults: UserDefaults
-
-    init() {
-        defaults = UserDefaults(suiteName: suite)!
-    }
-
-    deinit {
-        defaults.removePersistentDomain(forName: suite)
-    }
-}
-
 @Suite struct HotKeySettingsStoreTests {
     private let scratch = ScratchDefaults()
     private let optionSpace = KeyCombination(keyCode: 49, modifiers: .option)
