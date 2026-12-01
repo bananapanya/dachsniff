@@ -72,7 +72,7 @@ final class GalleryPreviewView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.controlBackgroundColor.setFill()
+        Theme.content.setFill()
         dirtyRect.fill()
     }
 

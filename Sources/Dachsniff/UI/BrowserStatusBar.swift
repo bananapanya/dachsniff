@@ -27,8 +27,8 @@ final class BrowserStatusBar: NSView {
         volumeLabel.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
         NSLayoutConstraint.activate([
             itemsLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            itemsLabel.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            itemsLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            itemsLabel.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            itemsLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
             volumeLabel.leadingAnchor.constraint(greaterThanOrEqualTo: itemsLabel.trailingAnchor, constant: 12),
             volumeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             volumeLabel.firstBaselineAnchor.constraint(equalTo: itemsLabel.firstBaselineAnchor),
@@ -38,6 +38,12 @@ final class BrowserStatusBar: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:)는 지원하지 않습니다.")
+    }
+
+    /// 위쪽 경계선. 바탕은 칸 바탕(`Theme.surface`)이 비친다.
+    override func draw(_ dirtyRect: NSRect) {
+        Theme.separator.setFill()
+        NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
     }
 
     /// 오른쪽 문구(볼륨·남은 공간).

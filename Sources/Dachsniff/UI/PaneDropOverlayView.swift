@@ -4,8 +4,8 @@ import AppKit
 ///
 /// 마우스를 받지 않는다(아래 목록이 그대로 동작한다). 나타나고 사라질 때는 흐려지고, 자리가 바뀌면 미끄러진다.
 final class PaneDropOverlayView: NSView {
-    /// 표시 색. 테마를 붙일 때 여기만 바꾼다.
-    static var tintColor: NSColor { .controlAccentColor }
+    /// 표시 색. 테마의 강조색을 따른다(그릴 때마다 읽으므로 테마를 바꿔도 맞는다).
+    static var tintColor: NSColor { Theme.accent }
 
     private static let animationDuration: TimeInterval = 0.15
     private static let inset: CGFloat = 4

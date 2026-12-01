@@ -145,7 +145,7 @@ final class PaneSplitView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.separatorColor.setFill()
+        Theme.separator.setFill()
         for index in 0..<max(paneViews.count - 1, 0) {
             dividerRect(index).fill()
         }

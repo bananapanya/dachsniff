@@ -247,6 +247,7 @@ final class BrowserColumn: NSObject {
         tableView.addTableColumn(column)
         tableView.headerView = nil
         tableView.style = .inset
+        tableView.backgroundColor = Theme.content
         tableView.rowHeight = Self.rowHeight(for: font)
         tableView.intercellSpacing = NSSize(width: 0, height: 0)
         tableView.allowsMultipleSelection = true
@@ -269,7 +270,7 @@ final class BrowserColumn: NSObject {
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = .controlBackgroundColor
+        scrollView.backgroundColor = Theme.content
 
         view.frame = NSRect(x: 0, y: 0, width: width, height: 400)
         scrollView.frame = NSRect(x: 0, y: 0, width: width - ColumnResizeHandle.width, height: 400)

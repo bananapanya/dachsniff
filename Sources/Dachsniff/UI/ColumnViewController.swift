@@ -201,7 +201,7 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
         scrollView.hasVerticalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = .controlBackgroundColor
+        scrollView.backgroundColor = Theme.content
         scrollView.horizontalScrollElasticity = .allowed
         scrollView.verticalScrollElasticity = .none
         view = scrollView
@@ -242,7 +242,7 @@ final class ColumnStripView: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.controlBackgroundColor.setFill()
+        Theme.content.setFill()
         dirtyRect.fill()
     }
 }

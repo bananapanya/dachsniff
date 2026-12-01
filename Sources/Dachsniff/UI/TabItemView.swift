@@ -10,15 +10,34 @@ final class TabItemView: NSView {
     /// 끌고 있는 탭 뷰. 다른 칸·창에 놓아 원래 칸이 닫혀도 끌기가 끝날 때까지 뷰를 살려 둔다.
     static var draggingItem: TabItemView?
 
+    /// 탭 모양의 위쪽 끝(막대 위에서 조금 내려와 떠 보인다)과 내용의 세로 가운데.
+    /// 가운데는 제목 줄 자리에 있을 때 창 왼쪽 위 단추(가운데 약 14pt)와 맞도록 모양의 가운데보다 조금 위다.
+    static let shapeTop: CGFloat = 3
+    static let contentCenterY: CGFloat = 15
+
     let tabID: UUID
     var onSelect: (() -> Void)?
     var onClose: (() -> Void)?
+    /// 마우스가 들어오거나 나갔을 때(막대가 옆 구분선을 다시 정한다).
+    var onHoverChange: (() -> Void)?
 
     private(set) var url: URL?
     private var isSelected = false
     private var isActivePane = false
     private var isHovered = false {
-        didSet { updateAppearance() }
+        didSet {
+            guard isHovered != oldValue else { return }
+            updateAppearance()
+            onHoverChange?()
+        }
+    }
+    /// 오른쪽 끝의 짧은 구분선. 옆 탭이 선택되었거나 마우스가 올라가 있으면 막대가 끈다.
+    var showsTrailingSeparator = false {
+        didSet { if showsTrailingSeparator != oldValue { needsDisplay = true } }
+    }
+    /// 활성 칸이면 선택된 탭 위에 강조색 띠를 그릴지. 칸이 하나뿐이면 막대가 끈다.
+    var showsActivePaneIndicator = false {
+        didSet { if showsActivePaneIndicator != oldValue { updateAppearance() } }
     }
     /// 파일을 끌고 이 탭 위를 지나는 중(놓으면 이 탭의 폴더로 들어간다).
     var isDropTarget = false {
@@ -26,13 +45,14 @@ final class TabItemView: NSView {
     }
 
     var isSelectedTab: Bool { isSelected }
+    var isHoveredTab: Bool { isHovered }
 
     private let iconView = NSImageView()
     private let titleField = NSTextField(labelWithString: "")
-    private let closeButton = NSButton()
+    private let closeButton = ToolbarButton(symbol: "xmark", label: "탭 닫기", pointSize: 8, weight: .bold, size: NSSize(width: 16, height: 16))
     private let label = NSStackView()
     /// 닫기 단추가 보일 때만 이름이 단추 오른쪽으로 비킨다. 평소에는 좁은 탭에서도 이름을 더 보여 준다.
-    private lazy var leadingWithoutClose = label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 8)
+    private lazy var leadingWithoutClose = label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 10)
     private lazy var leadingWithClose = label.leadingAnchor.constraint(greaterThanOrEqualTo: closeButton.trailingAnchor, constant: 4)
     /// 누른 위치(창 좌표). 조금 움직이면 끌기를 시작한다(`+Drag.swift`).
     var mouseDownPoint: NSPoint?
@@ -89,18 +109,14 @@ final class TabItemView: NSView {
         titleField.lineBreakMode = .byTruncatingTail
         titleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "탭 닫기")
-        closeButton.imageScaling = .scaleProportionallyDown
-        closeButton.isBordered = false
-        closeButton.bezelStyle = .regularSquare
+        closeButton.shape = .circle
         closeButton.target = self
         closeButton.action = #selector(closeClicked)
-        closeButton.toolTip = "탭 닫기"
         closeButton.isHidden = true
 
         label.setViews([iconView, titleField], in: .leading)
         label.orientation = .horizontal
-        label.spacing = 4
+        label.spacing = 5
 
         for view in [label, closeButton] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -111,14 +127,14 @@ final class TabItemView: NSView {
         NSLayoutConstraint.activate([
             iconView.widthAnchor.constraint(equalToConstant: 16),
             iconView.heightAnchor.constraint(equalToConstant: 16),
-            closeButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            closeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            closeButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            closeButton.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.contentCenterY),
             closeButton.widthAnchor.constraint(equalToConstant: 16),
             closeButton.heightAnchor.constraint(equalToConstant: 16),
             centered,
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.contentCenterY),
             leadingWithoutClose,
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10),
         ])
     }
 
@@ -126,8 +142,11 @@ final class TabItemView: NSView {
         closeButton.isHidden = !isHovered
         leadingWithoutClose.isActive = !isHovered
         leadingWithClose.isActive = isHovered
-        titleField.textColor = isSelected && isActivePane ? .labelColor : .secondaryLabelColor
-        iconView.alphaValue = isSelected ? 1 : 0.75
+        // 칸이 여럿이면 비활성 칸의 선택된 탭은 한 단계 흐리게 둔다(어느 칸이 명령을 받는지 보이게).
+        let isPrimary = isSelected && (isActivePane || !showsActivePaneIndicator)
+        titleField.textColor = isPrimary || isHovered ? .labelColor : .secondaryLabelColor
+        titleField.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: isSelected ? .medium : .regular)
+        iconView.alphaValue = isSelected || isHovered ? 1 : 0.8
         needsDisplay = true
     }
 
@@ -137,23 +156,31 @@ final class TabItemView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         if isSelected {
-            NSColor.windowBackgroundColor.setFill()
-            bounds.fill()
+            drawSelectedShape()
         } else if isHovered {
-            NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            bounds.fill()
+            Theme.hover.setFill()
+            hoverPath.fill()
         }
         if isDropTarget {
-            NSColor.controlAccentColor.withAlphaComponent(0.25).setFill()
-            bounds.fill()
+            Theme.accent.withAlphaComponent(0.22).setFill()
+            (isSelected ? selectedPath(closed: true) : hoverPath).fill()
         }
-        // 활성 칸의 선택된 탭 위쪽에 강조색 띠를 그린다. 어느 칸이 명령을 받는지 보여 준다.
-        if isSelected && isActivePane {
-            NSColor.controlAccentColor.setFill()
-            NSRect(x: 0, y: 0, width: bounds.width, height: 2).fill()
+        if showsTrailingSeparator {
+            Theme.separator.setFill()
+            NSRect(x: bounds.maxX - 1, y: Self.contentCenterY - 7, width: 1, height: 14).fill()
         }
-        NSColor.separatorColor.setFill()
-        NSRect(x: bounds.maxX - 1, y: 0, width: 1, height: bounds.height).fill()
+    }
+
+    private var hoverPath: NSBezierPath { TabShape.hoverPath(in: bounds, top: Self.shapeTop) }
+
+    private func selectedPath(closed: Bool) -> NSBezierPath {
+        TabShape.selectedPath(in: bounds, top: Self.shapeTop, closed: closed)
+    }
+
+    private func drawSelectedShape() {
+        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        // 칸이 여럿일 때 활성 칸의 선택된 탭 위쪽에 강조색 띠: 어느 칸이 명령을 받는지 보여 준다.
+        TabShape.drawSelected(in: bounds, top: Self.shapeTop, isDark: isDark, showsAccent: isActivePane && showsActivePaneIndicator)
     }
 
     // MARK: - 마우스
