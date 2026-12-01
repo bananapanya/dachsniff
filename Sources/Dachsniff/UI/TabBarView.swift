@@ -190,8 +190,8 @@ final class TabBarView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        Theme.chrome.setFill()
-        bounds.fill()
+        let theme = ThemeManager.shared
+        Theme.drawChrome(in: bounds, theme: theme.themeID, color: theme.color)
         Theme.separator.setFill()
         NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
     }

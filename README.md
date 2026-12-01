@@ -66,7 +66,7 @@ open build/Dachsniff.app
 | `DefaultFileViewerManager` | 기본 파일 뷰어(`NSFileViewer`, 폴더 기본 앱) 등록·복원과 이전 값 기억 |
 | `SearchSettingsStore`, `IndexStatusText` | 퀵서치 제외 폴더(설정 창과 색인이 같이 쓰는 저장소 하나, 4단계 키에서 옮김), 색인 상태 문구 |
 | `WorkspaceState.lastClosedWindow` | 마지막으로 닫은 창(창이 없을 때 다시 열기, 다음 실행 때 복원) |
-| `Theme/` (`ThemeID`, `AppearanceMode`, `ThemePalette`, `ThemeRole`, `RGBAColor`, `ThemeSettingsStore`) | 테마(기본·닥스·흑연·숲·서리)와 외관(시스템·라이트·다크), 역할별 라이트·다크 색, 대비 계산, 설정 저장(모르는 값은 기본) |
+| `Theme/` (`ThemeID`, `AppearanceMode`, `ThemePalette`, `ThemeRole`, `RGBAColor`, `ThemeSettingsStore`) | 여덟 가지 테마와 외관(시스템·라이트·다크), 역할별 라이트·다크 색, 대비 계산, 설정 저장(모르는 값은 기본) |
 | `Sources/Dachsniff/App` | 앱 시작, 메인 메뉴 |
 | `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 마지막으로 닫은 창 다시 열기, 퀵서치·열기 요청·서버 연결의 폴더를 맨 앞 창에 열기, 해제된 볼륨을 보던 탭을 홈으로(`+Requests`), 창 사이 탭 옮기기·새 창으로 떼어 내기(`+TabTransfer`) |
 | `AppCommandRouter` | 앱 전체 명령: 열기 요청(폴더 열기·Finder에서 보기, 준비 전 요청은 모아 둠), 다시 열기(Dock·활성화·전역 단축키), 전역 단축키, 설정 창, 서버에 연결 |
@@ -120,7 +120,7 @@ open build/Dachsniff.app
 | `InfoWindowController`, `InfoSummaryWindowController`, `TagEditorPresenter`, `TagMenuSection`, `TagDotsView`, `CloudStatusBadgeView` | 정보 창·요약 창, 태그 편집, 메뉴의 태그 점 줄, 태그 점·iCloud 배지 그리기 |
 | `ConnectToServerPanelController` | 서버에 연결(⌘K) 대화상자, 최근 서버 |
 | `Settings/` (`SettingsWindowController`, `SettingsBindings`) | 설정 창(⌘,): 일반(터미널, 로그인 시 실행, 기본 파일 뷰어), 모양(외관, 테마 견본 `ThemeSwatchCard`), 단축키(전역), 검색(색인 상태, 제외 폴더, 다시 만들기) |
-| `Theme/` (`ThemeManager`, `Theme`, `ThemeMenu`, `ThemedTableRowView`, `SidebarBackgroundView`) | 앱에 하나인 테마: 외관 적용, 역할별 동적 색(`Theme.accent` 등), 바꾸면 열린 창을 모두 다시 그림, 보기 메뉴의 테마·모양, 목록·컬럼의 선택 강조와 줄무늬, 사이드바 바탕(기본 테마는 반투명) |
+| `Theme/` (`ThemeManager`, `Theme`, `ThemeMenu`, `ThemedTableRowView`, `SidebarBackgroundView`) | 앱에 하나인 테마: 외관 적용, 역할별 동적 색(`Theme.accent` 등), 바꾸면 열린 창을 모두 다시 그림, 보기 메뉴의 테마·모양, 목록·컬럼의 선택 강조와 줄무늬, 사이드바 재질과 바탕색 |
 
 모델이 유일한 원본이다. 사용자 동작은 `BrowserWindowController.update`로 `PaneLayout`을 바꾸고, 칸 영역은 바뀐 레이아웃과 지금 뷰를 id로 맞춰 바뀐 곳만 다시 그린다.
 
@@ -130,7 +130,11 @@ open build/Dachsniff.app
 
 - 모양: 시스템(macOS 설정을 따름)·라이트·다크.
 - 테마: 기본(macOS 색과 반투명 사이드바), 닥스(크림·캐러멜 / 짙은 갈색·에스프레소), 흑연(중립 회색, 강철색 강조), 숲(세이지·이끼), 서리(청회색, 서리 낀 파랑).
-  테마마다 탭 막대·위쪽 줄·목록·사이드바 바탕과 구분선, 강조색(활성 탭, 놓을 자리, 선택)이 라이트·다크 두 벌씩 있다.
+- 빈티지 레트로는 크림색 종이와 민트색 사이드바를 쓰고, 다크에서는 월넛색과 짙은 청록색을 쓴다. 탭 막대에는 가는 이중선을 넣었다.
+- 아이리스는 라이트의 연보라와 다크의 짙은 자두색을 짝지었다.
+- 글라스는 유백색과 남청색 바탕에 반투명 사이드바를 쓴다. 경로 바에는 macOS 26 이상에서 Liquid Glass를, 이전 버전에서는 흐림 재질을 적용한다. macOS의 ‘투명도 감소’를 켜면 불투명해진다.
+
+테마마다 탭 막대·위쪽 줄·목록·사이드바 바탕과 구분선, 강조색(활성 탭, 놓을 자리, 선택)이 라이트·다크 두 벌씩 있다.
 
 ## 단축키
 

@@ -84,7 +84,7 @@ import Foundation
         for (id, palette) in palettes {
             for isDark in [false, true] {
                 let accent = palette.accent.color(isDark: isDark)
-                #expect(accent.contrastRatio(with: .white) >= 3, "\(id) 강조 위 흰 글자 \(isDark)")
+                #expect(accent.contrastRatio(with: .white) >= 4.5, "\(id) 강조 위 흰 글자 \(isDark)")
                 #expect(accent.contrastRatio(with: palette.chrome.color(isDark: isDark)) >= 3, "\(id) 탭 막대 위 강조 \(isDark)")
                 #expect(accent.contrastRatio(with: palette.surface.color(isDark: isDark)) >= 3, "\(id) 위쪽 줄 위 강조 \(isDark)")
             }

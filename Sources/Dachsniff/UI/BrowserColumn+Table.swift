@@ -24,7 +24,7 @@ extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
 
     /// 테마의 선택 강조를 그리는 행.
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        ThemedTableRowView()
+        ThemedTableRowView(table: tableView)
     }
 
     /// 장식이 바뀐 항목의 보이는 칸만 고친다.

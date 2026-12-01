@@ -35,19 +35,25 @@ final class AppearanceSettingsViewController: NSViewController {
         modeRow.spacing = 10
         let modeNote = SettingsUI.note("시스템을 고르면 macOS의 라이트·다크 설정을 따릅니다.")
 
-        let cardRow = NSStackView(views: cards)
-        cardRow.spacing = 10
-        cardRow.setAccessibilityElement(true)
-        cardRow.setAccessibilityRole(.radioGroup)
-        cardRow.setAccessibilityLabel("테마")
-        let themeNote = SettingsUI.note("기본은 macOS의 색과 반투명 사이드바를 그대로 씁니다.\n보기 메뉴 > 테마에서도 바꿀 수 있습니다.")
+        let grid = NSStackView()
+        grid.orientation = .vertical
+        grid.alignment = .leading
+        grid.spacing = 8
+        let columns = 4
+        for start in stride(from: 0, to: cards.count, by: columns) {
+            let row = NSStackView(views: Array(cards[start..<min(start + columns, cards.count)]))
+            row.spacing = 12
+            grid.addArrangedSubview(row)
+        }
+        grid.setAccessibilityElement(true)
+        grid.setAccessibilityRole(.radioGroup)
+        grid.setAccessibilityLabel("테마")
 
-        let stack = NSStackView(views: [modeRow, modeNote, NSTextField(labelWithString: "테마:"), cardRow, themeNote])
+        let stack = NSStackView(views: [modeRow, modeNote, NSTextField(labelWithString: "테마"), grid])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
         stack.setCustomSpacing(20, after: modeNote)
-        stack.setCustomSpacing(10, after: cardRow)
 
         view = SettingsUI.container(stack, width: 520)
         preferredContentSize = view.fittingSize

@@ -39,7 +39,7 @@ swift build && DACHSNIFF_SNAPSHOT=/tmp/dachsniff.png DACHSNIFF_START_PATH=/Appli
 - 창 제목, 칸별 크기(포인트)와 탭(선택된 탭은 `[ ]`, 활성 칸은 `*`), 분할 비율, 사이드바 상태를 표준 오류에 적는다.
 - `DACHSNIFF_SNAPSHOT_DELAY`(초, 기본 1.5)로 대기 시간을 바꾼다.
 - `DACHSNIFF_SNAPSHOT_APPEARANCE`를 `light` 또는 `dark`로 주면 그 외관으로 찍는다. 없으면 시스템 설정을 따른다.
-- `DACHSNIFF_SNAPSHOT_THEME`에 테마 id(`system`, `dachs`, `graphite`, `forest`, `frost`)를 주면 어느 시나리오든 그 테마로 찍는다. 없거나 모르는 이름이면 기본 테마다. 외관과 함께 쓴다(예: `DACHSNIFF_SNAPSHOT_THEME=dachs DACHSNIFF_SNAPSHOT_APPEARANCE=dark`). 저장된 테마 설정은 읽지도 쓰지도 않는다.
+- `DACHSNIFF_SNAPSHOT_THEME`에 테마 id(`system`, `dachs`, `graphite`, `forest`, `frost`, `vintage`, `iris`, `glass`)를 주면 어느 시나리오든 그 테마로 찍는다. 없거나 모르는 이름이면 기본 테마다. 외관과 함께 쓴다(예: `DACHSNIFF_SNAPSHOT_THEME=dachs DACHSNIFF_SNAPSHOT_APPEARANCE=dark`). 저장된 테마 설정은 읽지도 쓰지도 않는다.
 - `DACHSNIFF_SNAPSHOT_SCENARIO`로 창 배치를 고른다(`App/DebugSnapshotScenario.swift`). `DACHSNIFF_START_PATH`는 첫 탭의 폴더다.
 
 | 시나리오 | 내용 |

@@ -12,14 +12,23 @@ final class ThemeManager: NSObject {
     /// 외관이나 테마가 바뀐 뒤 보낸다.
     static let didChangeNotification = Notification.Name("local.dachsniff.ThemeManager.didChange")
 
+    private var accessibilityObservation: NotificationObservation?
     private let store: ThemeSettingsStore
     /// 지금 테마의 팔레트. 기본 테마는 nil(시스템 색).
     private(set) var palette: ThemePalette?
 
     init(store: ThemeSettingsStore = ThemeSettingsStore(defaults: AppStorage.defaults)) {
         self.store = store
-        palette = store.themeID.palette
+        themeID = store.themeID
+        palette = themeID.palette
         super.init()
+        accessibilityObservation = NotificationObservation(
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
+            center: NSWorkspace.shared.notificationCenter
+        ) { [weak self] in
+            guard let self, self.themeID == .glass else { return }
+            self.didChange()
+        }
     }
 
     // MARK: - 설정
@@ -35,17 +44,20 @@ final class ThemeManager: NSObject {
     }
 
     var themeID: ThemeID {
-        get { store.themeID }
-        set {
-            guard newValue != store.themeID else { return }
-            store.themeID = newValue
-            palette = newValue.palette
+        didSet {
+            guard themeID != oldValue else { return }
+            store.themeID = themeID
+            palette = themeID.palette
             didChange()
         }
     }
 
     /// 시스템 색이 아닌 테마인지. 사이드바 반투명 바탕, 목록 줄무늬처럼 시스템이 그리는 것을 대신 그릴지 정한다.
     var isCustom: Bool { palette != nil }
+
+    var usesGlassMaterial: Bool {
+        themeID == .glass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    }
 
     /// 저장된 외관을 앱에 적용한다. 시작할 때 한 번 부른다(스냅샷 모드는 `DACHSNIFF_SNAPSHOT_APPEARANCE`가 정한다).
     func applyAppearance() {

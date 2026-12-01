@@ -4,6 +4,16 @@ import AppKit
 ///
 /// 포커스가 있는 선택(`isEmphasized`)은 강조색(셀 글자는 시스템이 흰색으로 바꾼다), 없는 선택은 옅은 강조색이다.
 final class ThemedTableRowView: NSTableRowView {
+    private weak var table: NSTableView?
+
+    init(table: NSTableView) {
+        self.table = table
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:)는 지원하지 않습니다.") }
+
     override func drawSelection(in dirtyRect: NSRect) {
         guard ThemeManager.shared.isCustom, selectionHighlightStyle != .none else {
             return super.drawSelection(in: dirtyRect)
@@ -29,16 +39,14 @@ final class ThemedTableRowView: NSTableRowView {
         guard ThemeManager.shared.isCustom, !isGroupRowStyle else {
             return super.drawBackground(in: dirtyRect)
         }
-        // 줄무늬 목록이면 표가 넣어 준 시스템 줄무늬 색으로 몇째 줄인지 안다.
-        let table = superview as? NSTableView
-        let isStripe = table?.usesAlternatingRowBackgroundColors == true
-            && backgroundColor == NSColor.alternatingContentBackgroundColors.last
+        let row = table?.row(for: self) ?? -1
+        let isStripe = table?.usesAlternatingRowBackgroundColors == true && row >= 0 && !row.isMultiple(of: 2)
         (isStripe ? Theme.stripe : Theme.content).setFill()
         dirtyRect.fill()
     }
 
     private var isInsetStyle: Bool {
-        guard let table = superview as? NSTableView else { return false }
+        guard let table else { return false }
         return table.effectiveStyle == .inset || table.effectiveStyle == .sourceList
     }
 }

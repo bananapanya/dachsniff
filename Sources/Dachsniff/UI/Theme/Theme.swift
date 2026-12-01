@@ -20,6 +20,24 @@ enum Theme {
     /// 경로 바 같은 입력란 바탕.
     static var field: NSColor { ThemeManager.shared.color(.field) }
 
+    /// 탭 막대와 설정 견본은 같은 마감을 쓴다. 좌표의 위쪽이 minY다.
+    static func drawChrome(in rect: NSRect, theme: ThemeID, color: (ThemeRole) -> NSColor) {
+        color(.chrome).setFill()
+        rect.fill()
+        switch theme {
+        case .vintage:
+            let line = max(1, rect.height / 18)
+            for (offset, ink) in [color(.accent), color(.separator)].enumerated() {
+                ink.withAlphaComponent(0.55).setFill()
+                NSRect(x: rect.minX, y: rect.maxY - CGFloat(4 - 2 * offset) * line,
+                       width: rect.width, height: line).fill(using: .sourceOver)
+            }
+        case .glass:
+            NSGradient(colors: [color(.sidebar), color(.surface), color(.chrome)])?.draw(in: rect, angle: 8)
+        default: break
+        }
+    }
+
     // MARK: - 파생 색
 
     /// 목록 줄무늬의 두 번째 줄(테마일 때만 쓴다. 기본 테마는 시스템이 그린다).

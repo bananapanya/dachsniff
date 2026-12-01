@@ -4,7 +4,7 @@ import DachsniffCore
 /// 설정 창의 테마 견본 하나: 작은 창 그림(탭 막대·사이드바·위쪽 줄·목록과 강조색으로 고른 줄)과 이름.
 /// 지금 외관(라이트·다크)으로 그린다. 고른 견본은 강조색 테두리로 감싼다.
 final class ThemeSwatchCard: NSButton {
-    static let size = NSSize(width: 84, height: 82)
+    static let size = NSSize(width: 105, height: 82)
     private static let previewHeight: CGFloat = 56
 
     let themeID: ThemeID
@@ -60,8 +60,7 @@ final class ThemeSwatchCard: NSButton {
         color(.content).setFill()
         rect.fill()
         let chrome = NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: 11)
-        color(.chrome).setFill()
-        chrome.fill()
+        Theme.drawChrome(in: chrome, theme: themeID, color: color)
         // 사이드바: 기본 테마는 반투명 바탕 대신 창 바탕색으로 보인다.
         let sidebar = NSRect(x: rect.minX, y: chrome.maxY, width: 22, height: rect.maxY - chrome.maxY)
         color(.sidebar).setFill()

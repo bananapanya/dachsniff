@@ -11,6 +11,9 @@ public enum ThemeID: String, CaseIterable, Codable {
     case forest
     /// 서리: 차가운 청회색과 서리 낀 파란 강조.
     case frost
+    case vintage
+    case iris
+    case glass
 
     public var title: String {
         switch self {
@@ -19,6 +22,9 @@ public enum ThemeID: String, CaseIterable, Codable {
         case .graphite: return "흑연"
         case .forest: return "숲"
         case .frost: return "서리"
+        case .vintage: return "빈티지 레트로"
+        case .iris: return "아이리스"
+        case .glass: return "글라스"
         }
     }
 
@@ -30,6 +36,9 @@ public enum ThemeID: String, CaseIterable, Codable {
         case .graphite: return .graphite
         case .forest: return .forest
         case .frost: return .frost
+        case .vintage: return .vintage
+        case .iris: return .iris
+        case .glass: return .glass
         }
     }
 }
