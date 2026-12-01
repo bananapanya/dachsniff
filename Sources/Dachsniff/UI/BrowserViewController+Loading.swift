@@ -31,12 +31,13 @@ extension BrowserViewController {
         isLoadingFolder = true
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try loader.load(url, includeHidden: includeHidden) }
+            let loaded = Result { try loader.load(url, includeHidden: includeHidden) }
                 .map { Self.fillingFolderSizes($0, in: url, from: sizes) }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
                 self.isLoadingFolder = false
-                self.apply(result, for: url)
+                self.statusBar.folderBytes = (try? loaded.get())?.folderBytes
+                self.apply(loaded.map(\.items), for: url)
             }
         }
     }
@@ -109,7 +110,7 @@ extension BrowserViewController {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var found: [String: FileItem] = [:]
             let items = names.compactMap { loader.item(at: url.appendingPathComponent($0)) }
-            for item in Self.fillingFolderSizes(items, in: url, from: sizes) where includeHidden || !item.isHidden {
+            for item in Self.fillingFolderSizes(items, in: url, from: sizes).items where includeHidden || !item.isHidden {
                 found[ItemListDiff.key(for: item.url)] = item
             }
             DispatchQueue.main.async {
@@ -123,24 +124,34 @@ extension BrowserViewController {
 
     // MARK: - 폴더 크기
 
-    /// 색인으로 센 크기를 폴더 항목에 채운다. 백그라운드에서 부른다(경로 풀기와 색인 잠금).
-    static func fillingFolderSizes(_ items: [FileItem], in folder: URL, from table: FolderSizeTable?) -> [FileItem] {
-        guard let table, items.contains(where: \.isDirectory) else { return items }
-        return table.filling(items, inFolderAt: SearchIndexService.canonicalPath(folder))
+    /// 색인으로 센 크기를 폴더 항목에 채우고, 폴더 전체의 크기(상태 줄)도 센다. 백그라운드에서 부른다(경로 풀기와 색인 잠금).
+    static func fillingFolderSizes(
+        _ items: [FileItem], in folder: URL, from table: FolderSizeTable?
+    ) -> (items: [FileItem], folderBytes: Int64?) {
+        guard let table else { return (items, nil) }
+        let path = SearchIndexService.canonicalPath(folder)
+        let filled = items.contains(where: \.isDirectory) ? table.filling(items, inFolderAt: path) : items
+        return (filled, table.size(ofFolderAt: path))
     }
 
-    /// 새로 센 폴더 크기를 보이는 목록에 채운다. 바뀐 크기가 있을 때만 다시 그린다(선택·스크롤은 그대로).
+    /// 새로 센 폴더 크기를 보이는 목록과 상태 줄에 채운다. 목록은 바뀐 크기가 있을 때만 다시 그린다(선택·스크롤은 그대로).
+    /// 색인이 바뀌었다는 것은 디스크가 바뀌었다는 뜻이라 남은 공간도 다시 읽는다.
     func refreshFolderSizes() {
         guard !isShowingSearchResults, columnView == nil, !isLoadingFolder, let shown = shownFolder,
               let table = searchIndex?.folderSizes.table else { return }
+        statusBar.loadVolume(for: shown.url)
         let generation = loadGeneration
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let filled = Self.fillingFolderSizes(shown.items, in: shown.url, from: table)
-            guard filled != shown.items else { return }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation, !self.isLoadingFolder,
                       let current = self.shownFolder, current.url == shown.url, current.items == shown.items else { return }
-                self.apply(.success(filled), for: shown.url)
+                self.statusBar.folderBytes = filled.folderBytes
+                if filled.items != shown.items {
+                    self.apply(.success(filled.items), for: shown.url)
+                } else {
+                    self.updateStatus()
+                }
             }
         }
     }

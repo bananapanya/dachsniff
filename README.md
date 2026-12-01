@@ -50,6 +50,7 @@ open build/Dachsniff.app
 | `CutMarker`, `PastePlanner` | 잘라내기 표시(클립보드 변경 번호에 묶임)와 붙여넣기 판정 |
 | `FileOperationResult+Summary` | 작업이 바꾼 폴더(목록 다시 읽기), 실패 요약 문구 |
 | `QuickSearchEngine` (`FileIndex`, `IndexBuilder`, `IndexUpdater`, `IndexSnapshot`, `IndexSearcher`, `FileEventStream`) | 퀵서치 파일명 색인: 병렬 최초 색인, FSEvents 반영, 스냅샷 저장·재생, 멀티스레드 검색(`SearchQuery`) |
+| `BrowserStatusText` | 상태 줄 문구: 항목 수·선택과 크기(폴더 전체 또는 고른 항목의 합), 볼륨 이름과 남은 공간 |
 | `FolderSizeTable` | 색인으로 센 폴더 크기: 색인을 한 번 훑어 모든 폴더의 디스크 사용량(할당 크기) 합, 목록 항목에 채우기 |
 | `SpotlightQueryString` | 검색어 → Spotlight 질의(이름, 내용 포함, 와일드카드, 따옴표) |
 | `PaneSearchRequest`, `SearchResultSet`, `PaneSearchStatusText` | 칸 안 검색: 어디에 물을지(색인 병합 여부, 태그로 찾기), 결과 합치기(경로 중복 제거·상한), 상태 줄 문구와 결과 위치 |
@@ -90,6 +91,7 @@ open build/Dachsniff.app
 | `TabBarView`, `TabItemView` | 탭 막대와 탭: 선택, 닫기, 끌어서 순서 바꾸기·다른 칸으로 옮기기 |
 | `BrowserViewController` | 탐색 화면 하나(경로 바 + 보기 방식 화면 + 상태). 탭 하나가 이 컨트롤러 하나. 화면과는 `PaneContentView`로만 이야기한다 |
 | `BrowserViewController+ViewMode`, `+ViewMenu`, `+Loading` | 보기 방식 전환·폴더별 보기 기억 적용, 보기 메뉴 명령과 검사, 폴더 읽기와 실시간 갱신 |
+| `BrowserStatusBar` | 맨 아래 줄: 왼쪽은 항목 수·선택·크기, 오른쪽은 볼륨과 남은 공간(백그라운드에서 읽음) |
 | `BrowserToolbar` | 위쪽 줄: 뒤로·앞으로·위로, 경로 바, 보기 방식 단추, 터미널 |
 | `BrowserContentController` | 내용 영역: 지금 보기 방식의 화면 하나(옛 화면은 버림)와 오른쪽 미리보기 패널(접기·너비 조절) |
 | `FileBrowsingView`, `PaneContentView`, `ColumnNavigatingView` | 모든 보기 방식의 계약(열기·선택·Quick Look, 설정 적용, 상태를 지키는 갱신, 이름 변경), 컬럼 보기의 탐색 계약 |
@@ -189,6 +191,13 @@ open build/Dachsniff.app
 - 전역 단축키는 기본값이 없다. 다른 앱과 겹치면 등록하지 않고 설정 창에 이유를 보인다.
 
 탭은 끌어서 순서를 바꾸고, 다른 칸의 탭 막대에 놓으면 그 칸으로 옮긴다. 칸 사이 구분선은 끌어서 크기를 바꾼다.
+
+창에는 따로 된 제목 줄이 없다. 사이드바가 창 맨 위까지 오고, 맨 위 칸들의 탭 막대가 제목 줄 자리에 있다. 탭 막대의 빈 곳을 끌면
+창이 움직이고, 두 번 누르면 새 탭이다. 사이드바를 접으면 맨 왼쪽 탭 막대는 창 단추만큼 비켜 선다. 창 제목(지금 폴더 이름)은
+윈도우 메뉴와 Mission Control에 쓰인다.
+
+칸 맨 아래 상태 줄: 왼쪽은 "17개 항목 · 658GB"(폴더 전체 크기, 색인 기준) 또는 "17개 중 2개 선택 · 1.2GB"(고른 항목의 합,
+크기를 모르는 항목이 섞이면 합은 빠짐), 오른쪽은 "Macintosh HD · 227GB 사용 가능". 폴더 크기는 숨김 파일까지 센다.
 
 파일 작업:
 

@@ -26,7 +26,9 @@ final class BrowserViewController: NSViewController {
     /// 칸의 파일 조작 연결. 보기 방식을 바꿔도 같은 것을 새 화면에 넘긴다.
     let interactions = FileItemInteractions()
     lazy var content = BrowserContentController(interactions: interactions)
-    let statusLabel = NSTextField(labelWithString: "")
+    /// 맨 아래 줄. 왼쪽 문구(`statusLabel`)는 오류 알림에도 쓴다.
+    let statusBar = BrowserStatusBar()
+    var statusLabel: NSTextField { statusBar.itemsLabel }
     /// 이 탭의 칸 안 검색(막대, 결과).
     let search = PaneSearchController()
     /// 보고 있는 폴더(컬럼 보기면 보이는 모든 컬럼)의 실시간 갱신.
@@ -148,11 +150,6 @@ final class BrowserViewController: NSViewController {
     }
 
     private func layoutContents() {
-        statusLabel.textColor = .secondaryLabelColor
-        statusLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        statusLabel.lineBreakMode = .byTruncatingMiddle
-        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
         // 경로 줄 아래에 검색 막대(⌘F)가 내려온다. 숨긴 막대는 쌓인 뷰가 자리를 접는다.
         let header = NSStackView(views: [toolbar.view, search.bar])
         header.orientation = .vertical
@@ -164,7 +161,7 @@ final class BrowserViewController: NSViewController {
         }
 
         let contentView = content.view
-        for subview in [header, contentView, statusLabel] {
+        for subview in [header, contentView, statusBar] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
@@ -177,10 +174,10 @@ final class BrowserViewController: NSViewController {
             contentView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             contentView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            statusLabel.topAnchor.constraint(equalTo: contentView.bottomAnchor, constant: 4),
-            statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
-            statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
-            statusLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4),
+            statusBar.topAnchor.constraint(equalTo: contentView.bottomAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            statusBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
     }
 
@@ -251,6 +248,7 @@ final class BrowserViewController: NSViewController {
     /// 지금 폴더를 다시 읽는다. 검색 결과면 같은 조건으로 다시 묻고, 컬럼 보기면 컬럼을 맞춘다.
     /// `child`가 있으면 읽은 뒤 그 항목을 선택한다.
     func reload(selecting child: URL? = nil) {
+        statusBar.loadVolume(for: currentURL)
         guard !isShowingSearchResults else {
             refreshSearch()
             return
@@ -284,9 +282,11 @@ final class BrowserViewController: NSViewController {
         let total = activeView.itemCount
         // 컬럼 보기에서는 앞 컬럼에서 고른 폴더(지금 폴더 자신)를 세지 않는다.
         let here = ItemListDiff.key(for: currentURL)
-        let selected = columnView == nil ? activeView.selectedItems.count
-            : activeView.selectedItems.filter { ItemListDiff.key(for: $0.url.deletingLastPathComponent()) == here }.count
-        statusLabel.stringValue = selected > 0 ? "\(total)개 중 \(selected)개 선택" : "\(total)개 항목"
+        let selected = columnView == nil ? activeView.selectedItems
+            : activeView.selectedItems.filter { ItemListDiff.key(for: $0.url.deletingLastPathComponent()) == here }
+        statusLabel.stringValue = BrowserStatusText.items(
+            total: total, selected: selected.count, selectedBytes: BrowserStatusText.selectedBytes(selected),
+            folderBytes: columnView == nil ? statusBar.folderBytes : nil)
     }
 
     func hasParent(_ url: URL) -> Bool {
