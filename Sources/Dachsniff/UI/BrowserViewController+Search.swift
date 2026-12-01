@@ -37,7 +37,7 @@ extension BrowserViewController {
 
     /// ⌘F. 막대가 없으면 내리고, 있으면 검색 필드로 포커스를 옮긴다.
     @objc func findInPane(_ sender: Any?) {
-        search.bar.currentFolderName = FileManager.default.displayName(atPath: currentURL.path)
+        search.bar.currentFolderName = FolderDisplayCache.shared.name(for: currentURL)
         setSearchBarVisible(true, animated: true)
         search.bar.focus()
     }
@@ -53,7 +53,7 @@ extension BrowserViewController {
     /// 사이드바의 태그를 눌렀을 때: 이 Mac에서 그 태그가 붙은 항목을 결과 모드로 보여 준다(Spotlight `kMDItemUserTags`).
     /// 막대에 "태그: 이름"이 보이고, 낱말을 더 넣으면 둘 다 맞는 항목만 남는다. 닫으면 폴더 목록으로 돌아간다.
     func showItems(taggedWith tag: FinderTag) {
-        search.bar.currentFolderName = FileManager.default.displayName(atPath: currentURL.path)
+        search.bar.currentFolderName = FolderDisplayCache.shared.name(for: currentURL)
         search.bar.filterTag = tag
         search.bar.criteria = SearchBarView.Criteria(text: "", scope: .thisMac, includesContent: false)
         setSearchBarVisible(true, animated: false)

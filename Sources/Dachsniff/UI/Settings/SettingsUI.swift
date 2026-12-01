@@ -29,7 +29,13 @@ enum SettingsUI {
     /// 번들 ID로 앱 이름을 찾는다. 설치되어 있지 않으면 번들 ID를 그대로 돌려준다.
     static func appName(forBundleID bundleID: String) -> String {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
-        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        return appDisplayName(url)
+    }
+
+    /// 앱 번들의 표시 이름(".app" 뺌). 디스크 읽기라 잠깐만 기다리고, 늦으면 파일 이름을 쓴다.
+    static func appDisplayName(_ url: URL) -> String {
+        MetadataLookup.names.value(forPath: url.path) { url.lastPathComponent }
+            .replacingOccurrences(of: ".app", with: "")
     }
 
     static func showError(_ error: Error, in window: NSWindow?) {

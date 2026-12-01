@@ -51,6 +51,10 @@ final class ServerConnector {
     private var mountObserver: NSObjectProtocol?
     private var timer: Timer?
     private var completion: ((ServerConnectionResult) -> Void)?
+    /// 이미 마운트됐는지 백그라운드에서 훑는 중인 요청. 취소되거나 결과가 오면 nil.
+    private var pendingMountCheck: UUID?
+    /// 마운트된 볼륨 훑기가 이보다 오래 걸리면(응답 없는 볼륨) 기다리지 않고 연결을 진행한다.
+    private static let mountCheckLimit: TimeInterval = 3
 
     var isConnecting: Bool { completion != nil }
 
@@ -75,14 +79,31 @@ final class ServerConnector {
             return
         }
 
-        // 같은 공유가 이미 마운트돼 있으면 새 마운트 알림이 오지 않는다.
-        if let existing = environment.mountedVolumes().first(where: {
-            ServerMountMatcher.isAlreadyMounted(address, remountURL: environment.remountURL($0))
-        }) {
-            return completion(.mounted(existing))
-        }
-
+        // 같은 공유가 이미 마운트돼 있으면 새 마운트 알림이 오지 않는다. 볼륨마다 속성을 읽어야 해서
+        // 응답 없는 네트워크 볼륨이 있으면 멈춘다. 그래서 백그라운드에서 훑고, 오래 걸리면 훑기를 기다리지 않는다.
         self.completion = completion
+        let check = UUID()
+        pendingMountCheck = check
+        let environment = environment
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let existing = environment.mountedVolumes().first(where: {
+                ServerMountMatcher.isAlreadyMounted(address, remountURL: environment.remountURL($0))
+            })
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.didCheckMounted(existing, check: check, address: address) }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.mountCheckLimit) { [weak self] in
+            MainActor.assumeIsolated { self?.didCheckMounted(nil, check: check, address: address) }
+        }
+    }
+
+    /// 이미 마운트된 볼륨이 있으면 끝내고, 없으면 마운트 알림을 기다리며 주소를 연다. 먼저 온 결과(훑기 또는 시간 초과)만 쓴다.
+    private func didCheckMounted(_ existing: URL?, check: UUID, address: ServerAddress) {
+        guard pendingMountCheck == check else { return }
+        pendingMountCheck = nil
+        if let existing { return finish(.mounted(existing)) }
+        let url = address.url
         // 알림을 먼저 구독한 뒤 연다. 마운트가 순식간에 끝나도 놓치지 않는다.
         mountObserver = environment.notificationCenter.addObserver(
             forName: NSWorkspace.didMountNotification, object: nil, queue: .main
@@ -103,6 +124,7 @@ final class ServerConnector {
     /// 기다림을 그만둔다. 이미 시작된 마운트는 되돌리지 않는다. 결과 콜백은 부르지 않는다.
     func cancel() {
         completion = nil
+        pendingMountCheck = nil
         timer?.invalidate()
         timer = nil
         if let mountObserver { environment.notificationCenter.removeObserver(mountObserver) }

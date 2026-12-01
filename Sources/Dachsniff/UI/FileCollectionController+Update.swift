@@ -57,11 +57,14 @@ extension FileCollectionController {
 
     /// 장식이 바뀐 항목의 보이는 칸만 고친다(칸을 다시 만들거나 배치하지 않는다).
     func refreshDecorations(_ keys: Set<String>) {
-        guard itemStyle.labelLines > 0 else { return decorationsDidChange(keys) }
+        let style = itemStyle, scale = backingScale
         for visible in collectionView.visibleItems() {
             guard let cell = visible as? FileIconItem, let file = cell.file,
                   keys.contains(ItemListDiff.key(for: file.url)) else { continue }
-            cell.setDecoration(interactions.decorations.decoration(for: file.url))
+            // 늦게 읽힌 아이콘으로 바꾼다. 썸네일이 이미 있으면 썸네일이 그대로 나온다.
+            cell.setImage(thumbnails.image(for: file, pointSize: style.iconSize, scale: scale).image)
+            // 이름을 그리지 않는 칸(갤러리의 필름 띠)에는 장식을 붙이지 않는다.
+            if style.labelLines > 0 { cell.setDecoration(interactions.decorations.decoration(for: file.url)) }
         }
         decorationsDidChange(keys)
     }

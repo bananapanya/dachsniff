@@ -33,7 +33,7 @@ final class DefaultsTerminalSettings: TerminalSettingsControlling {
         let current = terminalBundleID
         if !choices.contains(where: { $0.bundleID == current }) {
             let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: current)
-                .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? current
+                .map(SettingsUI.appDisplayName) ?? current
             choices.append(TerminalChoice(bundleID: current, name: name))
         }
         return choices

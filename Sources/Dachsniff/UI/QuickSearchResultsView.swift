@@ -17,6 +17,8 @@ final class QuickSearchResultsView: NSView {
     private var highlightText = ""
     private let prefetchDistance = 40
     private let formatter = QuickSearchResultFormatter()
+    /// 늦게 읽힌 아이콘(외장·네트워크 볼륨 등에서 멈췄던 항목)을 보이는 행에 넣는다.
+    private var iconObservation: Observation?
 
     private enum Column: String, CaseIterable {
         case name, location, size, modified
@@ -25,11 +27,34 @@ final class QuickSearchResultsView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         setUp()
+        iconObservation = MetadataLookup.icons.observe { [weak self] keys in self?.refreshIcons(keys) }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
+    }
+
+    // MARK: - 아이콘
+
+    /// 결과의 아이콘. 스크롤 중에 행마다 디스크를 읽으면 멈출 수 있어 백그라운드에서 읽고, 늦으면 종류 아이콘을 쓴다.
+    private static func icon(for hit: SearchHit) -> NSImage {
+        let url = URL(fileURLWithPath: hit.path, isDirectory: hit.isDirectory)
+        return MetadataLookup.icons.value(forPath: hit.path) {
+            BoundedLookup<NSImage>.typeIcon(for: url, isDirectory: hit.isDirectory, isBrowsable: hit.isDirectory && url.pathExtension.isEmpty)
+        }
+    }
+
+    private func refreshIcons(_ keys: Set<String>) {
+        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(Column.name.rawValue))
+        guard column >= 0 else { return }
+        let visible = tableView.rows(in: tableView.visibleRect)
+        for row in visible.lowerBound..<visible.upperBound where hits.indices.contains(row) {
+            let hit = hits[row]
+            guard keys.contains(ItemListDiff.key(for: URL(fileURLWithPath: hit.path))),
+                  let cell = tableView.view(atColumn: column, row: row, makeIfNecessary: false) as? QuickSearchNameCellView else { continue }
+            cell.show(name: hit.name, highlighting: highlightText, icon: Self.icon(for: hit))
+        }
     }
 
     // MARK: - 내용
@@ -160,7 +185,7 @@ extension QuickSearchResultsView: NSTableViewDelegate {
         if column == .name {
             let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? QuickSearchNameCellView
                 ?? QuickSearchNameCellView(identifier: identifier, formatter: formatter)
-            cell.show(name: hit.name, highlighting: highlightText, icon: NSWorkspace.shared.icon(forFile: hit.path))
+            cell.show(name: hit.name, highlighting: highlightText, icon: Self.icon(for: hit))
             return cell
         }
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView

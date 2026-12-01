@@ -103,13 +103,12 @@ final class ConflictComparisonView: NSView {
         return stack
     }
 
-    /// 실제 항목이면 그 아이콘, 아니면(가짜 값 등) 종류에 맞는 일반 아이콘.
+    /// 항목의 아이콘. 디스크 읽기라 잠깐만 기다리고, 늦으면 종류에 맞는 일반 아이콘.
     private static func icon(for item: ConflictPromptModel.Item) -> NSImage {
-        if FileManager.default.fileExists(atPath: item.url.path) {
-            return NSWorkspace.shared.icon(forFile: item.url.path)
+        MetadataLookup.icons.value(forPath: item.url.path) {
+            let type = item.isDirectory ? UTType.folder : (UTType(filenameExtension: item.url.pathExtension) ?? .data)
+            return NSWorkspace.shared.icon(for: type)
         }
-        let type = item.isDirectory ? UTType.folder : (UTType(filenameExtension: item.url.pathExtension) ?? .data)
-        return NSWorkspace.shared.icon(for: type)
     }
 
     private func label(_ text: String, font: NSFont, color: NSColor) -> NSTextField {

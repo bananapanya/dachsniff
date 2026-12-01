@@ -14,7 +14,7 @@ extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
             ?? ColumnCellView(frame: .zero)
         cell.configure(
             name: item.name,
-            icon: FilePreviewImages.icon(for: item.url),
+            icon: MetadataLookup.icons.icon(for: item),
             isFolder: item.isBrowsable,
             isDimmed: item.isHidden || cutKeys.contains(Self.key(item.url)) || interactions?.isCut(item.url) == true,
             font: font)
@@ -29,6 +29,7 @@ extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
             guard let item = item(at: row), keys.contains(ItemListDiff.key(for: item.url)),
                   let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ColumnCellView else { continue }
             cell.decorationStack.apply(interactions?.decorations.decoration(for: item.url))
+            cell.imageView?.image = MetadataLookup.icons.icon(for: item)
         }
     }
 

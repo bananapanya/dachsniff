@@ -59,7 +59,7 @@ final class ViewOptionsPanelController: NSWindowController {
     /// 대상 폴더와 설정으로 바꾸고 패널을 앞에 띄운다. 이미 떠 있으면 내용만 바꾼다.
     func show(for folder: URL, settings: ViewSettings) {
         self.folder = folder
-        window?.title = FileManager.default.displayName(atPath: folder.path)
+        window?.title = FolderDisplayCache.shared.name(for: folder)
         self.settings = settings
         if window?.isVisible != true {
             window?.center()

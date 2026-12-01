@@ -139,7 +139,7 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
         let cell = tableView.makeView(withIdentifier: id, owner: nil) as? NSTableCellView ?? makeCell(id)
         let folder = folders[row]
         cell.textField?.stringValue = (folder.path as NSString).abbreviatingWithTildeInPath
-        cell.imageView?.image = NSWorkspace.shared.icon(forFile: folder.path)
+        cell.imageView?.image = FolderDisplayCache.shared.icon(for: folder)
         cell.toolTip = folder.path
         return cell
     }

@@ -33,7 +33,7 @@ final class ColumnPreviewView: NSView {
     }
 
     private func configure() {
-        imageView.image = FilePreviewImages.icon(for: item.url)
+        imageView.image = MetadataLookup.icons.icon(for: item)
         imageView.imageScaling = .scaleProportionallyUpOrDown
         nameLabel.stringValue = item.name
         nameLabel.font = .boldSystemFont(ofSize: NSFont.systemFontSize)

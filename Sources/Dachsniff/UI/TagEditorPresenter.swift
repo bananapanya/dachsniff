@@ -64,6 +64,6 @@ final class TagEditorPresenter: NSObject, NSWindowDelegate {
     }
 
     private static func title(for urls: [URL]) -> String {
-        urls.count == 1 ? "태그 – \(FileManager.default.displayName(atPath: urls[0].path))" : "태그 – 항목 \(urls.count)개"
+        urls.count == 1 ? "태그 – \(MetadataLookup.names.value(forPath: urls[0].path) { urls[0].lastPathComponent })" : "태그 – 항목 \(urls.count)개"
     }
 }

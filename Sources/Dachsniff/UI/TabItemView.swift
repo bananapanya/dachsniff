@@ -1,4 +1,5 @@
 import AppKit
+import DachsniffCore
 
 /// 탭 막대의 탭 하나: 폴더 아이콘과 이름, 마우스를 올리면 닫기 단추.
 ///
@@ -34,11 +35,17 @@ final class TabItemView: NSView {
     private lazy var leadingWithoutClose = label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 8)
     private lazy var leadingWithClose = label.leadingAnchor.constraint(greaterThanOrEqualTo: closeButton.trailingAnchor, constant: 4)
     private var mouseDownPoint: NSPoint?
+    private let displayCache = FolderDisplayCache.shared
+    private var displayObservation: Observation?
 
     init(tabID: UUID) {
         self.tabID = tabID
         super.init(frame: .zero)
         configureSubviews()
+        displayObservation = displayCache.observe { [weak self] path in
+            guard let self, let url = self.url, FolderDisplayCache.matches(path, url) else { return }
+            self.showDisplayInfo()
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.radioButton)
     }
@@ -53,17 +60,24 @@ final class TabItemView: NSView {
     func configure(url: URL, isSelected: Bool, isActivePane: Bool) {
         if self.url != url {
             self.url = url
-            let title = FileManager.default.displayName(atPath: url.path)
-            titleField.stringValue = title
-            iconView.image = NSWorkspace.shared.icon(forFile: url.path)
             toolTip = url.path
-            setAccessibilityLabel(title)
-            closeButton.setAccessibilityLabel("\(title) 탭 닫기")
+            showDisplayInfo()
         }
         self.isSelected = isSelected
         self.isActivePane = isActivePane
         setAccessibilityValue(isSelected ? 1 : 0)
         updateAppearance()
+    }
+
+    /// 이름·아이콘은 백그라운드에서 읽은 것을 쓴다(끊긴 네트워크 폴더를 보던 탭을 복원해도 멈추지 않게).
+    /// 아직 없으면 자리 표시로 그리고, 읽히면 `displayObservation`이 다시 부른다.
+    private func showDisplayInfo() {
+        guard let url else { return }
+        let title = displayCache.name(for: url)
+        titleField.stringValue = title
+        iconView.image = displayCache.icon(for: url)
+        setAccessibilityLabel(title)
+        closeButton.setAccessibilityLabel("\(title) 탭 닫기")
     }
 
     // MARK: - 뷰 구성

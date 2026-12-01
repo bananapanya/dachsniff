@@ -26,6 +26,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     private var isRendering = false
     private var needsRenderAgain = false
+    /// 창 제목(폴더 표시 이름)이 늦게 읽히면 다시 맞춘다.
+    private var titleObservation: Observation?
 
     init(
         state: WindowState,
@@ -61,6 +63,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
 
         window.delegate = self
+        titleObservation = FolderDisplayCache.shared.observe { [weak self] path in
+            guard let self, FolderDisplayCache.matches(path, self.layout.activeTab.url) else { return }
+            self.window?.title = FolderDisplayCache.shared.name(for: self.layout.activeTab.url)
+        }
         bindPaneArea()
         bindSidebar()
         bindFileDrops()
@@ -125,7 +131,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// 창 제목과 사이드바 강조를 활성 칸의 선택된 탭에 맞춘다.
     private func updateChrome() {
         let url = layout.activeTab.url
-        window?.title = FileManager.default.displayName(atPath: url.path)
+        // 표시 이름은 디스크 읽기라 백그라운드에서 읽은 것을 쓴다(`titleObservation`이 늦게 온 이름을 넣는다).
+        window?.title = FolderDisplayCache.shared.name(for: url)
         window?.representedURL = url
         sidebar.showCurrent(url)
     }

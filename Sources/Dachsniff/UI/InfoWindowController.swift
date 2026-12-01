@@ -38,11 +38,12 @@ final class InfoWindowController: InfoWindowBase {
 
     init(url: URL) {
         self.url = url
-        super.init(title: "\(FileManager.default.displayName(atPath: url.path)) 정보")
+        // 표시 이름은 디스크 읽기라 백그라운드에서 읽은 정보(`apply`)로 바꾼다.
+        super.init(title: "\(url.lastPathComponent) 정보")
         install([header, tags.tokenField] + sections)
         connectActions()
         observers = observeChanges(for: { [url] in [url] }, reload: { [weak self] in self?.reload() })
-        header.update(icon: NSWorkspace.shared.icon(forFile: url.path), name: url.lastPathComponent,
+        header.update(icon: FilePreviewImages.icon(for: url), name: url.lastPathComponent,
                       size: "", subtitle: "정보를 읽는 중…")
         sections.forEach { $0.isHidden = true }
         tags.tokenField.isHidden = true
@@ -75,7 +76,7 @@ final class InfoWindowController: InfoWindowBase {
 
     private func apply(_ result: Result<Snapshot, Error>) {
         guard case .success(let snapshot) = result else {
-            header.update(icon: NSWorkspace.shared.icon(forFile: url.path), name: url.lastPathComponent,
+            header.update(icon: FilePreviewImages.icon(for: url), name: url.lastPathComponent,
                           size: "", subtitle: "항목을 찾을 수 없습니다.")
             sections.forEach { $0.isHidden = true }
             tags.tokenField.isHidden = true
@@ -87,7 +88,7 @@ final class InfoWindowController: InfoWindowBase {
         self.snapshot = snapshot
         let info = snapshot.info
         window?.title = "\(info.displayName) 정보"
-        header.update(icon: NSWorkspace.shared.icon(forFile: url.path), name: info.displayName,
+        header.update(icon: FilePreviewImages.icon(for: url), name: info.displayName,
                       size: "", subtitle: "수정일: \(InfoForm.date(info.modifiedAt))")
         tags.setTags(snapshot.tags)
         general.update(info, cloud: snapshot.cloud)

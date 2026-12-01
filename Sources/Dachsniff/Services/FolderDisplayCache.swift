@@ -47,6 +47,28 @@ final class FolderDisplayCache {
         return nil
     }
 
+    /// 표시 이름. 아직 읽지 않았으면 마지막 경로 요소를 돌려주고 읽기를 시작한다(읽히면 `observe`로 알린다).
+    func name(for url: URL) -> String {
+        prefetch([url])
+        return info(for: url)?.name ?? Self.placeholderName(for: url)
+    }
+
+    /// 아이콘. 아직 읽지 않았으면 일반 폴더 아이콘.
+    func icon(for url: URL) -> NSImage {
+        prefetch([url])
+        return info(for: url)?.icon ?? Self.placeholderIcon
+    }
+
+    /// `observe`가 넘긴 경로가 `url`의 것인지.
+    static func matches(_ path: String, _ url: URL) -> Bool {
+        key(url) == path
+    }
+
+    /// 읽기 전에 쓰는 이름. 디스크를 묻지 않는다.
+    static func placeholderName(for url: URL) -> String {
+        url.lastPathComponent
+    }
+
     /// 아직 없는 정보를 읽기 시작한다. 스냅샷 모드에서는 결과가 일정하게 찍히도록 읽기를 짧게(`snapshotWaitLimit`)
     /// 기다린다. 한 번 기다려 준 경로(멈춘 폴더)는 다시 기다리지 않아 다시 그릴 때마다 늦어지지 않는다.
     func prefetch(_ urls: [URL]) {

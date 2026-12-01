@@ -49,7 +49,6 @@ final class ThumbnailCache {
     private let images = NSCache<KeyBox, NSImage>()
     /// 썸네일이 없는 파일. 크기와 무관하므로 픽셀 단계 0으로 둔다.
     private let failures = NSCache<KeyBox, NSNull>()
-    private let icons = NSCache<NSString, NSImage>()
     private var pending: [Key: Pending] = [:]
     /// `thumbnail(for:size:scale:completion:)`의 요청. 부른 쪽이 붙잡지 않으므로 끝날 때까지 여기서 붙잡는다.
     private var detached: [UUID: ThumbnailRequest] = [:]
@@ -58,31 +57,27 @@ final class ThumbnailCache {
         self.generator = generator
         images.totalCostLimit = costLimit
         failures.countLimit = 20_000
-        icons.countLimit = 4_000
     }
 
     // MARK: - 조회
 
-    /// 파일 아이콘(즉시 쓸 자리 표시). 캐시한다.
-    func icon(for url: URL) -> NSImage {
-        let path = url.path as NSString
-        if let icon = icons.object(forKey: path) { return icon }
-        let icon = NSWorkspace.shared.icon(forFile: url.path)
-        icons.setObject(icon, forKey: path)
-        return icon
+    /// 파일 아이콘(즉시 쓸 자리 표시). 아이콘 읽기는 멈출 수 있어 `MetadataLookup`(백그라운드, 캐시)을 거친다.
+    /// 늦으면 종류 아이콘을 돌려주고, 읽히면 탐색 화면이 `refreshDecorations`로 바꾼다.
+    func icon(for item: FileItem) -> NSImage {
+        MetadataLookup.icons.icon(for: item)
     }
 
     /// 지금 보여 줄 이미지. 맞는 크기의 썸네일, 다른 크기의 썸네일, 아이콘 순으로 찾는다.
     /// `isFinal`이 true면 더 나은 이미지가 없으므로 요청할 필요가 없다.
     func image(for item: FileItem, pointSize: CGFloat, scale: CGFloat) -> (image: NSImage, isFinal: Bool) {
-        guard wantsThumbnail(item) else { return (icon(for: item.url), true) }
+        guard wantsThumbnail(item) else { return (icon(for: item), true) }
         let key = self.key(for: item, pointSize: pointSize, scale: scale)
         if let image = images.object(forKey: KeyBox(key)) { return (image, true) }
         for pixels in ThumbnailSizing.fallbackBuckets(around: key.pixels) {
             let other = Key(path: key.path, modifiedAt: key.modifiedAt, pixels: pixels)
             if let image = images.object(forKey: KeyBox(other)) { return (image, false) }
         }
-        return (icon(for: item.url), false)
+        return (icon(for: item), false)
     }
 
     // MARK: - 요청
@@ -102,8 +97,22 @@ final class ThumbnailCache {
     /// 썸네일이 없는 파일(폴더, Quick Look 실패)이면 nil이다. 요청은 끝날 때까지 캐시가 붙잡는다.
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (NSImage?) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
+        // 항목 속성 읽기(stat)는 동의 대기·응답 없는 볼륨에서 멈추므로 백그라운드에서 한다. 결과는 언제나 나중에 메인에서 넘긴다.
+        Self.statQueue.async { [weak self] in
+            let item = DirectoryLoader().item(at: url)
+            DispatchQueue.main.async {
+                guard let self, let item else { return completion(nil) }
+                self.thumbnail(for: item, size: size, scale: scale, completion: completion)
+            }
+        }
+    }
+
+    /// 미리보기 경로 읽기. 멈춘 항목 하나가 다른 미리보기를 막지 않도록 동시 큐를 쓴다.
+    private static let statQueue = DispatchQueue(label: "Dachsniff.ThumbnailCache.stat", qos: .userInitiated, attributes: .concurrent)
+
+    private func thumbnail(for item: FileItem, size: CGSize, scale: CGFloat, completion: @escaping (NSImage?) -> Void) {
         let pointSize = max(size.width, size.height)
-        guard let item = DirectoryLoader().item(at: url), wantsThumbnail(item) else { return completion(nil) }
+        guard wantsThumbnail(item) else { return completion(nil) }
         let key = self.key(for: item, pointSize: pointSize, scale: scale)
         if let image = images.object(forKey: KeyBox(key)) { return completion(image) }
         var token: ThumbnailRequest?
@@ -152,7 +161,6 @@ final class ThumbnailCache {
     func removeAll() {
         images.removeAllObjects()
         failures.removeAllObjects()
-        icons.removeAllObjects()
     }
 
     // MARK: - 내부

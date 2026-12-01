@@ -134,7 +134,8 @@ final class PreviewPaneViewController: NSViewController {
 
     private func showSingle(_ url: URL) {
         let current = generation
-        nameLabel.stringValue = FileManager.default.displayName(atPath: url.path)
+        // 표시 이름은 디스크 읽기라 잠깐만 기다린다. 늦으면 파일 이름을 쓰고, 정보가 읽히면(`apply`) 바꾼다.
+        nameLabel.stringValue = MetadataLookup.names.value(forPath: url.path) { url.lastPathComponent }
         subtitleLabel.stringValue = ""
         showImage(FilePreviewImages.icon(for: url))
 
@@ -183,7 +184,8 @@ final class PreviewPaneViewController: NSViewController {
         let current = generation
         nameLabel.stringValue = "\(urls.count)개 항목"
         subtitleLabel.stringValue = "크기 계산 중…"
-        showImage(NSWorkspace.shared.icon(forFiles: urls.map(\.path)) ?? FilePreviewImages.icon(for: urls[0]))
+        // 여러 항목 아이콘은 항목마다 디스크를 읽으므로 시스템의 "여러 문서" 그림을 쓴다.
+        showImage(NSImage(named: NSImage.multipleDocumentsName) ?? FilePreviewImages.icon(for: urls[0]))
 
         FileDetailsLoader.loadSummary(urls) { [weak self] summary in
             guard let self, self.generation == current else { return }

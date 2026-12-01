@@ -13,9 +13,11 @@ enum FilePreviewImages {
         ThumbnailCache.shared.thumbnail(for: url, size: size, scale: scale, completion: completion)
     }
 
-    /// 파일 아이콘. 메인 스레드에서 부른다.
+    /// 파일 아이콘. 메인 스레드에서 부른다. 아이콘 읽기는 멈출 수 있어 잠깐만 기다리고, 늦으면 종류 아이콘을 쓴다.
     static func icon(for url: URL) -> NSImage {
-        NSWorkspace.shared.icon(forFile: url.path)
+        MetadataLookup.icons.value(forPath: url.path) {
+            BoundedLookup<NSImage>.typeIcon(for: url, isDirectory: url.hasDirectoryPath, isBrowsable: url.hasDirectoryPath)
+        }
     }
 
     /// QLThumbnailGenerator로 만든 썸네일. 아이콘 표현은 받지 않는다(아이콘은 호출자가 이미 보여 준다).
