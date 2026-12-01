@@ -49,6 +49,12 @@ protocol SearchSettingsControlling: AnyObject {
     var indexStatusText: String { get }
     /// 색인 상태가 바뀌면 부른다. 탭이 보이는 동안 문구를 갱신한다.
     var onIndexStatusChange: (() -> Void)? { get set }
+    /// "외장 볼륨 색인": 시동 디스크가 아닌 로컬 볼륨을 색인한다.
+    var indexesExternalVolumes: Bool { get set }
+    /// "네트워크 볼륨 색인": 연결된 네트워크 볼륨을 색인한다.
+    var indexesNetworkVolumes: Bool { get set }
+    /// 색인에 든 볼륨. 예: "USB, NAS(색인 중 1,234개)". 없으면 nil.
+    var indexedVolumesText: String? { get }
     var excludedFolders: [URL] { get }
     @discardableResult func addExcludedFolder(_ folder: URL) -> Bool
     func removeExcludedFolder(_ folder: URL)

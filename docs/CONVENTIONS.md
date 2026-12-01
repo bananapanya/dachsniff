@@ -53,6 +53,7 @@ swift build && FINDERPLUS_SNAPSHOT=/tmp/finderplus.png FINDERPLUS_START_PATH=/Ap
 | `files-drop` | 같은 두 칸에서 가짜 끌기로 목록(빈 곳, 폴더 행, 자기 자신)·탭·사이드바(행 위, 행 사이)의 놓기 검사·받기를 부른다. |
 | `search` | 한국어 이름의 임시 폴더만 색인하고 칸 안 검색(⌘F)을 차례로 한다: 결과·위치·메뉴 켜짐, 복제·휴지통 뒤 결과, ⌘R, 탭마다 따로, Esc로 선택 복귀, 상위 폴더에서 보기, 폴더 열기, 퀵서치의 ⌘Return·폴더 Return. 중간 상태를 `-results.png`, `-quicksearch.png`로 따로 찍는다. 확인은 색인 결과로만 한다(임시 폴더의 Spotlight 결과는 믿을 수 없다). |
 | `quick-search` | 탐색 창 없이 퀵서치 창만 띄운다. `FINDERPLUS_START_PATH`(없으면 빈 임시 폴더)만 색인하고 `FINDERPLUS_SNAPSHOT_QUERY`(기본 "보고서")로 찾는다. 사용자 디스크를 색인하지 않게 임시 폴더를 준다. |
+| `search-volume` | 퀵서치 창만 띄우고 임시 폴더 하나를 기본 루트로, 그 밖의 임시 폴더를 가짜 볼륨(USB, 네트워크 NAS, Time Machine 백업, 시동 볼륨 자리 `/`)으로 넣는다. 볼륨별 정책 판단, 훑는 동안 상태 줄("USB 색인 중 · 항목 …")과 끝난 뒤 결과, 네트워크 볼륨 켜기·끄기, 제외 폴더(엔진 교체 뒤 다시 넣기), 꺼내기 전 놓기(해제 전까지 다시 넣지 않음), 해제·다시 연결을 적는다. `-scanning.png`, `-volume.png`, `-settings.png`(설정 창 검색 탭), 출력 PNG는 마지막 해제 뒤. |
 | `views` | 5단계. 임시 트리(그림, 한글 이름, 숨김 파일)에서 네 보기 방식(⌘1–⌘4)과 선택을 지키는 전환, 폴더별 보기 기억(이동·뒤로·기본값으로 사용·이 폴더 초기화), 목록·아이콘의 그룹, 미리보기 패널, 컬럼 보기의 검색(결과 동안 목록), 숨김 파일, 경로 자동완성. 화면마다 `-list.png`, `-icon.png`, `-gallery.png`, `-column.png`, `-list-grouped.png`, `-icon-grouped.png`, `-preview.png`, `-options.png`, `-completion.png`, `-icon-hidden.png`를 찍는다. |
 | `views-files` | 5단계. 아이콘·컬럼 보기에서 복제(결과 선택)·이름 변경(입력란 위치·선택)·새 폴더·잘라내기·폴더 칸/빈 곳에 놓기·실행 취소를 하고 화면과 디스크를 적는다. |
 | `views-live` | 5단계. 앱 몰래 파일을 만들고·이름을 바꾸고·지워 실시간 갱신을 확인한다: 목록의 선택·스크롤 유지와 다시 그린 방식(그대로/행/전체), 숨김 파일만 바뀐 경우, 이름 편집 중의 변경, 아이콘 보기, 컬럼 보기의 앞 컬럼. |
@@ -68,7 +69,8 @@ swift build && FINDERPLUS_SNAPSHOT=/tmp/finderplus.png FINDERPLUS_START_PATH=/Ap
 (컬럼 보기·미리보기 패널·보기 옵션·자동완성, `App/DebugComponentSnapshot.swift`), `FINDERPLUS_VIEW_SNAPSHOT=icon|icon-large|icon-small|icon-grouped|gallery|keys|mouse|big`
 (아이콘·갤러리 화면만, `App/ViewModeSnapshot.swift`).
 
-스냅샷 모드에서 퀵서치 색인은 `search`·`quick-search` 시나리오만 만들고, 그 임시 폴더(또는 시작 폴더)만 색인한다. 색인 스냅샷은 읽지도 쓰지도 않는다.
+스냅샷 모드에서 퀵서치 색인은 `search`·`quick-search`·`search-volume` 시나리오만 만들고, 그 임시 폴더(또는 시작 폴더)만 색인한다. 색인 스냅샷은 읽지도 쓰지도 않는다.
+실제 볼륨(`VolumeMonitor`)은 색인에 넘기지 않고(`SearchIndexService`가 무시한다), DiskArbitration 해제 승인도 등록하지 않는다. 볼륨은 `search-volume`이 주는 가짜 목록(임시 폴더)만 쓴다.
 
 `files-*` 시나리오는 `FINDERPLUS_START_PATH`를 무시하고 스스로 만든 임시 폴더에서만 파일을 바꾸며, 종료할 때 그 폴더와
 시나리오가 휴지통에 남긴 항목을 지운다. 클립보드는 사용자의 것 대신 이 프로세스만의 이름 붙인 클립보드를 쓴다.

@@ -65,7 +65,9 @@ final class IndexBuildRun {
         let worker = Worker()
         shared.withLock { $0.workers.append(worker) }
         let unthrottled = builder.unthrottledDiskIO
+        builder.workerStarted()
         let thread = Thread { [self] in
+            defer { builder.workerFinished() }
             // 낮은 QoS 스레드의 디스크 I/O는 macOS가 묶는다(utility에서 측정 8배 느림). CPU 우선순위는 낮게 두되
             // I/O는 묶이지 않게 해서, 색인이 빠르면서도 검색·UI에 CPU를 양보하게 한다.
             if unthrottled { setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_IMPORTANT) }
@@ -153,6 +155,9 @@ final class IndexBuildRun {
         var subdirectories: [Item] = []
         var entries = 0
         builder.index.write { store in
+            // 쓰기 잠금 안에서 다시 본다. 취소한 뒤 그 루트를 지우는 쪽(엔진의 볼륨 루트 제거)이 이 잠금을 잡으므로,
+            // 지워져 다른 항목에 다시 쓰인 ID 아래에 넣는 일이 없다.
+            guard !queue.isStopped else { return }
             for pending in batch where store.isLive(pending.item.id) {
                 let ids = store.insertMerging(pending.listing, parent: pending.item.id)
                 entries += ids.count

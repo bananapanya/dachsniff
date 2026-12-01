@@ -22,6 +22,7 @@ extension QuickSearchEngine {
         markStopping()
         currentBuilder?.cancel()
         retryBuilder?.cancel()
+        volumes.cancelAll()
         let finished = DispatchSemaphore(value: 0)
         workQueue.async { [self] in
             stream?.stop()
@@ -29,7 +30,11 @@ extension QuickSearchEngine {
             autosaveTimer?.cancel()
             autosaveTimer = nil
             if saveSnapshot, index.changeCount != savedChangeCount { saveNow() }
-            updateStatus { $0.state = .stopped }
+            updateStatus {
+                $0.state = .stopped
+                $0.volumeRoots = []
+                $0.scanningVolumes = [:]
+            }
             finished.signal()
         }
         if finished.wait(timeout: .now() + timeout) == .timedOut {
@@ -53,6 +58,7 @@ extension QuickSearchEngine {
                 info, roots: roots, eventDatabaseUUIDs: currentDatabaseUUIDs(),
                 configurationTag: configuration.tag, maxAge: configuration.maxSnapshotAge
             )
+            pruneVolumeRoots(in: loaded)
             publish(index: loaded)
             savedChangeCount = loaded.changeCount
             updateStatus {
@@ -75,6 +81,24 @@ extension QuickSearchEngine {
         }
     }
 
+    /// 스냅샷에 든 기본 루트 밖의 루트(저장할 때 색인돼 있던 볼륨 루트)를 지운다. 그 볼륨이 아직 연결돼 있는지,
+    /// 그동안 바뀌었는지(FSEvents 기록이 없을 수 있다) 모르므로 믿지 않고, 앱이 `setVolumeRoots`를 다시 부르면 새로 훑는다.
+    ///
+    /// 저장할 때 빼지 않고 읽은 뒤 지우는 까닭: 저장은 저장소 배열을 읽기 잠금 아래에서 복사 없이 그대로 쓴다.
+    /// 볼륨 부분만 빼려면 수백 MB짜리 배열을 걸러 복사하거나(메모리 두 배) 쓰기 잠금으로 지웠다 되살려야 한다(검색이 멈춘다).
+    /// 읽은 뒤에는 아직 아무도 보지 않는 인덱스에서 볼륨 항목 수만큼만 지우면 되고, 파일 형식도 그대로다.
+    /// 대신 볼륨이 붙어 있는 동안 저장한 파일은 그만큼 크다.
+    private func pruneVolumeRoots(in index: FileIndex) {
+        let base = Set(roots)
+        let stale = index.rootPaths.filter { !base.contains($0) }
+        guard !stale.isEmpty else { return }
+        index.write { store in
+            for id in store.roots where !base.contains(store.name(of: id)) {
+                store.removeSubtree(id)
+            }
+        }
+    }
+
     func currentDatabaseUUIDs() -> [String: String] {
         var result: [String: String] = [:]
         for root in roots {
@@ -93,7 +117,7 @@ extension QuickSearchEngine {
         let current = status
         let info = IndexSnapshotInfo(
             lastEventID: updater.lastEventID, roots: roots, eventDatabaseUUIDs: currentDatabaseUUIDs(),
-            configurationTag: configuration.tag, pendingDirectories: blocked.all,
+            configurationTag: configuration.tag, pendingDirectories: basePendingDirectories(),
             permissionDeniedCount: current.permissionDeniedCount, deniedPaths: current.deniedPaths
         )
         do {
@@ -102,6 +126,14 @@ extension QuickSearchEngine {
             updateStatus { $0.lastSaveError = nil }
         } catch {
             updateStatus { $0.lastSaveError = error.localizedDescription }
+        }
+    }
+
+    /// 다음 시작 때 다시 읽어 볼 막힌 폴더. 볼륨 루트 아래 것은 뺀다(볼륨 루트는 스냅샷에서 되살리지 않는다).
+    private func basePendingDirectories() -> [String] {
+        let volumeRoots = volumes.active
+        return blocked.all.filter { path in
+            !volumeRoots.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
         }
     }
 
@@ -125,6 +157,7 @@ extension QuickSearchEngine {
         stream?.stop()
         stream = nil
         updater = nil
+        suspendVolumeRoots()
         let startEventID = FileEventStream.currentEventID
         let fresh = FileIndex()
         let replacing = index.count > 0
@@ -179,8 +212,10 @@ extension QuickSearchEngine {
             self?.workQueue.async { self?.rescanUnblocked(path) }
         }
         updateStatus { $0.state = .catchingUp }
+        // 기다리던 볼륨 루트 요청(시작 전, 색인 중에 온 것)을 이제 적용한다. 스트림은 아래에서 그 경로까지 감시한다.
+        applyVolumeRoots(restartingStream: false)
         let options = FileEventStream.Options(latency: configuration.eventLatency, sinceEventID: eventID)
-        let newStream = FileEventStream(paths: roots, options: options, queue: workQueue) { [weak self] events in
+        let newStream = FileEventStream(paths: watchedPaths, options: options, queue: workQueue) { [weak self] events in
             self?.handle(events)
         }
         if newStream.start() {
@@ -213,9 +248,9 @@ extension QuickSearchEngine {
         updateStatus { $0.setBlocked(blocked.all) }
     }
 
-    private func handle(_ events: [FileEvent]) {
+    func handle(_ events: [FileEvent]) {
         guard let updater, !isStopping else { return }
-        let outcome = updater.apply(events)
+        let outcome = updater.apply(deferVolumeEvents(events))
         if outcome.needsRebuild {
             if outcome.rebuildForLargeRescan { lastLargeRescanRebuild = Date() }
             // 스트림 콜백 안에서 그 스트림을 해제하지 않도록 다음 블록에서 다시 색인한다.
@@ -223,6 +258,7 @@ extension QuickSearchEngine {
             workQueue.async { [weak self] in self?.rebuild() }
             return
         }
+        applyVolumeOutcome(outcome)
         updateStatus {
             $0.lastEventID = updater.lastEventID
             $0.setBlocked(blocked.all)

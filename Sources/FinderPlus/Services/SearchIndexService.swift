@@ -3,11 +3,13 @@ import FinderPlusCore
 
 /// 앱 전체에서 하나만 두는 퀵서치 색인. `QuickSearchEngine` 하나를 갖고 설정·시작·저장·재색인을 맡는다.
 ///
-/// - 루트는 기본 `/`다. 엔진은 볼륨을 건너가지 않으므로 외장 볼륨은 나중에 루트로 따로 더한다.
+/// - 루트는 기본 `/`다. 엔진은 볼륨을 건너가지 않으므로 외장·네트워크 볼륨은 볼륨 루트로 따로 더한다
+///   (`SearchVolumeSync`, `SearchIndexService+Volumes.swift`). 엔진을 바꾸면 새 엔진에도 지금 목록을 준다.
 /// - 제외 폴더는 엔진 기본값에 사용자가 추가한 폴더(`SearchSettingsStore`, 설정 창의 검색 탭과 같은 저장소)를 더한 것이다.
 ///   4단계의 따로 된 저장 키(`searchIndexExcludedFolders`)에 있던 폴더는 처음 만들 때 이 저장소로 옮긴다.
 /// - 스냅샷 모드(`DebugSnapshot.isActive`)에서는 실제 디스크를 색인하지 않는다. 시나리오가 준 `roots`(임시 폴더),
 ///   없으면 `DebugSnapshot.startURL`(없으면 빈 임시 폴더)만 색인하고 스냅샷 파일을 읽지도 쓰지도 않는다.
+///   실제 볼륨(`VolumeMonitor`)은 받지 않고, 시나리오가 준 가짜 볼륨 목록(임시 폴더)만 색인한다.
 ///
 /// 메인 스레드에서만 쓴다. 엔진을 바꾸는(재색인, 제외 폴더 변경) 동안에도 옛 엔진으로 검색할 수 있다.
 final class SearchIndexService {
@@ -21,7 +23,9 @@ final class SearchIndexService {
     /// 4단계에서 제외 폴더를 따로 두던 UserDefaults 키. 이제는 `SearchSettingsStore`로 옮기고 지운다.
     static let legacyExclusionsKey = "searchIndexExcludedFolders"
 
-    private let settings: SearchSettingsStore
+    let settings: SearchSettingsStore
+    /// 볼륨 루트 맞추기. 볼륨 쪽 동작은 `SearchIndexService+Volumes.swift`.
+    let volumeSync: SearchVolumeSync
     private let roots: [String]
     private let snapshotURL: URL?
     private let observers = ObserverList<Status>()
@@ -39,13 +43,17 @@ final class SearchIndexService {
     /// - Parameters:
     ///   - roots: 색인할 폴더. nil이면 `/`(스냅샷 모드에서는 시작 폴더나 빈 임시 폴더).
     ///   - snapshotURL: 인덱스 스냅샷 위치. 스냅샷 모드에서는 무시한다(쓰지 않는다).
+    ///   - volumes: 연결된 볼륨 목록. nil이면 볼륨을 색인하지 않는다. 스냅샷 모드에서는 `VolumeMonitor`를 무시한다.
     init(
         settings: SearchSettingsStore = SearchSettingsStore(defaults: AppStorage.defaults),
         roots: [String]? = nil,
-        snapshotURL: URL? = AppStorage.fileURL("index.snapshot")
+        snapshotURL: URL? = AppStorage.fileURL("index.snapshot"),
+        volumes: VolumeListSource? = nil
     ) {
         settings.migrateLegacyFolders(fromKey: Self.legacyExclusionsKey)
         self.settings = settings
+        let realVolumes = DebugSnapshot.isActive && volumes is VolumeMonitor
+        volumeSync = SearchVolumeSync(source: realVolumes ? nil : volumes, settings: settings)
         if DebugSnapshot.isActive {
             self.roots = roots ?? [Self.debugRoot()]
             self.snapshotURL = nil
@@ -59,6 +67,7 @@ final class SearchIndexService {
         self.engine = engine
         status = engine.status
         bindStatus()
+        volumeSync.attach(engine)
     }
 
     // MARK: - 시작과 끝
@@ -67,6 +76,8 @@ final class SearchIndexService {
     func start(after delay: TimeInterval = 2) {
         wantsRunning = true
         guard pendingStart == nil else { return }
+        // 다른 곳(Finder 등)의 꺼내기를 막지 않도록 해제 직전에 볼륨을 놓는다. 스냅샷 모드는 시스템과 엮이지 않는다.
+        if !DebugSnapshot.isActive { volumeSync.startWatchingUnmounts() }
         // 시작 지연 타이머부터 App Nap에 밀리지 않도록 지금 잡는다. 준비되거나 멈추면 놓는다.
         beginIndexingActivity()
         let work = DispatchWorkItem { [weak self] in self?.engine.start() }
@@ -79,6 +90,7 @@ final class SearchIndexService {
         wantsRunning = false
         pendingStart?.cancel()
         pendingStart = nil
+        volumeSync.stopWatchingUnmounts()
         engine.stop(saveSnapshot: snapshotURL != nil)
         endIndexingActivity()
     }
@@ -173,6 +185,8 @@ final class SearchIndexService {
                     roots: self.roots, userExclusions: Self.paths(self.settings.excludedFolders), snapshotURL: snapshotURL
                 ))
                 self.bindStatus()
+                // 볼륨 루트는 엔진마다 따로다. 새 엔진에도 지금 목록을 준다(시작 전에 줘도 준비되면 훑는다).
+                self.volumeSync.attach(self.engine)
                 if self.wantsRunning { self.engine.start() }
             }
         }

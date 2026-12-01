@@ -176,7 +176,7 @@ final class QuickSearchViewController: NSViewController {
     // MARK: - 색인 상태
 
     private func statusChanged(_ status: SearchIndexService.Status) {
-        statusBar.show(status)
+        statusBar.show(status, volumeName: service.volumeDisplayName(forPath:))
         // 색인 중이거나 항목 수가 바뀌었으면, 창이 떠 있고 첫 페이지만 보는 중일 때 결과를 새로 고친다.
         defer { lastEntryCount = status.entryCount }
         guard view.window?.isVisible == true, !trimmedText.isEmpty, results.hits.count <= pageSize else { return }

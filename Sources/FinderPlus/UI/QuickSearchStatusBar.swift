@@ -1,7 +1,7 @@
 import AppKit
 import FinderPlusCore
 
-/// 퀵서치 창 아래의 상태 줄: 색인 상태, 결과 수와 검색 시간, 권한이 없어 건너뛴 폴더가 있으면 전체 디스크 접근 권한 안내.
+/// 퀵서치 창 아래의 상태 줄: 색인 상태, 훑는 중인 볼륨, 결과 수와 검색 시간, 권한이 없어 건너뛴 폴더가 있으면 전체 디스크 접근 권한 안내.
 final class QuickSearchStatusBar: NSView {
     /// 시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한.
     static let fullDiskAccessSettingsURL = URL(
@@ -9,6 +9,8 @@ final class QuickSearchStatusBar: NSView {
     )!
 
     private let indexLabel = NSTextField(labelWithString: "")
+    /// 볼륨 루트를 훑는 동안만 보인다. 예: "USB 색인 중 · 항목 12,345".
+    private let volumeLabel = NSTextField(labelWithString: "")
     private let resultLabel = NSTextField(labelWithString: "")
     private let permissionLabel = NSTextField(labelWithString: "")
     private let permissionButton = NSButton(title: "전체 디스크 접근 권한…", target: nil, action: nil)
@@ -30,8 +32,13 @@ final class QuickSearchStatusBar: NSView {
 
     // MARK: - 표시
 
-    func show(_ status: SearchIndexService.Status) {
+    /// - Parameter volumeName: 볼륨 루트 경로의 표시 이름(`SearchIndexService.volumeDisplayName`).
+    func show(_ status: SearchIndexService.Status, volumeName: (String) -> String = IndexStatusText.volumeName(ofPath:)) {
         indexLabel.stringValue = indexText(status)
+        let volumes = IndexStatusText.scanningVolumes(status, name: volumeName)
+        volumeLabel.stringValue = volumes ?? ""
+        volumeLabel.isHidden = volumes == nil
+        volumeLabel.toolTip = IndexStatusText.indexedVolumes(status, name: volumeName).map { "색인한 볼륨: \($0)" }
         let denied = status.permissionDeniedCount
         permissionLabel.isHidden = denied == 0
         permissionButton.isHidden = denied == 0
@@ -56,7 +63,7 @@ final class QuickSearchStatusBar: NSView {
 
     /// 화면에 보이는 문장(스냅샷 확인용).
     var summary: String {
-        var parts = [indexLabel.stringValue, resultLabel.stringValue]
+        var parts = [indexLabel.stringValue, volumeLabel.isHidden ? "" : volumeLabel.stringValue, resultLabel.stringValue]
         if !permissionLabel.isHidden { parts.append(permissionLabel.stringValue + " / " + permissionButton.title) }
         return parts.filter { !$0.isEmpty }.joined(separator: " | ")
     }
@@ -79,7 +86,7 @@ final class QuickSearchStatusBar: NSView {
     // MARK: - 구성
 
     private func setUp() {
-        for label in [indexLabel, resultLabel, permissionLabel] {
+        for label in [indexLabel, volumeLabel, resultLabel, permissionLabel] {
             label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             label.textColor = .secondaryLabelColor
             label.lineBreakMode = .byTruncatingTail
@@ -94,10 +101,11 @@ final class QuickSearchStatusBar: NSView {
         permissionButton.toolTip = "시스템 설정에서 FinderPlus에 전체 디스크 접근 권한을 주면 모든 폴더를 찾을 수 있습니다."
         permissionLabel.isHidden = true
         permissionButton.isHidden = true
+        volumeLabel.isHidden = true
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let stack = NSStackView(views: [indexLabel, resultLabel, spacer, permissionLabel, permissionButton])
+        let stack = NSStackView(views: [indexLabel, volumeLabel, resultLabel, spacer, permissionLabel, permissionButton])
         stack.orientation = .horizontal
         stack.spacing = 12
         stack.setCustomSpacing(6, after: permissionLabel)

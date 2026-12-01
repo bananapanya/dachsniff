@@ -9,7 +9,8 @@ import os
 /// - 폴더 열기가 `blockedOpenTimeout`보다 오래 멈추면(macOS 개인정보 보호 동의 대기, 응답 없는 파일 공급자 등)
 ///   그 폴더는 기다리지 않는다. 다른 작업자를 하나 더 띄워 색인을 끝내고, 멈춘 폴더는 열리는 대로 나중에 채운다
 ///   (`onLateDirectory`). 멈춘 시스템 호출은 끊을 수 없으므로 그 스레드만 따로 남는다.
-/// - `cancel()`하면 `build`는 곧바로(진행 중인 폴더 하나를 기다리지 않고) 돌아온다.
+/// - `cancel()`하면 `build`는 곧바로(진행 중인 폴더 하나를 기다리지 않고) 돌아온다. 작업자 스레드는 지금 읽던
+///   폴더 하나를 마치고(그 결과는 넣지 않는다) 끝난다. 다 끝났는지는 `waitForWorkers(timeout:)`로 기다린다.
 public final class IndexBuilder {
     public struct Progress: Equatable {
         public var directories = 0
@@ -67,6 +68,9 @@ public final class IndexBuilder {
 
     private let cancelFlag = OSAllocatedUnfairLock(initialState: false)
     private let runs = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: IndexBuildRun]())
+    /// 살아 있는 작업자 스레드 수(떼어 낸 것 포함). `workers`의 잠금으로 지킨다.
+    private let workers = NSCondition()
+    private var liveWorkers = 0
 
     public init(
         index: FileIndex,
@@ -90,6 +94,40 @@ public final class IndexBuilder {
     }
 
     public var isCancelled: Bool { cancelFlag.withLock { $0 } }
+
+    /// 이 빌더의 작업자 스레드(멈춰서 떼어 낸 것 포함)가 모두 끝날 때까지 최대 `timeout`초 기다린다. 다 끝났으면 true.
+    ///
+    /// 볼륨을 꺼내기 전에 그 볼륨의 폴더를 연 스레드가 남지 않았는지 확인하는 데 쓴다. 시스템 호출 안에서 멈춘
+    /// 스레드(응답 없는 네트워크 볼륨 등)는 끊을 수 없으므로 그때는 false다.
+    public func waitForWorkers(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        workers.lock()
+        defer { workers.unlock() }
+        while liveWorkers > 0 {
+            if !workers.wait(until: deadline) { return liveWorkers == 0 }
+        }
+        return true
+    }
+
+    /// 살아 있는 작업자 스레드 수.
+    public var activeWorkerCount: Int {
+        workers.lock()
+        defer { workers.unlock() }
+        return liveWorkers
+    }
+
+    func workerStarted() {
+        workers.lock()
+        liveWorkers += 1
+        workers.unlock()
+    }
+
+    func workerFinished() {
+        workers.lock()
+        liveWorkers -= 1
+        if liveWorkers == 0 { workers.broadcast() }
+        workers.unlock()
+    }
 
     /// 루트마다 인덱스에 루트를 만들고(이미 있으면 비우고 다시) 그 아래를 색인한다. 끝날 때까지 돌아오지 않는다.
     /// `onProgress`는 작업 스레드에서 불린다.

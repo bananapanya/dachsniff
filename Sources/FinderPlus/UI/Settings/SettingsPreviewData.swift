@@ -56,6 +56,9 @@ enum SettingsPreviewData {
     final class FakeSearchSettings: SearchSettingsControlling {
         var indexStatusText = "색인됨: 1,284,310개 · 3분 전 갱신"
         var onIndexStatusChange: (() -> Void)?
+        var indexesExternalVolumes = true
+        var indexesNetworkVolumes = false
+        var indexedVolumesText: String? = "USB(색인 중 12,345개)"
         var excludedFolders = [
             URL(fileURLWithPath: "/Users/me/Library/Caches", isDirectory: true),
             URL(fileURLWithPath: "/Users/me/Projects/app/node_modules", isDirectory: true),
