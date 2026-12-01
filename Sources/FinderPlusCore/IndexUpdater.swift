@@ -18,6 +18,11 @@ public final class IndexUpdater {
         public var volumesChanged = false
         /// `needsRebuild`의 까닭이 큰 범위의 다시 훑기(MustScanSubDirs)다. 루트가 바뀐 것이 아니다.
         public var rebuildForLargeRescan = false
+        /// 사라진(해제되거나 지워진) 떼어 낼 수 있는 루트(`detachableRoots`). 전체를 다시 색인하지 않고 그 루트만 뺀다.
+        public var lostRoots: [String] = []
+        /// 통째로 다시 훑어야 하는 떼어 낼 수 있는 루트(그 루트나 큰 하위 트리의 다시 훑기, 루트 자리가 바뀜).
+        /// 작업 큐를 막지 않도록 엔진이 그 루트만 따로 다시 색인한다.
+        public var rootsToRescan: [String] = []
 
         public init() {}
     }
@@ -35,6 +40,9 @@ public final class IndexUpdater {
     public var largeRescanEntryCount = 100_000
     /// 한 폴더에 이만큼 이상 변경이 몰리면 항목별로 처리하지 않고 폴더를 한 번 다시 읽는다.
     public var directoryRescanThreshold = 32
+    /// 기본 루트와 따로 붙였다 뗐다 하는 루트(외장·네트워크 볼륨). 이 루트가 사라지거나 크게 바뀌어도 전체를
+    /// 다시 색인하지 않고 `Outcome.lostRoots`·`rootsToRescan`으로 알린다. 실제 경로로 준다.
+    var detachableRoots: Set<String> = []
     let builder: IndexBuilder
     /// 디스크 호출을 시간 제한을 두고 한다. 개인정보 보호 동의를 기다리며 멈추는 경로 때문에 갱신 큐가 멈추지 않게 한다.
     let disk: GuardedDiskAccess
@@ -97,16 +105,13 @@ public final class IndexUpdater {
                 continue
             }
             if flags.contains(.rootChanged) {
-                if roots.contains(where: { CanonicalPath.isSameOrDescendant($0, of: event.path) }) {
-                    outcome.needsRebuild = true
-                }
+                noteRootsChanged(at: event.path, unmounted: false, roots: roots, outcome: &outcome)
                 continue
             }
             if !flags.isDisjoint(with: [.mount, .unmount]) {
                 outcome.volumesChanged = true
-                if flags.contains(.unmount),
-                   roots.contains(where: { CanonicalPath.isSameOrDescendant($0, of: event.path) }) {
-                    outcome.needsRebuild = true
+                if flags.contains(.unmount) {
+                    noteRootsChanged(at: event.path, unmounted: true, roots: roots, outcome: &outcome)
                 }
                 continue
             }
@@ -127,21 +132,26 @@ public final class IndexUpdater {
         if outcome.needsRebuild { return outcome }
 
         let blocked = blockedDirectories
-        let rescanRoots = collapse(rescans).filter { !blocked.covers($0) }
+        let lost = outcome.lostRoots
+        let rescanRoots = collapse(rescans).filter { path in
+            !blocked.covers(path) && !lost.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
+        }
         changes = changes.filter { path, _ in
             !blocked.covers(path) && !rescanRoots.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
+                && !lost.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
         }
         applyRenames(&changes, outcome: &outcome)
         applyItemChanges(changes, outcome: &outcome)
         // 루트나 큰 하위 트리를 다시 훑으라면(FSEvents가 그 사이 변경을 합쳐 버린 경우) 한 폴더씩 맞추는 것보다
         // 병렬로 다시 색인하는 편이 몇 배 빠르다(실제 디스크: `/` 전체를 맞추기 몇 분 대 다시 색인 35초).
-        if allowsRebuildForLargeRescans, rescanRoots.contains(where: isLargeRescan) {
+        // 떼어 낼 수 있는 루트 쪽은 그 루트만 다시 색인하게 넘긴다.
+        guard let plan = planRescans(rescanRoots, outcome: &outcome) else {
             outcome.needsRebuild = true
             outcome.rebuildForLargeRescan = true
             return outcome
         }
-        for path in rescanRoots {
-            rescan(path, outcome: &outcome)
+        for (path, skipping) in plan {
+            rescan(path, skipping: skipping, outcome: &outcome)
         }
         return outcome
     }
@@ -222,7 +232,11 @@ public final class IndexUpdater {
             index.write { store in
                 guard let id = store.lookup(path: path) else { return }
                 if store.entryFlags(id).contains(.root) {
-                    outcome.needsRebuild = true
+                    if detachableRoots.contains(path) {
+                        if !outcome.lostRoots.contains(path) { outcome.lostRoots.append(path) }
+                    } else {
+                        outcome.needsRebuild = true
+                    }
                 } else {
                     store.removeSubtree(id)
                 }

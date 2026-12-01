@@ -15,6 +15,11 @@ final class BlockedDirectorySet {
         paths.withLock { _ = $0.remove(path) }
     }
 
+    /// `path`와 그 아래의 막힌 폴더를 모두 뺀다(볼륨 루트를 떼어 낼 때).
+    func removeAll(under path: String) {
+        paths.withLock { set in set = set.filter { !CanonicalPath.isSameOrDescendant($0, of: path) } }
+    }
+
     var all: [String] {
         paths.withLock { $0.sorted() }
     }

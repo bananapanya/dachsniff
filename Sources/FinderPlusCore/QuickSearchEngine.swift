@@ -2,10 +2,17 @@ import Foundation
 import os
 
 /// 퀵서치 엔진. 스냅샷을 읽거나 처음부터 색인하고, FSEvents로 인덱스를 최신으로 유지하며, 검색을 받는다.
-/// UI는 이 클래스만 알면 된다. 모든 메서드는 어느 스레드에서 불러도 된다.
+/// UI는 이 클래스만 알면 된다. 모든 메서드는 어느 스레드에서 불러도 된다(`releaseVolumeRoot`만 기다린다).
+///
+/// 루트는 두 가지다.
+/// - 기본 루트(`Configuration.roots`, 앱은 `/`): 스냅샷에 저장하고 다시 켤 때 그 뒤 변경만 재생한다. 바뀌면 다시 색인한다.
+/// - 볼륨 루트(`setVolumeRoots`, 외장·네트워크 볼륨): 연결되는 대로 지금 인덱스에 더해 훑고, 해제되면 뺀다.
+///   스냅샷 지문에 들지 않아 연결·해제가 기본 루트의 다시 색인을 부르지 않는다. 스냅샷에서 되살리지 않는다.
+///   인덱스는 하나이므로 검색은 두 쪽을 함께 찾는다. `SearchQuery.underPath`가 기본 루트(`/`)면 볼륨 항목은 빠진다
+///   (볼륨 루트는 인덱스에서 따로 선 나무다). 루트 항목 자신은 결과에 나오지 않는다.
 public final class QuickSearchEngine {
     public struct Configuration: Equatable {
-        /// 색인할 폴더(보통 볼륨 루트). 실제 경로로 정리해서 쓴다.
+        /// 색인할 기본 폴더(보통 `/`). 실제 경로로 정리해서 쓴다. 외장·네트워크 볼륨은 여기 넣지 않고 `setVolumeRoots`로 준다.
         public var roots: [String]
         public var exclusions: IndexExclusions
         public var crossesVolumes: Bool
@@ -39,7 +46,7 @@ public final class QuickSearchEngine {
             self.autosaveInterval = autosaveInterval
         }
 
-        /// 스냅샷이 이 설정으로 만든 것인지 가리는 지문.
+        /// 스냅샷이 이 설정으로 만든 것인지 가리는 지문. 볼륨 루트는 넣지 않는다(연결·해제로 스냅샷을 버리지 않게).
         var tag: String {
             let parts = [
                 "v1", roots.joined(separator: "\u{1}"), exclusions.paths.sorted().joined(separator: "\u{1}"),
@@ -63,10 +70,12 @@ public final class QuickSearchEngine {
     }
 
     public struct Status: Equatable {
+        /// 기본 루트 인덱스의 상태. 볼륨 루트의 훑기는 `scanningVolumes`로 따로 알린다.
         public var state: State = .idle
-        /// 인덱스 항목 수(루트 제외).
+        /// 인덱스 항목 수(루트 제외). 볼륨 루트의 항목도 센다.
         public var entryCount = 0
         /// 마지막 색인에서 권한이 없어 건너뛴 폴더 수. 0보다 크면 전체 디스크 접근 권한을 안내한다.
+        /// 기본 루트의 것만 센다(볼륨 루트의 거부는 `scanningVolumes`의 진행에만 나온다).
         public var permissionDeniedCount = 0
         public var deniedPaths: [String] = []
         public var lastEventID: UInt64 = 0
@@ -81,6 +90,11 @@ public final class QuickSearchEngine {
         public var blockedPaths: [String] = []
         /// 그런 폴더의 전체 수.
         public var blockedCount = 0
+        /// 지금 인덱스에 든 볼륨 루트(실제 경로, 넣은 순서). 훑는 중인 것도 들어 있다. 기본 루트를 다시 색인하는 동안은 비고
+        /// 끝나면 다시 훑는다.
+        public var volumeRoots: [String] = []
+        /// 지금 훑고 있는 볼륨 루트와 그 진행. 끝나면 빠진다.
+        public var scanningVolumes: [String: IndexBuilder.Progress] = [:]
 
         mutating func setBlocked(_ all: [String]) {
             blockedCount = all.count
@@ -106,6 +120,8 @@ public final class QuickSearchEngine {
     var lastLargeRescanRebuild: Date?
     /// 열기가 멈춘 폴더. 빌더와 갱신기가 같이 쓴다.
     let blocked = BlockedDirectorySet()
+    /// 볼륨 루트의 요청·활성 목록과 진행 중인 훑기.
+    let volumes = VolumeRootRegistry()
     /// 폴더 읽기 함수. 테스트가 멈추는 폴더를 흉내 내려고 `start()` 전에 바꾼다.
     var directoryLister: (String) -> Result<DirectoryListing, DirectoryScanner.Failure> = DirectoryScanner.list
 

@@ -5,8 +5,9 @@ import Foundation
 extension IndexUpdater {
     /// MustScanSubDirs: 경로 아래 전체를 디스크와 맞춘다. 경로가 루트보다 위면 그 아래 루트들을 맞춘다.
     /// 경로가 루트이거나 루트를 품거나, 그 아래 인덱스 항목이 `largeRescanEntryCount`보다 많은지.
+    /// 떼어 낼 수 있는 루트는 따지지 않는다(그 루트는 엔진이 따로 다시 색인한다).
     func isLargeRescan(_ path: String) -> Bool {
-        let roots = index.rootPaths
+        let roots = index.rootPaths.filter { !detachableRoots.contains($0) }
         if roots.contains(where: { CanonicalPath.isSameOrDescendant($0, of: path) }) { return true }
         let limit = largeRescanEntryCount
         return index.read { store in
@@ -26,13 +27,14 @@ extension IndexUpdater {
         }
     }
 
-    func rescan(_ path: String, outcome: inout Outcome) {
+    /// `skipping`의 루트는 건드리지 않는다(엔진이 따로 다시 색인한다).
+    func rescan(_ path: String, skipping: Set<String> = [], outcome: inout Outcome) {
         let roots = index.rootPaths
         if roots.contains(where: { CanonicalPath.isSameOrDescendant(path, of: $0) }) {
             reconcile(path, recursive: true, outcome: &outcome)
             return
         }
-        for root in roots where CanonicalPath.isSameOrDescendant(root, of: path) {
+        for root in roots where CanonicalPath.isSameOrDescendant(root, of: path) && !skipping.contains(root) {
             reconcile(root, recursive: true, outcome: &outcome)
         }
     }
