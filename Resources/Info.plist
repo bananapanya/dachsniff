@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>ko</string>
     <key>CFBundleExecutable</key>
-    <string>FinderPlus</string>
+    <string>Dachsniff</string>
     <key>CFBundleIconFile</key>
     <string>Dachsniff.icns</string>
     <key>CFBundleIdentifier</key>
-    <string>local.finderplus.FinderPlus</string>
+    <string>local.dachsniff.Dachsniff</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>FinderPlus</string>
+    <string>Dachsniff</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

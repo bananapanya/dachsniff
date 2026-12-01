@@ -1,12 +1,12 @@
-# FinderPlus
+# Dachsniff
 
 Finder 대체를 목표로 하는 macOS 파일 매니저. Swift + AppKit, macOS 13 이상.
 
 ## 빌드와 실행
 
 ```bash
-bash Scripts/build-app.sh        # build/FinderPlus.app 생성 (release). Info.plist의 폴더 문서 형식을 확인한다
-open build/FinderPlus.app
+bash Scripts/build-app.sh        # build/Dachsniff.app 생성 (release). Info.plist의 폴더 문서 형식을 확인한다
+open build/Dachsniff.app
 ```
 
 - `bash Scripts/build-app.sh release --register`: 만든 번들을 Launch Services에 다시 알린다(Info.plist를 바꾼 뒤). 폴더 기본 앱은 바꾸지 않는다.
@@ -16,14 +16,14 @@ open build/FinderPlus.app
 - 단위 테스트: `swift test` (Swift Testing을 쓰므로 Xcode 없이도 실행된다)
 - 임시(ad-hoc) 서명이라 다시 빌드하면 문서/데스크탑/다운로드 폴더 접근 권한을 다시 물을 수 있다.
 - 퀵서치 색인은 디스크 전체를 읽으므로 **전체 디스크 접근 권한**이 있어야 빠짐없이 찾는다
-  (시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한에 FinderPlus 추가). 없으면 보호된 폴더(메일, 사파리 등)를
+  (시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한에 Dachsniff 추가). 없으면 보호된 폴더(메일, 사파리 등)를
   건너뛰고, 퀵서치 창 상태 줄에 "읽지 못한 폴더 n개"와 설정 바로가기가 보인다. 다시 빌드하면 권한을 다시 줘야 할 수 있다.
 
 ## 구조
 
 | 위치 | 책임 |
 |---|---|
-| `Sources/FinderPlusCore` | UI와 무관한 모델·로직 (테스트 대상) |
+| `Sources/DachsniffCore` | UI와 무관한 모델·로직 (테스트 대상) |
 | `FileItem` | 항목 스냅샷 |
 | `DirectoryLoader` | 디렉터리 한 단계 읽기 |
 | `FileItemSorter` | 정렬 (폴더 우선) |
@@ -62,11 +62,11 @@ open build/FinderPlus.app
 | `DefaultFileViewerManager` | 기본 파일 뷰어(`NSFileViewer`, 폴더 기본 앱) 등록·복원과 이전 값 기억 |
 | `SearchSettingsStore`, `IndexStatusText` | 퀵서치 제외 폴더(설정 창과 색인이 같이 쓰는 저장소 하나, 4단계 키에서 옮김), 색인 상태 문구 |
 | `WorkspaceState.lastClosedWindow` | 마지막으로 닫은 창(창이 없을 때 다시 열기, 다음 실행 때 복원) |
-| `Sources/FinderPlus/App` | 앱 시작, 메인 메뉴 |
+| `Sources/Dachsniff/App` | 앱 시작, 메인 메뉴 |
 | `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 마지막으로 닫은 창 다시 열기, 퀵서치·열기 요청·서버 연결의 폴더를 맨 앞 창에 열기, 해제된 볼륨을 보던 탭을 홈으로(`+Requests`) |
 | `AppCommandRouter` | 앱 전체 명령: 열기 요청(폴더 열기·Finder에서 보기, 준비 전 요청은 모아 둠), 다시 열기(Dock·활성화·전역 단축키), 전역 단축키, 설정 창, 서버에 연결 |
 | `MainMenuBuilder` (`+FileGo`), `FileMenuController` | 메인 메뉴. 파일 메뉴의 다음으로 열기·공유·태그는 메뉴가 열릴 때 활성 칸의 선택으로 채운다 |
-| `Sources/FinderPlus/Services` | 설정, 외부 앱 실행, Quick Look, 볼륨 감시(`VolumeMonitor`), 퀵서치 색인, Spotlight |
+| `Sources/Dachsniff/Services` | 설정, 외부 앱 실행, Quick Look, 볼륨 감시(`VolumeMonitor`), 퀵서치 색인, Spotlight |
 | `FileOperationCoordinator` | 앱에 하나인 작업 큐·실행 취소 목록. 작업 뒤 열린 탭 다시 읽기, 실패 알림, 충돌 대화상자 연결 지점(`conflictPresenter`), 진행률 창이 관찰할 `queue` |
 | `PasteboardService` | 파일 오려두기·복사하기·붙여넣기. Finder와 같은 클립보드 형식, 잘라낸 항목 표시 |
 | `FolderViewSettings` | 앱에 하나인 폴더별 보기 기억(`ViewModeStore`). 바뀌면 같은 폴더를 보는 탭에 알림, 잇따르는 변경은 모아서 저장 |
@@ -78,7 +78,7 @@ open build/FinderPlus.app
 | `OpenWithMenu`, `ShareMenu`, `SystemServices`, `FileServicesProvider` | 다음으로 열기·공유 하위 메뉴와 공유 선택기, 앱 메뉴의 서비스 메뉴와 선택한 파일 내주기 |
 | `VolumeEjector`, `VolumeEjectCommand`, `ServerConnector` | 볼륨 꺼내기(실패하면 한국어 설명), 서버 주소 열기와 마운트 기다리기 |
 | `OpenRequestHandler`, `HotKeyController` (`GlobalHotKey`), `LaunchAtLoginService`, `DefaultFileViewerService` | 열기 요청 받기, 전역 단축키 등록, 로그인 시 실행, 기본 파일 뷰어 |
-| `Sources/FinderPlus/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 보기 방식 화면, 경로 바, 검색 막대, 퀵서치 창 |
+| `Sources/Dachsniff/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 보기 방식 화면, 경로 바, 검색 막대, 퀵서치 창 |
 | `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적 |
 | `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
 | `SidebarViewController` | 사이드바(즐겨찾기·위치) 표시와 선택 |
@@ -164,7 +164,7 @@ open build/FinderPlus.app
 | 퀵서치 창 띄우기/닫기 | ⌥⌘F |
 | 퀵서치: 열기 (폴더는 활성 칸에서) / 탐색 창에서 보기 | Return / ⌘Return |
 | 퀵서치: 결과 옮기기 / 훑어보기 / 경로 복사 / 닫기 | ↑↓ / ⌘Y(목록에서는 Space) / ⌘C / Esc, ⌘W |
-| 퀵서치 색인 다시 만들기 | FinderPlus 메뉴, 설정의 검색 탭 |
+| 퀵서치 색인 다시 만들기 | Dachsniff 메뉴, 설정의 검색 탭 |
 | 설정 | ⌘, |
 | 정보 가져오기 / 요약 정보 가져오기 | ⌘I / ⌃⌘I (파일 메뉴에서 ⌃를 누르면 보임), 문맥 메뉴 |
 | 다음으로 열기, 공유, 태그 | 파일 메뉴, 문맥 메뉴, 위쪽 줄의 공유 단추 |
@@ -175,7 +175,7 @@ open build/FinderPlus.app
 | 응용 프로그램 / 유틸리티 | ⇧⌘A / ⇧⌘U |
 | 폴더로 이동 (경로 입력란, 자동완성) | ⇧⌘G (⌘L과 같다) |
 | 서버에 연결 | ⌘K |
-| 전역: FinderPlus 불러오기 / 퀵서치 | 기본값 없음. 설정 > 단축키에서 정한다 |
+| 전역: Dachsniff 불러오기 / 퀵서치 | 기본값 없음. 설정 > 단축키에서 정한다 |
 
 단축키 결정(6·7단계). Finder를 따르되 이 앱이 이미 쓰는 단축키는 지켰다:
 
@@ -279,23 +279,23 @@ open build/FinderPlus.app
 
 ## Finder 대신 쓰기
 
-FinderPlus는 Finder를 끄지 않고 옆에서 대신 쓰는 앱이다(Finder는 항상 실행 중이고 끌 수 없다).
+Dachsniff는 Finder를 끄지 않고 옆에서 대신 쓰는 앱이다(Finder는 항상 실행 중이고 끌 수 없다).
 
 1. 앱을 서명해 응용 프로그램 폴더에 둔다: `SIGN_IDENTITY="Developer ID Application: …" bash Scripts/build-app.sh`,
-   `ditto build/FinderPlus.app /Applications/FinderPlus.app`. 임시 서명(기본)으로도 대부분 되지만, 로그인 항목 등록(`SMAppService`)과
+   `ditto build/Dachsniff.app /Applications/Dachsniff.app`. 임시 서명(기본)으로도 대부분 되지만, 로그인 항목 등록(`SMAppService`)과
    폴더 기본 앱 지정은 서명이 바뀔 때마다(다시 빌드할 때마다) 끊기거나 다시 확인을 물을 수 있다. 빌드 폴더나 다운로드 폴더에서 실행하면
    로그인 시 실행을 켤 수 없다(설정 창이 이유를 보인다).
-2. 설정(⌘,) > 일반 > "FinderPlus를 기본 파일 뷰어로 등록": 다른 앱의 "Finder에서 보기"(`NSFileViewer`)와 폴더 열기(폴더의 기본 앱)가
-   FinderPlus로 온다. "Finder로 되돌리기"는 등록 전 값으로 돌린다. 시스템이 확인을 물을 수 있다.
+2. 설정(⌘,) > 일반 > "Dachsniff를 기본 파일 뷰어로 등록": 다른 앱의 "Finder에서 보기"(`NSFileViewer`)와 폴더 열기(폴더의 기본 앱)가
+   Dachsniff로 온다. "Finder로 되돌리기"는 등록 전 값으로 돌린다. 시스템이 확인을 물을 수 있다.
 3. 설정 > 일반 > 로그인 시 실행. 시스템 설정 > 일반 > 로그인 항목에서 허용해야 할 수 있다(설정 창에 바로가기가 보인다).
-4. 설정 > 단축키: "FinderPlus 불러오기"(앞으로 가져오고 창이 없으면 연다)와 "퀵서치"(어디서든 퀵서치 창)를 정한다. 기본값은 없다.
+4. 설정 > 단축키: "Dachsniff 불러오기"(앞으로 가져오고 창이 없으면 연다)와 "퀵서치"(어디서든 퀵서치 창)를 정한다. 기본값은 없다.
 5. 전체 디스크 접근 권한(시스템 설정 > 개인정보 보호 및 보안): 퀵서치 색인이 보호된 폴더까지 읽으려면 필요하다.
 
 동작:
 
-- 마지막 창을 닫아도 앱은 떠 있다. Dock 아이콘을 누르거나, 창 없이 앱으로 돌아오거나, "FinderPlus 불러오기"를 누르면 마지막으로 닫은 창을
+- 마지막 창을 닫아도 앱은 떠 있다. Dock 아이콘을 누르거나, 창 없이 앱으로 돌아오거나, "Dachsniff 불러오기"를 누르면 마지막으로 닫은 창을
   그대로(탭·분할·위치) 다시 연다. 종료(⌘Q)할 때도 창 배치를 저장하고, 창 없이 종료했으면 다음 실행 때 마지막으로 닫은 창을 연다.
-- 폴더를 Dock 아이콘에 놓거나 `open -a FinderPlus 폴더`로 열면, 그리고 기본 앱으로 지정한 뒤 다른 앱이 폴더를 열면, 맨 앞 창의 활성 칸에
+- 폴더를 Dock 아이콘에 놓거나 `open -a Dachsniff 폴더`로 열면, 그리고 기본 앱으로 지정한 뒤 다른 앱이 폴더를 열면, 맨 앞 창의 활성 칸에
   새 탭으로 연다(창이 없으면 새 창). "Finder에서 보기"는 그 항목의 폴더를 새 탭으로 열고 항목을 선택한다.
 
 Finder에 남는 것("동등이 불가능한 것"과 같다): 데스크탑 아이콘, Dock의 Finder 아이콘과 Finder 창(Finder를 이름으로 여는 앱, Finder에 직접
