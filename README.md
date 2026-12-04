@@ -58,7 +58,7 @@ Finder에 남는 것: 데스크탑 아이콘, Dropbox·OneDrive 같은 Finder �
 
 ## 후원
 
-Dachsniff가 쓸모 있었다면 [GitHub Sponsors](https://github.com/sponsors/splatoon-git)로 후원할 수 있습니다.
+Dachsniff가 쓸모 있었다면 [GitHub Sponsors](https://github.com/sponsors/splatoon-git)로 후원할 수 있다.
 
 ## 라이선스
 
