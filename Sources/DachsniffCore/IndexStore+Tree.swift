@@ -28,6 +28,7 @@ extension IndexStore {
             liveCount -= 1
         }
         flags[index] = 0
+        subtreeAllocated[index] = 0
         parent[index] = Self.none
         firstChild[index] = Self.none
         nextSibling[index] = Self.none
@@ -61,6 +62,7 @@ extension IndexStore {
     ) {
         guard isLive(id) else { return }
         let index = Int(id)
+        let oldOwn = ownAllocated(index)
         size[index] = newSize
         allocated[index] = newAllocated
         modified[index] = date
@@ -69,6 +71,7 @@ extension IndexStore {
         current.subtract([.directory, .symlink, .selfHidden])
         current.formUnion(kind.intersection([.directory, .symlink, .selfHidden]))
         flags[index] = current.rawValue
+        addToAncestors(from: id, ownAllocated(index) - oldOwn)
         if wasHidden != current.contains(.selfHidden) {
             refreshInheritedState(id)
         }
@@ -154,6 +157,7 @@ extension IndexStore {
         foldLength = trimmed(foldLength)
         size = trimmed(size)
         allocated = trimmed(allocated)
+        subtreeAllocated = trimmed(subtreeAllocated)
         modified = trimmed(modified)
         flags = trimmed(flags)
         depth = trimmed(depth)
@@ -166,7 +170,8 @@ extension IndexStore {
         let idArrays = (parent.capacity + firstChild.capacity + nextSibling.capacity) * MemoryLayout<ID>.stride
         let offsets = (nameOffset.capacity + foldOffset.capacity) * MemoryLayout<UInt32>.stride
         let lengths = (nameLength.capacity + foldLength.capacity) * MemoryLayout<UInt16>.stride
-        let numbers = (size.capacity + allocated.capacity + modified.capacity) * MemoryLayout<Int64>.stride
+        let numbers = (size.capacity + allocated.capacity + subtreeAllocated.capacity + modified.capacity)
+            * MemoryLayout<Int64>.stride
         let small = flags.capacity + depth.capacity + bytes.capacity + charMask.capacity * 4
         return idArrays + offsets + lengths + numbers + small + freeList.capacity * MemoryLayout<ID>.stride
     }

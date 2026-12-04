@@ -4,32 +4,22 @@ import Foundation
 /// 논리 크기가 아니므로 성긴 파일(Docker.raw 등)·압축 파일은 실제로 쓰는 만큼만 센다. 클론과 하드 링크는
 /// 경로마다 한 번씩 센다(공유한 블록을 한 번만 세지 않으므로 `du`보다 클 수 있다).
 ///
-/// 색인에는 디스크의 모든 항목의 크기와 부모가 있어서, 색인을 한 번 훑으면(`FileIndex.folderSizes()`) 모든 폴더의
-/// 합이 나온다. 폴더마다 디스크를 다시 읽지 않으므로 수백만 항목에서도 1초 안쪽이다(WizTree와 같은 방식).
+/// 합은 색인이 들고 있다(`IndexStore.subtreeAllocated`). 색인이 바뀔 때마다 바뀐 항목의 상위 폴더들에 차이만
+/// 더하므로 다시 셀 일이 없고, 이 표는 늘 지금 색인의 값을 읽는다(WizTree처럼 폴더마다 디스크를 다시 읽지 않는다).
 ///
 /// - 색인에 없는 것은 세지 않는다: 제외 폴더, 권한이 없어 읽지 못한 폴더, 다른 볼륨(볼륨 루트는 따로 센다).
-/// - 만든 뒤 색인이 바뀌면 낡는다(`changeCount`로 알 수 있다). 지워진 칸은 다른 항목에 다시 쓰일 수 있어서,
-///   낡은 표는 새로 만들 때까지 잠깐 틀린 값을 줄 수 있다. 쓰는 쪽은 색인이 바뀌면 다시 만든다.
 ///
-/// 스레드 안전하다(읽기만 하고, 조회는 색인의 읽기 잠금 안에서 한다).
+/// 스레드 안전하다(조회는 색인의 읽기 잠금 안에서 한다).
 public final class FolderSizeTable {
-    /// 만들 때의 `FileIndex.changeCount`.
-    public let changeCount: Int
-    /// 칸마다의 합. 파일은 자기 할당 크기, 폴더는 아래 전체의 합, 지워진 칸은 0.
-    private let totals: [Int64]
     /// 표가 색인을 붙잡지 않는다(엔진을 바꾸면 옛 색인 수백 MB가 풀려야 한다).
     private weak var index: FileIndex?
 
-    init(index: FileIndex, changeCount: Int, totals: [Int64]) {
+    init(index: FileIndex) {
         self.index = index
-        self.changeCount = changeCount
-        self.totals = totals
     }
 
-    /// 이 표를 만든 색인이 아직 있고 그 뒤로 바뀌지 않았는지.
-    public var isCurrent: Bool {
-        index.map { $0.changeCount == changeCount } ?? false
-    }
+    /// 이 표가 읽는 색인이 아직 있는지.
+    public var isAlive: Bool { index != nil }
 
     /// 폴더 하나의 크기. 색인에 없거나 폴더가 아니면 nil.
     public func size(ofFolderAt path: String) -> Int64? {
@@ -89,78 +79,15 @@ public final class FolderSizeTable {
     }
 
     private func total(_ store: IndexStore, _ id: IndexStore.ID) -> Int64? {
-        guard Int(id) < totals.count, store.isLive(id), store.entryFlags(id).contains(.directory) else { return nil }
-        return totals[Int(id)]
+        guard store.isLive(id), store.entryFlags(id).contains(.directory) else { return nil }
+        return store.subtreeAllocated[Int(id)]
     }
 }
 
 extension FileIndex {
-    /// 모든 폴더의 크기를 센다. 수백만 항목이면 수백 ms(메모리가 압축돼 있으면 수 초) 걸리므로 메인 스레드에서 부르지 않는다.
-    ///
-    /// 잠금 안에서는 필요한 배열을 붙잡기만 하고(복사하지 않는다. 배열은 쓸 때 복사된다), 세기는 잠금 밖에서 한다.
-    /// 세는 동안 잠금을 들고 있으면 기다리는 색인 갱신 뒤로 모든 읽기(폴더 열기, 검색)가 줄을 선다
-    /// (macOS의 읽기/쓰기 잠금은 쓰기를 먼저 들여보낸다). 세는 사이에 색인이 바뀌면 그쪽이 바꾸는 배열만 한 번 복사한다.
+    /// 폴더 크기 표. 합은 색인이 늘 맞춰 두므로 만드는 데 드는 일이 없다.
     public func folderSizes() -> FolderSizeTable {
-        let (tree, changeCount) = lock.read { (SizeTree(store), changeCounter) }
-        return FolderSizeTable(index: self, changeCount: changeCount, totals: Self.subtreeTotals(tree))
-    }
-
-    /// 폴더 크기를 세는 데 쓰는 색인의 한 순간. 배열은 저장소와 버퍼를 같이 쓴다(쓸 때 복사).
-    struct SizeTree {
-        let roots: [IndexStore.ID]
-        let parent: [IndexStore.ID]
-        let firstChild: [IndexStore.ID]
-        let nextSibling: [IndexStore.ID]
-        let allocated: [Int64]
-        let flags: [UInt8]
-
-        init(_ store: IndexStore) {
-            roots = store.roots
-            parent = store.parent
-            firstChild = store.firstChild
-            nextSibling = store.nextSibling
-            allocated = store.allocated
-            flags = store.flags
-        }
-    }
-
-    /// 루트부터 앞쪽 순서(부모가 자식보다 먼저)로 늘어놓고, 거꾸로 돌며 자기 합을 부모에 더한다.
-    /// 칸 번호 순서는 쓰지 않는다: 칸은 다시 쓰이고 항목은 옮겨지므로 부모가 자식보다 뒤 번호일 수 있다.
-    static func subtreeTotals(_ tree: SizeTree) -> [Int64] {
-        let none = IndexStore.none
-        let directory = EntryFlags.directory.rawValue
-        let root = EntryFlags.root.rawValue
-        let count = tree.flags.count
-        var totals = [Int64](repeating: 0, count: count)
-        var order: [IndexStore.ID] = []
-        order.reserveCapacity(count)
-        tree.parent.withUnsafeBufferPointer { parent in
-        tree.firstChild.withUnsafeBufferPointer { firstChild in
-        tree.nextSibling.withUnsafeBufferPointer { nextSibling in
-        tree.allocated.withUnsafeBufferPointer { allocated in
-        tree.flags.withUnsafeBufferPointer { flags in
-        totals.withUnsafeMutableBufferPointer { totals in
-            var stack: [IndexStore.ID] = tree.roots
-            while let id = stack.popLast() {
-                order.append(id)
-                let index = Int(id)
-                if flags[index] & directory == 0 {
-                    totals[index] = max(allocated[index], 0)
-                }
-                var child = firstChild[index]
-                while child != none {
-                    stack.append(child)
-                    child = nextSibling[Int(child)]
-                }
-            }
-            for id in order.reversed() {
-                let index = Int(id)
-                let up = parent[index]
-                guard up != none, flags[index] & root == 0 else { continue }
-                totals[Int(up)] &+= totals[index]
-            }
-        }}}}}}
-        return totals
+        FolderSizeTable(index: self)
     }
 }
 

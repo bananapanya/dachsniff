@@ -138,9 +138,10 @@ public enum IndexSnapshot {
         try reader.verifyDigest()
 
         guard let info = try? JSONDecoder().decode(IndexSnapshotInfo.self, from: Data(infoBytes)),
-              isConsistent(store) else {
+              isConsistent(store), let totals = store.computeSubtreeTotals() else {
             throw IndexSnapshotError.malformed
         }
+        store.subtreeAllocated = totals
         return (FileIndex(store: store), info)
     }
 

@@ -79,14 +79,84 @@ import Foundation
         #expect(table.size(ofFolderAt: "/r") == 65)
     }
 
-    @Test func becomesStaleWhenTheIndexChanges() throws {
+    /// 표는 다시 세지 않아도 색인의 변경을 그대로 따라간다.
+    @Test func followsIndexChangesWithoutRecounting() throws {
         let (index, _) = makeSizedIndex()
         let table = index.folderSizes()
-        #expect(table.isCurrent)
+        let c = try #require(index.lookup(path: "/r/c"))
+        let w = try #require(index.insert(name: "w", under: c, isDirectory: false, size: 7))
+        #expect(table.size(ofFolderAt: "/r/c") == 7)
+        #expect(table.size(ofFolderAt: "/r") == 72)
 
-        index.insert(name: "w", under: try #require(index.lookup(path: "/r/c")), isDirectory: false, size: 7)
-        #expect(!table.isCurrent)
-        #expect(index.folderSizes().size(ofFolderAt: "/r/c") == 7)
+        index.updateAttributes(w, size: 100, modificationDate: Date())
+        #expect(table.size(ofFolderAt: "/r") == 165)
+
+        let a = try #require(index.lookup(path: "/r/a"))
+        index.move(a, to: c)
+        #expect(table.size(ofFolderAt: "/r/c") == 160)
+        #expect(table.size(ofFolderAt: "/r/c/a/b") == 50)
+
+        index.remove(a)
+        #expect(table.size(ofFolderAt: "/r/c") == 100)
+        #expect(table.size(ofFolderAt: "/r") == 105)
+    }
+
+    /// 파일이 폴더로(또는 반대로) 바뀌면 자기 몫이 빠지거나 더해진다.
+    @Test func kindChangeMovesTheOwnShare() throws {
+        let (index, _) = makeSizedIndex()
+        let top = try #require(index.lookup(path: "/r/top"))
+        index.write { store in
+            store.setAttributes(top, kind: .directory, size: 0, allocated: 5, modified: 0)
+        }
+        #expect(index.folderSizes().size(ofFolderAt: "/r") == 60)
+        #expect(index.folderSizes().size(ofFolderAt: "/r/top") == 0)
+    }
+
+    /// 아무렇게나 고쳐도 늘 고쳐 온 합이 처음부터 센 합과 같다.
+    @Test func runningTotalsMatchAFullRecountAfterRandomChanges() throws {
+        var generator = SystemRandomNumberGenerator()
+        let index = FileIndex()
+        let roots = [index.addRoot(path: "/r"), index.addRoot(path: "/Volumes/V")]
+        var folders = roots
+        var all: [FileIndex.EntryID] = []
+        for step in 0..<3_000 {
+            let live = all.filter { index.entry($0) != nil }
+            switch Int.random(in: 0..<10, using: &generator) {
+            case 0..<5:
+                let parent = folders.randomElement(using: &generator)!
+                guard index.entry(parent)?.isDirectory == true else { continue }
+                let isDirectory = Bool.random(using: &generator)
+                if let id = index.insert(
+                    name: "n\(step)", under: parent, isDirectory: isDirectory,
+                    size: Int64.random(in: 0...1_000, using: &generator),
+                    allocatedSize: Int64.random(in: -5...1_000, using: &generator)
+                ) {
+                    all.append(id)
+                    if isDirectory { folders.append(id) }
+                }
+            case 5:
+                if let id = live.randomElement(using: &generator) { index.remove(id) }
+            case 6, 7:
+                if let id = live.randomElement(using: &generator),
+                   let target = folders.filter({ index.entry($0)?.isDirectory == true }).randomElement(using: &generator) {
+                    index.move(id, to: target)
+                }
+            default:
+                if let id = live.randomElement(using: &generator) {
+                    let kind: EntryFlags = Bool.random(using: &generator) ? .directory : []
+                    index.write { store in
+                        store.setAttributes(id, kind: kind, size: 1, allocated: Int64.random(in: 0...500, using: &generator),
+                                            modified: 0)
+                    }
+                }
+            }
+        }
+        index.read { store in
+            let recount = store.computeSubtreeTotals()!
+            for slot in 0..<store.slotCount where store.isLive(IndexStore.ID(slot)) {
+                #expect(store.subtreeAllocated[slot] == recount[slot], "slot \(slot)")
+            }
+        }
     }
 
     @Test func fillsFolderItemsAndLeavesFilesAlone() {
@@ -121,7 +191,7 @@ import Foundation
         index = nil
 
         #expect(table.size(ofFolderAt: "/r") == nil)
-        #expect(!table.isCurrent)
+        #expect(!table.isAlive)
     }
 
     /// 폴더를 여는 길(`waiting: false`)은 색인을 고치는 동안 기다리지 않고 nil을 준다. 기다리는 쪽은 크기를 채운다.
@@ -179,18 +249,5 @@ import Foundation
         release.signal()
         done.wait()
         done.wait()
-    }
-
-    /// 세는 동안 잠금을 들고 있지 않는다: 센 뒤의 변경은 표를 낡게만 하고, 다시 세면 반영된다.
-    @Test func countingTakesASnapshotAndLaterWritesDoNotLeakIn() throws {
-        let (index, _) = makeSizedIndex()
-        let tree = index.lock.read { FileIndex.SizeTree(index.store) }
-        index.insert(name: "w", under: try #require(index.lookup(path: "/r/c")), isDirectory: false,
-                     size: 7, allocatedSize: 7)
-
-        let totals = FileIndex.subtreeTotals(tree)
-        let root = try #require(index.lookup(path: "/r"))
-        #expect(totals[Int(root)] == 65)
-        #expect(index.folderSizes().size(ofFolderAt: "/r") == 72)
     }
 }
