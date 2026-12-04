@@ -20,3 +20,4 @@
 - 데스크탑 아이콘 표시: Finder 프로세스가 담당한다.
 - Dropbox·OneDrive 등의 동기화 배지와 전용 메뉴: Finder 전용 확장이다.
 - 일부 앱의 "Finder에서 보기"는 대체 앱으로 넘어오지 않는다.
+- 폴더의 기본 앱: macOS 27은 `public.folder`의 기본 앱 변경을 거절한다. 다른 앱이 폴더를 열면 Finder가 연다("Finder에서 보기"는 넘어온다).

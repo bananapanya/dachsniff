@@ -7,6 +7,7 @@ private final class FakePreferences: FileViewerPreferences {
     var folder: String? = "com.apple.finder"
     var installed: Set<String> = ["com.apple.finder", "com.example.pathy", "local.dachsniff.Dachsniff"]
     var failFolderChange = false
+    var refuseFolderChange = false
     var folderChanges: [String] = []
 
     struct Failure: Error {}
@@ -16,6 +17,7 @@ private final class FakePreferences: FileViewerPreferences {
     func folderHandler() -> String? { folder }
     func setFolderHandler(_ bundleID: String) async throws {
         if failFolderChange { throw Failure() }
+        if refuseFolderChange { throw FolderHandlerChangeRefused() }
         folder = bundleID
         folderChanges.append(bundleID)
     }
@@ -107,6 +109,37 @@ private final class FakePreferences: FileViewerPreferences {
 
         #expect(preferences.fileViewer == "com.example.pathy")
         #expect(manager.backup == nil)
+    }
+
+    @Test func refusedFolderChangeKeepsFileViewerAndCountsAsRegistered() async throws {
+        preferences.fileViewer = "com.example.pathy"
+        preferences.refuseFolderChange = true
+        let manager = manager()
+
+        try await manager.register()
+
+        #expect(preferences.fileViewer == own)
+        #expect(preferences.folder == "com.apple.finder")
+        #expect(manager.status().folderHandlerLocked)
+        #expect(manager.status().isRegistered)
+        #expect(!manager.status().isPartial)
+        #expect(manager.backup?.fileViewerBundleID == "com.example.pathy")
+    }
+
+    @Test func restoreAfterRefusedFolderChangeReturnsFileViewer() async throws {
+        preferences.fileViewer = "com.example.pathy"
+        preferences.folder = "com.example.other"
+        preferences.installed.insert("com.example.other")
+        preferences.refuseFolderChange = true
+        let manager = manager()
+        try await manager.register()
+
+        try await manager.restore()
+
+        #expect(preferences.fileViewer == "com.example.pathy")
+        #expect(preferences.folder == "com.example.other")
+        #expect(manager.backup == nil)
+        #expect(!manager.status().isFileViewer)
     }
 
     @Test func restoreFallsBackToFinderWhenPreviousHandlerIsGone() async throws {

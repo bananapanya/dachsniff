@@ -10,7 +10,13 @@ enum SettingsPreviewData {
             defaultViewer: FakeDefaultViewer(),
             hotKeys: FakeHotKeys(),
             search: FakeSearchSettings(),
-            appearance: FakeAppearance())
+            appearance: FakeAppearance(),
+            fullDiskAccess: FakeFullDiskAccess())
+    }
+
+    final class FakeFullDiskAccess: FullDiskAccessControlling {
+        var isGranted = false
+        func openSystemSettings() { isGranted = true }
     }
 
     final class FakeAppearance: AppearanceSettingsControlling {

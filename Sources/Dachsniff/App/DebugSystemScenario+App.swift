@@ -7,6 +7,7 @@ extension DebugSystemScenario {
     func appSteps() -> [Step] {
         [
             ("설정 창: 실제 연결의 상태(읽기만)", { done in self.settings(done) }),
+            ("Finder 대신 쓰기 안내 창: 실제 연결(읽기만)과 가짜 연결(다 끝난 상태)", { done in self.setupAssistant(done) }),
             ("열기 요청: 폴더 열기(Dock에 놓기·open -a와 같은 경로) → 새 탭", { done in
                 Self.router?.markReady()
                 (NSApp.delegate as? AppDelegate)?.application(NSApp, open: [self.url("폴더")])
@@ -56,7 +57,7 @@ extension DebugSystemScenario {
             }
             window.select(tabAt: tab)
             let names = ["settings-general", "settings-appearance", "settings-hotkeys", "settings-search"]
-            after(0.4) {
+            self.after(0.4) {
                 DebugSnapshot.log("  설정 탭: \(window.window?.title ?? "")")
                 self.capture(names[tab], window: window.window)
                 tab += 1
@@ -64,6 +65,45 @@ extension DebugSystemScenario {
             }
         }
         next()
+    }
+
+    /// 처음 실행 때만 뜨는지(두 번째는 뜨지 않음), 실제 상태로 그린 창, 단추를 누른 뒤의 가짜 상태로 그린 창.
+    /// 실제 연결의 단추는 누르지 않는다(시스템 설정을 바꾸거나 시스템 설정 앱을 열기 때문).
+    private func setupAssistant(_ done: @escaping () -> Void) {
+        guard let router = Self.router else { return done() }
+        let defaults = AppStorage.defaults
+        DebugSnapshot.log("  처음 실행 전 표시 기록: \(defaults.bool(forKey: SetupAssistantWindowController.shownKey))")
+        router.showSetupAssistantOnFirstLaunch(defaults: defaults)
+        let first = router.setupController.window?.isVisible == true
+        router.setupController.close()
+        router.showSetupAssistantOnFirstLaunch(defaults: defaults)
+        let second = router.setupController.window?.isVisible == true
+        DebugSnapshot.log("  처음 실행: 창 \(first ? "뜸" : "안 뜸"), 두 번째 실행: 창 \(second ? "뜸" : "안 뜸")")
+        router.showSetupAssistant()
+        let disk = FullDiskAccessService().isGranted
+        DebugSnapshot.log("  실제 상태: 전체 디스크 접근 권한 \(disk ? "있음" : "없음")")
+        after(0.5) {
+            self.capture("setup", window: router.setupController.window)
+            router.setupController.close()
+            var fake = SettingsPreviewData.environment()
+            fake.launchAtLogin = { let f = SettingsPreviewData.FakeLaunchAtLogin(); f.environmentProblem = nil; return f }()
+            let fakeController = SetupAssistantWindowController(environment: fake)
+            fakeController.show()
+            self.after(0.4) {
+                self.capture("setup-todo", window: fakeController.window)
+                Task { @MainActor in
+                    try? await fake.defaultViewer.register()
+                    try? fake.launchAtLogin.enable()
+                    fake.fullDiskAccess.openSystemSettings()
+                    fakeController.refresh()
+                    self.after(0.4) {
+                        self.capture("setup-done", window: fakeController.window)
+                        fakeController.close()
+                        done()
+                    }
+                }
+            }
+        }
     }
 
     private func closeAndReopen(_ done: @escaping () -> Void) {

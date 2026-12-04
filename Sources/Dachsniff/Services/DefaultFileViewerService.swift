@@ -13,7 +13,9 @@ import DachsniffCore
 /// 바꾸지 못하는 것(docs/ROADMAP.md "동등이 불가능한 것"): 데스크탑 아이콘과 Dock의 Finder 아이콘은 Finder 프로세스가 맡고,
 /// Finder에 직접 Apple 이벤트를 보내거나 Finder를 이름으로 실행하는 앱, "Finder에서 보기"를 자체 구현한 앱은 계속 Finder로 간다.
 /// Finder는 항상 실행 중이다. 이 설정으로 끌 수 없다.
-/// 폴더 기본 앱 지정은 시스템이 확인 창을 띄울 수 있다(이 환경에서는 확인하지 못했다).
+/// 이 Mac(macOS 27)에서는 `public.folder`의 기본 앱 변경을 시스템이 paramErr(-50)로 거절한다. `NSWorkspace.setDefaultApplication`도,
+/// `LSSetDefaultRoleHandlerForContentType`도, 대상이 Finder여도 마찬가지다(2026-12-04 확인). 그때는 `FolderHandlerChangeRefused`를 던져
+/// `NSFileViewer`만 등록한다.
 final class SystemFileViewerPreferences: FileViewerPreferences {
     private static let fileViewerKey = "NSFileViewer" as CFString
 
@@ -34,7 +36,20 @@ final class SystemFileViewerPreferences: FileViewerPreferences {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
             throw CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "앱을 찾을 수 없습니다: \(bundleID)"])
         }
-        try await NSWorkspace.shared.setDefaultApplication(at: url, toOpen: UTType.folder)
+        do {
+            try await NSWorkspace.shared.setDefaultApplication(at: url, toOpen: UTType.folder)
+        } catch {
+            if Self.isParamError(error) { throw FolderHandlerChangeRefused() }
+            throw error
+        }
+    }
+
+    /// 시스템이 형식 자체를 받지 않을 때의 오류: NSCocoaErrorDomain 256 아래의 OSStatus -50(paramErr).
+    private static func isParamError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSOSStatusErrorDomain && nsError.code == paramErr { return true }
+        guard let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError else { return false }
+        return underlying.domain == NSOSStatusErrorDomain && underlying.code == paramErr
     }
 
     func isInstalled(bundleID: String) -> Bool {

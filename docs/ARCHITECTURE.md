@@ -64,7 +64,7 @@
 | `TagCenter`, `InfoWindowPresenter` | 태그 읽기·쓰기 창구(바뀌면 알림), 정보 창·요약 창 띄우기(속성이 바뀌면 알림) |
 | `OpenWithMenu`, `ShareMenu`, `SystemServices`, `FileServicesProvider` | 다음으로 열기·공유 하위 메뉴와 공유 선택기, 앱 메뉴의 서비스 메뉴와 선택한 파일 내주기 |
 | `VolumeEjector`, `VolumeEjectCommand`, `ServerConnector` | 볼륨 꺼내기(실패하면 한국어 설명), 서버 주소 열기와 마운트 기다리기 |
-| `OpenRequestHandler`, `HotKeyController` (`GlobalHotKey`), `LaunchAtLoginService`, `DefaultFileViewerService` | 열기 요청 받기, 전역 단축키 등록, 로그인 시 실행, 기본 파일 뷰어 |
+| `OpenRequestHandler`, `HotKeyController` (`GlobalHotKey`), `LaunchAtLoginService`, `DefaultFileViewerService`, `FullDiskAccessService` | 열기 요청 받기, 전역 단축키 등록, 로그인 시 실행, 기본 파일 뷰어, 전체 디스크 접근 권한 확인·설정 화면 열기 |
 | `Sources/Dachsniff/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 보기 방식 화면, 경로 바, 검색 막대, 퀵서치 창 |
 | `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적, 탐색 화면 만들기·연결(`+Browsers`), 탭 끌어 놓기와 창 사이 주고받기(`+TabTransfer`), 탭 문맥 메뉴(`+TabMenu`) |
 | `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
@@ -100,7 +100,7 @@
 | `SidebarViewController` (`+Menu`, `+Tags`) | 사이드바 문맥 메뉴와 꺼내기 단추, "태그" 묶음(색 태그 + 사용자 태그) |
 | `InfoWindowController`, `InfoSummaryWindowController`, `TagEditorPresenter`, `TagMenuSection`, `TagDotsView`, `CloudStatusBadgeView` | 정보 창·요약 창, 태그 편집, 메뉴의 태그 점 줄, 태그 점·iCloud 배지 그리기 |
 | `ConnectToServerPanelController` | 서버에 연결(⌘K) 대화상자, 최근 서버 |
-| `Settings/` (`SettingsWindowController`, `SettingsBindings.swift`의 `SearchSettingsBinding` 등) | 설정 창(⌘,): 일반(터미널, 로그인 시 실행, 기본 파일 뷰어), 모양(외관, 테마 견본 `ThemeSwatchCard`), 단축키(전역), 검색(색인 상태, 제외 폴더, 다시 만들기) |
+| `Settings/` (`SettingsWindowController`, `SettingsBindings.swift`의 `SearchSettingsBinding` 등) | 설정 창(⌘,): 일반(터미널, 로그인 시 실행, 기본 파일 뷰어), 모양(외관, 테마 견본 `ThemeSwatchCard`), 단축키(전역), 검색(색인 상태, 제외 폴더, 다시 만들기). `SetupAssistantWindowController`: 처음 실행 때 한 번 뜨는 "Finder 대신 쓰기" 안내 창 |
 | `Theme/` (`ThemeManager`, `Theme`, `ThemeMenu`, `ThemedTableRowView`, `SidebarBackgroundView`) | 앱에 하나인 테마: 외관 적용, 역할별 동적 색(`Theme.accent` 등), 바꾸면 열린 창을 모두 다시 그림, 보기 메뉴의 테마·모양, 목록·컬럼의 선택 강조와 줄무늬, 사이드바 재질과 바탕색 |
 
 모델이 유일한 원본이다. 사용자 동작은 `BrowserWindowController.update`로 `PaneLayout`을 바꾸고, 칸 영역은 바뀐 레이아웃과 지금 뷰를 id로 맞춰 바뀐 곳만 다시 그린다.

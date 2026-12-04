@@ -17,7 +17,8 @@ final class SettingsWindowController: NSWindowController {
         tabController.tabStyle = .toolbar
         tabController.addTab(
             GeneralSettingsViewController(
-                terminal: environment.terminal, launchAtLogin: environment.launchAtLogin, defaultViewer: environment.defaultViewer),
+                terminal: environment.terminal, launchAtLogin: environment.launchAtLogin, defaultViewer: environment.defaultViewer,
+                showSetupAssistant: environment.showSetupAssistant),
             symbol: "gearshape")
         tabController.addTab(AppearanceSettingsViewController(appearance: environment.appearance), symbol: "paintpalette")
         tabController.addTab(HotKeySettingsViewController(hotKeys: environment.hotKeys), symbol: "keyboard")

@@ -4,9 +4,7 @@ import DachsniffCore
 /// 퀵서치 창 아래의 상태 줄: 색인 상태, 훑는 중인 볼륨, 결과 수와 검색 시간, 권한이 없어 건너뛴 폴더가 있으면 전체 디스크 접근 권한 안내.
 final class QuickSearchStatusBar: NSView {
     /// 시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한.
-    static let fullDiskAccessSettingsURL = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
-    )!
+    static let fullDiskAccessSettingsURL = FullDiskAccessService.settingsURL
 
     private let indexLabel = NSTextField(labelWithString: "")
     /// 볼륨 루트를 훑는 동안만 보인다. 예: "USB 색인 중 · 항목 12,345".

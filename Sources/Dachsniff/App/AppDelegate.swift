@@ -78,6 +78,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.restoreWindows()
         router.markReady()
         NSApp.activate(ignoringOtherApps: true)
+        // 처음 실행이면 탐색 창 위에 "Finder 대신 쓰기" 안내 창을 한 번 띄운다.
+        router.showSetupAssistantOnFirstLaunch()
         // 창이 뜬 뒤 백그라운드에서 색인한다(스냅샷이 있으면 읽고 변경분만 재생).
         searchIndex?.start(after: 2)
     }

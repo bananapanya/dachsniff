@@ -35,6 +35,15 @@ protocol DefaultViewerControlling: AnyObject {
     func restore() async throws
 }
 
+/// 전체 디스크 접근 권한(처음 실행 안내). 실제 구현은 `FullDiskAccessService`.
+protocol FullDiskAccessControlling {
+    var isGranted: Bool { get }
+    /// 시스템 설정의 전체 디스크 접근 권한 화면을 연다.
+    func openSystemSettings()
+}
+
+extension FullDiskAccessService: FullDiskAccessControlling {}
+
 /// "단축키" 탭. 실제 구현은 `HotKeyController`.
 protocol HotKeySettingsControlling: AnyObject {
     func combination(for action: HotKeyAction) -> KeyCombination?
@@ -77,4 +86,7 @@ struct SettingsEnvironment {
     var hotKeys: HotKeySettingsControlling
     var search: SearchSettingsControlling
     var appearance: AppearanceSettingsControlling = ThemeManager.shared
+    var fullDiskAccess: FullDiskAccessControlling = FullDiskAccessService()
+    /// "Finder 대신 쓰기" 안내 창을 연다(일반 탭의 단추). nil이면 단추를 숨긴다.
+    var showSetupAssistant: (() -> Void)?
 }

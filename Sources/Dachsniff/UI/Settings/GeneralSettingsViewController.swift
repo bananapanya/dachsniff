@@ -1,11 +1,12 @@
 import AppKit
 import DachsniffCore
 
-/// "일반" 탭: 터미널 앱, 로그인 시 실행, 기본 파일 뷰어.
+/// "일반" 탭: 터미널 앱, 로그인 시 실행, 기본 파일 뷰어, "Finder 대신 쓰기" 안내 창 열기.
 final class GeneralSettingsViewController: NSViewController {
     private let terminal: TerminalSettingsControlling
     private let launchAtLogin: LaunchAtLoginControlling
     private let defaultViewer: DefaultViewerControlling
+    private let showSetupAssistant: (() -> Void)?
 
     private let terminalPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let loginCheckbox = NSButton(checkboxWithTitle: "로그인할 때 Dachsniff 열기", target: nil, action: nil)
@@ -14,12 +15,15 @@ final class GeneralSettingsViewController: NSViewController {
     private let viewerStatus = NSTextField(wrappingLabelWithString: "")
     private let registerButton = NSButton(title: "Dachsniff를 기본 파일 뷰어로 등록", target: nil, action: nil)
     private let restoreButton = NSButton(title: "Finder로 되돌리기", target: nil, action: nil)
+    private let setupButton = NSButton(title: "Finder 대신 쓰기 안내…", target: nil, action: nil)
     private let otherAppTag = -1
 
-    init(terminal: TerminalSettingsControlling, launchAtLogin: LaunchAtLoginControlling, defaultViewer: DefaultViewerControlling) {
+    init(terminal: TerminalSettingsControlling, launchAtLogin: LaunchAtLoginControlling, defaultViewer: DefaultViewerControlling,
+         showSetupAssistant: (() -> Void)? = nil) {
         self.terminal = terminal
         self.launchAtLogin = launchAtLogin
         self.defaultViewer = defaultViewer
+        self.showSetupAssistant = showSetupAssistant
         super.init(nibName: nil, bundle: nil)
         title = "일반"
     }
@@ -41,7 +45,10 @@ final class GeneralSettingsViewController: NSViewController {
         registerButton.action = #selector(registerViewer(_:))
         restoreButton.target = self
         restoreButton.action = #selector(restoreViewer(_:))
-        [loginSettingsButton, registerButton, restoreButton].forEach { $0.bezelStyle = .rounded }
+        setupButton.target = self
+        setupButton.action = #selector(openSetupAssistant(_:))
+        setupButton.isHidden = showSetupAssistant == nil
+        [loginSettingsButton, registerButton, restoreButton, setupButton].forEach { $0.bezelStyle = .rounded }
         viewerStatus.preferredMaxLayoutWidth = 340
         loginNote.preferredMaxLayoutWidth = 340
 
@@ -57,12 +64,13 @@ final class GeneralSettingsViewController: NSViewController {
             [label("터미널 앱:"), terminalPopUp],
             [label("로그인 시 실행:"), loginColumn],
             [label("기본 파일 뷰어:"), viewerColumn],
+            [NSGridCell.emptyContentView, setupButton],
         ])
         grid.rowSpacing = 20
         grid.columnSpacing = 12
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 1).width = 340
-        for index in 0..<3 { grid.row(at: index).rowAlignment = .firstBaseline }
+        for index in 0..<4 { grid.row(at: index).rowAlignment = .firstBaseline }
 
         view = SettingsUI.container(grid, width: 520)
         preferredContentSize = view.fittingSize
@@ -123,7 +131,9 @@ final class GeneralSettingsViewController: NSViewController {
         let status = defaultViewer.status
         let handler = status.folderHandlerBundleID.map(SettingsUI.appName(forBundleID:)) ?? "알 수 없음"
         let viewer = status.fileViewerBundleID.map(SettingsUI.appName(forBundleID:)) ?? "Finder"
-        if status.isRegistered {
+        if status.isRegistered && !status.isFolderHandler {
+            viewerStatus.stringValue = "Dachsniff가 기본 파일 뷰어입니다(\"Finder에서 보기\"). 폴더의 기본 앱은 macOS가 바꾸지 못하게 막아 두어 \(handler)이(가) 엽니다."
+        } else if status.isRegistered {
             viewerStatus.stringValue = "Dachsniff가 기본 파일 뷰어입니다."
         } else if status.isPartial {
             viewerStatus.stringValue = "일부만 등록되어 있습니다. 폴더 열기: \(handler), \"Finder에서 보기\": \(viewer)"
@@ -166,6 +176,10 @@ final class GeneralSettingsViewController: NSViewController {
 
     @objc private func openLoginItems(_ sender: Any?) {
         launchAtLogin.openSystemSettings()
+    }
+
+    @objc private func openSetupAssistant(_ sender: Any?) {
+        showSetupAssistant?()
     }
 
     @objc private func registerViewer(_ sender: Any?) {

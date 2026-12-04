@@ -8,7 +8,7 @@ import DachsniffCore
 ///   모아 두었다가 `markReady()` 뒤에 처리한다(앱이 이 요청으로 막 켜진 경우).
 /// - 다시 열기: 탐색 창이 없을 때 Dock 아이콘을 누르거나, 앱이 활성화되거나, 전역 단축키를 누르면 마지막으로 닫은 창을 연다.
 /// - 전역 단축키(설정의 단축키 탭): "Dachsniff 불러오기", "퀵서치". 기본값은 없고 사용자가 정해야 등록된다.
-/// - 설정 창(⌘,), 서버에 연결(⌘K).
+/// - 설정 창(⌘,), "Finder 대신 쓰기" 안내 창(처음 실행 때 한 번, 설정 > 일반에서 다시), 서버에 연결(⌘K).
 ///
 /// 스냅샷 모드에서는 Apple 이벤트 처리기와 전역 단축키를 등록하지 않는다(`installSystemHooks`를 부르지 않는다).
 final class AppCommandRouter {
@@ -23,6 +23,7 @@ final class AppCommandRouter {
     private var pending: [OpenRequest] = []
     private var isReady = false
     private var settingsWindow: SettingsWindowController?
+    private var setupWindow: SetupAssistantWindowController?
     private var serverPanel: ConnectToServerPanelController?
 
     init() {
@@ -103,7 +104,28 @@ final class AppCommandRouter {
             launchAtLogin: LaunchAtLoginService(),
             defaultViewer: DefaultFileViewerService(),
             hotKeys: hotKeys,
-            search: searchSettings)
+            search: searchSettings,
+            showSetupAssistant: { [weak self] in self?.showSetupAssistant() })
+    }
+
+    /// "Finder 대신 쓰기" 안내 창. 상태를 읽기만 하고, 바꾸는 것은 사용자가 누른 단추뿐이다.
+    func showSetupAssistant() {
+        setupController.show()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    var setupController: SetupAssistantWindowController {
+        if let setupWindow { return setupWindow }
+        let controller = SetupAssistantWindowController(environment: settingsEnvironment())
+        setupWindow = controller
+        return controller
+    }
+
+    /// 처음 실행이면 안내 창을 한 번 띄운다. 이미 띄운 적이 있으면 아무것도 하지 않는다.
+    func showSetupAssistantOnFirstLaunch(defaults: UserDefaults = AppStorage.defaults) {
+        guard !defaults.bool(forKey: SetupAssistantWindowController.shownKey) else { return }
+        defaults.set(true, forKey: SetupAssistantWindowController.shownKey)
+        showSetupAssistant()
     }
 
     private var searchSettings: SearchSettingsControlling {
