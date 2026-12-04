@@ -33,31 +33,54 @@ public final class FolderSizeTable {
 
     /// 폴더 하나의 크기. 색인에 없거나 폴더가 아니면 nil.
     public func size(ofFolderAt path: String) -> Int64? {
-        index?.read { store in
-            guard let id = store.lookup(path: path), let total = total(store, id) else { return nil }
-            return total
-        }
+        index?.read { lookup(path, children: false, in: $0).folder } ?? nil
     }
 
     /// `folder` 바로 아래 폴더들의 크기(이름 → 바이트). 폴더가 색인에 없으면 빈 사전.
     /// 이름은 색인의 것(디스크의 바이트 그대로)이다. 비교할 때는 NFC로 맞춘다(`filling`).
     public func childFolderSizes(ofFolderAt path: String) -> [String: Int64] {
-        index?.read { store in
-            guard let id = store.lookup(path: path), store.isLive(id) else { return [:] }
-            var result: [String: Int64] = [:]
-            for child in store.children(of: id) {
-                guard let total = total(store, child) else { continue }
-                result[store.name(of: child).precomposedStringWithCanonicalMapping] = total
-            }
-            return result
-        } ?? [:]
+        index?.read { lookup(path, children: true, in: $0).children } ?? [:]
     }
 
     /// `folder`의 항목 중 크기가 없는 폴더(패키지 포함)에 색인의 크기를 채운다. 나머지는 그대로 둔다.
     /// `folderPath`는 색인의 경로 형태(실제 경로, `/tmp`가 아니라 `/private/tmp`)여야 한다.
     public func filling(_ items: [FileItem], inFolderAt folderPath: String) -> [FileItem] {
         guard items.contains(where: { $0.isDirectory }) else { return items }
-        let sizes = childFolderSizes(ofFolderAt: folderPath)
+        return Self.apply(childFolderSizes(ofFolderAt: folderPath), to: items)
+    }
+
+    /// 폴더 목록의 폴더 항목 크기(`filling`)와 그 폴더 자신의 크기(`size(ofFolderAt:)`)를 잠금 한 번으로 구한다.
+    ///
+    /// `waiting`이 false면 색인을 고치는 중(또는 고치려고 기다리는 중)일 때 기다리지 않고 nil을 준다.
+    /// 폴더를 여는 길은 이것을 쓴다: 색인 갱신이 길어져도 목록은 바로 보이고, 크기는 나중에 채운다.
+    /// 색인이 없어졌으면 크기 없이 그대로 준다.
+    public func filling(
+        _ items: [FileItem], inFolderAt folderPath: String, waiting: Bool
+    ) -> (items: [FileItem], folderBytes: Int64?)? {
+        let wantsChildren = items.contains(where: { $0.isDirectory })
+        guard let index else { return (items, nil) }
+        let body = { (store: IndexStore) in self.lookup(folderPath, children: wantsChildren, in: store) }
+        let found = waiting ? index.read(body) : index.tryRead(body)
+        guard let found else { return nil }
+        return (wantsChildren ? Self.apply(found.children, to: items) : items, found.folder)
+    }
+
+    /// 잠금 안에서 부른다. 이름은 NFC로 맞춘다.
+    private func lookup(
+        _ path: String, children: Bool, in store: IndexStore
+    ) -> (folder: Int64?, children: [String: Int64]) {
+        guard let id = store.lookup(path: path), store.isLive(id) else { return (nil, [:]) }
+        var result: [String: Int64] = [:]
+        if children {
+            for child in store.children(of: id) {
+                guard let total = total(store, child) else { continue }
+                result[store.name(of: child).precomposedStringWithCanonicalMapping] = total
+            }
+        }
+        return (total(store, id), result)
+    }
+
+    private static func apply(_ sizes: [String: Int64], to items: [FileItem]) -> [FileItem] {
         guard !sizes.isEmpty else { return items }
         return items.map { item in
             guard item.isDirectory, let size = sizes[item.name.precomposedStringWithCanonicalMapping] else { return item }
@@ -72,39 +95,71 @@ public final class FolderSizeTable {
 }
 
 extension FileIndex {
-    /// 모든 폴더의 크기를 센다. 읽기 잠금을 잡고 색인을 한 번 훑는다(검색은 같이 돌 수 있고, 변경은 기다린다).
-    /// 수백만 항목이면 수백 ms 걸리므로 메인 스레드에서 부르지 않는다.
+    /// 모든 폴더의 크기를 센다. 수백만 항목이면 수백 ms(메모리가 압축돼 있으면 수 초) 걸리므로 메인 스레드에서 부르지 않는다.
+    ///
+    /// 잠금 안에서는 필요한 배열을 붙잡기만 하고(복사하지 않는다. 배열은 쓸 때 복사된다), 세기는 잠금 밖에서 한다.
+    /// 세는 동안 잠금을 들고 있으면 기다리는 색인 갱신 뒤로 모든 읽기(폴더 열기, 검색)가 줄을 선다
+    /// (macOS의 읽기/쓰기 잠금은 쓰기를 먼저 들여보낸다). 세는 사이에 색인이 바뀌면 그쪽이 바꾸는 배열만 한 번 복사한다.
     public func folderSizes() -> FolderSizeTable {
-        lock.read {
-            let totals = Self.subtreeTotals(store)
-            return FolderSizeTable(index: self, changeCount: changeCounter, totals: totals)
+        let (tree, changeCount) = lock.read { (SizeTree(store), changeCounter) }
+        return FolderSizeTable(index: self, changeCount: changeCount, totals: Self.subtreeTotals(tree))
+    }
+
+    /// 폴더 크기를 세는 데 쓰는 색인의 한 순간. 배열은 저장소와 버퍼를 같이 쓴다(쓸 때 복사).
+    struct SizeTree {
+        let roots: [IndexStore.ID]
+        let parent: [IndexStore.ID]
+        let firstChild: [IndexStore.ID]
+        let nextSibling: [IndexStore.ID]
+        let allocated: [Int64]
+        let flags: [UInt8]
+
+        init(_ store: IndexStore) {
+            roots = store.roots
+            parent = store.parent
+            firstChild = store.firstChild
+            nextSibling = store.nextSibling
+            allocated = store.allocated
+            flags = store.flags
         }
     }
 
     /// 루트부터 앞쪽 순서(부모가 자식보다 먼저)로 늘어놓고, 거꾸로 돌며 자기 합을 부모에 더한다.
     /// 칸 번호 순서는 쓰지 않는다: 칸은 다시 쓰이고 항목은 옮겨지므로 부모가 자식보다 뒤 번호일 수 있다.
-    static func subtreeTotals(_ store: IndexStore) -> [Int64] {
-        var totals = [Int64](repeating: 0, count: store.slotCount)
+    static func subtreeTotals(_ tree: SizeTree) -> [Int64] {
+        let none = IndexStore.none
+        let directory = EntryFlags.directory.rawValue
+        let root = EntryFlags.root.rawValue
+        let count = tree.flags.count
+        var totals = [Int64](repeating: 0, count: count)
         var order: [IndexStore.ID] = []
-        order.reserveCapacity(store.liveCount + store.roots.count)
-        var stack: [IndexStore.ID] = store.roots
-        while let id = stack.popLast() {
-            order.append(id)
-            let index = Int(id)
-            if !store.entryFlags(id).contains(.directory) {
-                totals[index] = max(store.allocated[index], 0)
+        order.reserveCapacity(count)
+        tree.parent.withUnsafeBufferPointer { parent in
+        tree.firstChild.withUnsafeBufferPointer { firstChild in
+        tree.nextSibling.withUnsafeBufferPointer { nextSibling in
+        tree.allocated.withUnsafeBufferPointer { allocated in
+        tree.flags.withUnsafeBufferPointer { flags in
+        totals.withUnsafeMutableBufferPointer { totals in
+            var stack: [IndexStore.ID] = tree.roots
+            while let id = stack.popLast() {
+                order.append(id)
+                let index = Int(id)
+                if flags[index] & directory == 0 {
+                    totals[index] = max(allocated[index], 0)
+                }
+                var child = firstChild[index]
+                while child != none {
+                    stack.append(child)
+                    child = nextSibling[Int(child)]
+                }
             }
-            var child = store.firstChild[index]
-            while child != IndexStore.none {
-                stack.append(child)
-                child = store.nextSibling[Int(child)]
+            for id in order.reversed() {
+                let index = Int(id)
+                let up = parent[index]
+                guard up != none, flags[index] & root == 0 else { continue }
+                totals[Int(up)] &+= totals[index]
             }
-        }
-        for id in order.reversed() {
-            let parent = store.parent[Int(id)]
-            guard parent != IndexStore.none, !store.entryFlags(id).contains(.root) else { continue }
-            totals[Int(parent)] &+= totals[Int(id)]
-        }
+        }}}}}}
         return totals
     }
 }

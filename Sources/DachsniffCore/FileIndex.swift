@@ -44,6 +44,11 @@ public final class FileIndex {
         try lock.read { try body(store) }
     }
 
+    /// 기다리지 않고 읽는다. 색인을 고치는 중이거나 고치려고 기다리는 중이면 nil.
+    func tryRead<T>(_ body: (IndexStore) throws -> T) rethrows -> T? {
+        try lock.tryRead { try body(store) }
+    }
+
     func write<T>(_ body: (IndexStore) throws -> T) rethrows -> T {
         try lock.write {
             changeCounter &+= 1

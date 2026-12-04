@@ -123,4 +123,74 @@ import Foundation
         #expect(table.size(ofFolderAt: "/r") == nil)
         #expect(!table.isCurrent)
     }
+
+    /// 폴더를 여는 길(`waiting: false`)은 색인을 고치는 동안 기다리지 않고 nil을 준다. 기다리는 쪽은 크기를 채운다.
+    @Test func nonWaitingFillGivesUpWhileTheIndexIsBeingWritten() throws {
+        let (index, _) = makeSizedIndex()
+        let table = index.folderSizes()
+        let items = [FileItem(url: URL(fileURLWithPath: "/r/a"), name: "a", isDirectory: true)]
+
+        let free = try #require(table.filling(items, inFolderAt: "/r", waiting: false))
+        #expect(free.items.first?.size == 60)
+        #expect(free.folderBytes == 65)
+
+        let writing = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            index.write { _ in
+                writing.signal()
+                release.wait()
+            }
+            done.signal()
+        }
+        writing.wait()
+        #expect(table.filling(items, inFolderAt: "/r", waiting: false) == nil)
+        release.signal()
+        done.wait()
+        #expect(table.filling(items, inFolderAt: "/r", waiting: false)?.items.first?.size == 60)
+    }
+
+    /// 쓰기를 기다리는 쪽이 있으면(macOS는 쓰기 우선) 기다리지 않는 읽기도 물러난다. 읽기 하나가 잠금을 들고 있고
+    /// 쓰기가 그 뒤에 서 있는 동안 폴더를 열어도 멈추지 않아야 한다.
+    @Test func nonWaitingReadDoesNotQueueBehindAWaitingWriter() throws {
+        let (index, _) = makeSizedIndex()
+        let table = index.folderSizes()
+        let reading = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            index.read { _ in
+                reading.signal()
+                release.wait()
+            }
+            done.signal()
+        }
+        reading.wait()
+        DispatchQueue.global().async {
+            index.write { _ in }
+            done.signal()
+        }
+        Thread.sleep(forTimeInterval: 0.05)  // 쓰기가 줄을 서게 둔다.
+
+        let start = DispatchTime.now()
+        _ = table.filling([], inFolderAt: "/r", waiting: false)
+        #expect(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds < 20_000_000)
+        release.signal()
+        done.wait()
+        done.wait()
+    }
+
+    /// 세는 동안 잠금을 들고 있지 않는다: 센 뒤의 변경은 표를 낡게만 하고, 다시 세면 반영된다.
+    @Test func countingTakesASnapshotAndLaterWritesDoNotLeakIn() throws {
+        let (index, _) = makeSizedIndex()
+        let tree = index.lock.read { FileIndex.SizeTree(index.store) }
+        index.insert(name: "w", under: try #require(index.lookup(path: "/r/c")), isDirectory: false,
+                     size: 7, allocatedSize: 7)
+
+        let totals = FileIndex.subtreeTotals(tree)
+        let root = try #require(index.lookup(path: "/r"))
+        #expect(totals[Int(root)] == 65)
+        #expect(index.folderSizes().size(ofFolderAt: "/r") == 72)
+    }
 }
