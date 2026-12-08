@@ -7,6 +7,7 @@ import DachsniffCore
 ///   (`SearchVolumeSync`, `SearchIndexService+Volumes.swift`). 엔진을 바꾸면 새 엔진에도 지금 목록을 준다.
 /// - 제외 폴더는 엔진 기본값에 사용자가 추가한 폴더(`SearchSettingsStore`, 설정 창의 검색 탭과 같은 저장소)를 더한 것이다.
 ///   4단계의 따로 된 저장 키(`searchIndexExcludedFolders`)에 있던 폴더는 처음 만들 때 이 저장소로 옮긴다.
+/// - 전체 디스크 접근 권한이 없으면 열 때 권한을 묻는 폴더(`IndexExclusions.promptingPaths`)도 뺀다. 권한이 생기면 다시 색인한다.
 /// - 스냅샷 모드(`DebugSnapshot.isActive`)에서는 실제 디스크를 색인하지 않는다. 시나리오가 준 `roots`(임시 폴더),
 ///   없으면 `DebugSnapshot.startURL`(없으면 빈 임시 폴더)만 색인하고 스냅샷 파일을 읽지도 쓰지도 않는다.
 ///   실제 볼륨(`VolumeMonitor`)은 받지 않고, 시나리오가 준 가짜 볼륨 목록(임시 폴더)만 색인한다.
@@ -28,6 +29,9 @@ final class SearchIndexService {
     let volumeSync: SearchVolumeSync
     private let roots: [String]
     private let snapshotURL: URL?
+    private let fullDiskAccess: FullDiskAccessControlling
+    /// 지금 엔진의 제외 폴더를 정할 때 전체 디스크 접근 권한이 있었는지.
+    private var hadFullDiskAccess: Bool
     private let observers = ObserverList<Status>()
     private var engineObservation: Observation?
     private var pendingStart: DispatchWorkItem?
@@ -58,7 +62,8 @@ final class SearchIndexService {
         settings: SearchSettingsStore = SearchSettingsStore(defaults: AppStorage.defaults),
         roots: [String]? = nil,
         snapshotURL: URL? = AppStorage.fileURL("index.snapshot"),
-        volumes: VolumeListSource? = nil
+        volumes: VolumeListSource? = nil,
+        fullDiskAccess: FullDiskAccessControlling = FullDiskAccessService()
     ) {
         settings.migrateLegacyFolders(fromKey: Self.legacyExclusionsKey)
         self.settings = settings
@@ -71,8 +76,11 @@ final class SearchIndexService {
             self.roots = roots ?? ["/"]
             self.snapshotURL = snapshotURL
         }
+        self.fullDiskAccess = fullDiskAccess
+        hadFullDiskAccess = DebugSnapshot.isActive || fullDiskAccess.isGranted
         let engine = QuickSearchEngine(configuration: Self.configuration(
-            roots: self.roots, userExclusions: Self.paths(settings.excludedFolders), snapshotURL: self.snapshotURL
+            roots: self.roots, userExclusions: Self.paths(settings.excludedFolders), snapshotURL: self.snapshotURL,
+            skipsPromptingFolders: !hadFullDiskAccess
         ))
         self.engine = engine
         status = engine.status
@@ -109,6 +117,14 @@ final class SearchIndexService {
 
     /// 스냅샷을 버리고 처음부터 다시 색인한다. 새 색인이 끝날 때까지는 지금까지 찾은 항목만 검색된다.
     func rebuild() {
+        replaceEngine(deletingSnapshot: true)
+    }
+
+    /// 전체 디스크 접근 권한이 새로 생겼으면 빼 두었던 폴더까지 다시 색인한다. 앱이 활성화될 때 부른다.
+    /// 권한이 사라진 쪽은 보지 않는다(시스템이 앱을 다시 켜게 하고, 그때 새로 정한다).
+    func refreshFullDiskAccess() {
+        guard wantsRunning, !hadFullDiskAccess, fullDiskAccess.isGranted else { return }
+        hadFullDiskAccess = true
         replaceEngine(deletingSnapshot: true)
     }
 
@@ -194,7 +210,8 @@ final class SearchIndexService {
             DispatchQueue.main.async {
                 guard let self, requested == self.generation else { return }
                 self.engine = QuickSearchEngine(configuration: Self.configuration(
-                    roots: self.roots, userExclusions: Self.paths(self.settings.excludedFolders), snapshotURL: snapshotURL
+                    roots: self.roots, userExclusions: Self.paths(self.settings.excludedFolders), snapshotURL: snapshotURL,
+                    skipsPromptingFolders: !self.hadFullDiskAccess
                 ))
                 self.bindStatus()
                 // 볼륨 루트는 엔진마다 따로다. 새 엔진에도 지금 목록을 준다(시작 전에 줘도 준비되면 훑는다).
@@ -239,9 +256,14 @@ final class SearchIndexService {
         indexingActivity = nil
     }
 
-    private static func configuration(roots: [String], userExclusions: [String], snapshotURL: URL?) -> QuickSearchEngine.Configuration {
+    private static func configuration(
+        roots: [String], userExclusions: [String], snapshotURL: URL?, skipsPromptingFolders: Bool
+    ) -> QuickSearchEngine.Configuration {
         var exclusions = IndexExclusions.default
         exclusions.paths.formUnion(userExclusions)
+        if skipsPromptingFolders {
+            exclusions.paths.formUnion(IndexExclusions.promptingPaths(home: NSHomeDirectory()))
+        }
         return QuickSearchEngine.Configuration(roots: roots, exclusions: exclusions, snapshotURL: snapshotURL)
     }
 

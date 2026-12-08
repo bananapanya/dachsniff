@@ -43,6 +43,37 @@ public struct IndexExclusions: Equatable {
         ]
     )
 
+    /// 전체 디스크 접근 권한이 없을 때 더 빼는 폴더. 열면 macOS가 권한을 묻는 창을 띄우는 곳들이다. 특히 다른 앱의 데이터
+    /// (`Containers`)는 허용해도 앱을 다시 켜면 또 묻는다. 권한이 있으면 묻지 않으므로 빼지 않는다.
+    /// 데스크탑·문서·다운로드도 묻지만 한 번뿐이고 검색에 꼭 필요해 남긴다.
+    public static func promptingPaths(home: String) -> Set<String> {
+        let home = CanonicalPath.trimmed(home)
+        return Set([
+            "Library/Containers",
+            "Library/Group Containers",
+            "Library/Daemon Containers",
+            "Library/Application Support/AddressBook",
+            "Library/Calendars",
+            "Library/Reminders",
+            "Pictures/Photos Library.photoslibrary",
+            "Pictures/사진 보관함.photoslibrary",
+        ].map { "\(home)/\($0)" })
+    }
+
+    /// `path`가 제외 폴더의 안(자신은 빼고)에 있는지. 제외 폴더 안에 루트가 있으면 그 루트 아래는 제외가 아니다.
+    func coversContents(_ path: String, roots: [String]) -> Bool {
+        var ancestor = CanonicalPath.parent(of: path)
+        while let current = ancestor, current != "/" {
+            if paths.contains(current) {
+                return !roots.contains {
+                    CanonicalPath.isSameOrDescendant($0, of: current) && CanonicalPath.isSameOrDescendant(path, of: $0)
+                }
+            }
+            ancestor = CanonicalPath.parent(of: current)
+        }
+        return false
+    }
+
     func excludesDirectory(path: String, name: String) -> Bool {
         directoryNames.contains(name) || paths.contains(path)
     }

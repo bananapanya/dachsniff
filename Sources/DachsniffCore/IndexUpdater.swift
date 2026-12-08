@@ -115,6 +115,8 @@ public final class IndexUpdater {
                 }
                 continue
             }
+            // 제외 폴더 안의 변경은 디스크를 확인하지 않고 버린다. `lstat`만 해도 권한을 묻는 창이 뜰 수 있다.
+            if exclusions.coversContents(CanonicalPath.trimmed(event.path), roots: roots) { continue }
             if !flags.isDisjoint(with: [.mustScanSubDirs, .userDropped, .kernelDropped]) {
                 if event.id <= coveredThroughEventID, isLargeRescan(event.path) { continue }
                 rescans.append(event.path)

@@ -49,6 +49,16 @@ import Foundation
         #expect(updater.lastEventID == nextID)
     }
 
+    @Test func ignoresChangesInsideExcludedPaths() throws {
+        let updater = IndexUpdater(index: index, exclusions: IndexExclusions(paths: [tree.fullPath("a/deep")]), lastEventID: 99)
+        try tree.makeFile("a/deep/new.txt", bytes: 1)
+        let outcome = updater.apply([event("a/deep/new.txt", [.created, .isFile])])
+
+        #expect(!has("a/deep/new.txt"))
+        #expect(outcome.appliedPaths == 0)
+        #expect(updater.lastEventID == nextID)
+    }
+
     @Test func coalescedCreateAndRemoveFollowsTheDisk() throws {
         updater.apply([event("ghost.txt", [.created, .removed, .isFile])])
 
