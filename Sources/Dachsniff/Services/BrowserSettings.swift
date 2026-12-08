@@ -25,7 +25,7 @@ struct BrowserSettings {
     }
 
     /// 터미널 앱의 번들 ID. iTerm2를 쓰려면 다음을 실행한다.
-    /// `defaults write local.dachsniff.Dachsniff terminalBundleID com.googlecode.iterm2`
+    /// `defaults write com.bananapanya.dachsniff terminalBundleID com.googlecode.iterm2`
     var terminalBundleID: String {
         defaults.string(forKey: Key.terminalBundleID) ?? "com.apple.Terminal"
     }

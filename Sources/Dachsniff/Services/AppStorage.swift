@@ -26,7 +26,7 @@ enum AppStorage {
     /// 설정용 UserDefaults. 스냅샷 모드에서는 별도 suite를 쓴다.
     static let defaults: UserDefaults = {
         guard DebugSnapshot.isActive else { return .standard }
-        let suite = "local.dachsniff.Dachsniff.snapshot"
+        let suite = "com.bananapanya.dachsniff.snapshot"
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defaults.removePersistentDomain(forName: suite)
         return defaults

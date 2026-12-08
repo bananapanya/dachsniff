@@ -62,7 +62,7 @@ final class SystemFileViewerPreferences: FileViewerPreferences {
 final class DefaultFileViewerService: DefaultViewerControlling {
     private let manager: DefaultFileViewerManager
 
-    init(ownBundleID: String = Bundle.main.bundleIdentifier ?? "local.dachsniff.Dachsniff",
+    init(ownBundleID: String = Bundle.main.bundleIdentifier ?? AppIdentity.bundleID,
          preferences: FileViewerPreferences = SystemFileViewerPreferences(),
          backupDefaults: UserDefaults = AppStorage.defaults) {
         manager = DefaultFileViewerManager(ownBundleID: ownBundleID, preferences: preferences, backupDefaults: backupDefaults)

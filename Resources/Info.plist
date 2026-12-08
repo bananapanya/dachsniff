@@ -25,7 +25,7 @@
 	<key>CFBundleIconFile</key>
 	<string>Dachsniff.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.dachsniff.Dachsniff</string>
+	<string>com.bananapanya.dachsniff</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

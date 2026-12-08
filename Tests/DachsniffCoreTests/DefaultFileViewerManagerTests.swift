@@ -5,7 +5,7 @@ import Foundation
 private final class FakePreferences: FileViewerPreferences {
     var fileViewer: String?
     var folder: String? = "com.apple.finder"
-    var installed: Set<String> = ["com.apple.finder", "com.example.pathy", "local.dachsniff.Dachsniff"]
+    var installed: Set<String> = ["com.apple.finder", "com.example.pathy", "com.bananapanya.dachsniff"]
     var failFolderChange = false
     var refuseFolderChange = false
     var folderChanges: [String] = []
@@ -25,7 +25,7 @@ private final class FakePreferences: FileViewerPreferences {
 }
 
 @Suite struct DefaultFileViewerManagerTests {
-    private let own = "local.dachsniff.Dachsniff"
+    private let own = "com.bananapanya.dachsniff"
     private let scratch = ScratchDefaults()
     private let preferences = FakePreferences()
 

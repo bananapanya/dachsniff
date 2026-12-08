@@ -49,7 +49,7 @@ private final class BenchmarkDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let suite = "local.dachsniff.Dachsniff.indexbench"
+        let suite = "com.bananapanya.dachsniff.indexbench"
         let settings = SearchSettingsStore(defaults: UserDefaults(suiteName: suite) ?? .standard)
         let service = SearchIndexService(
             settings: settings, roots: ["/"], snapshotURL: directory.appendingPathComponent("index.snapshot")
