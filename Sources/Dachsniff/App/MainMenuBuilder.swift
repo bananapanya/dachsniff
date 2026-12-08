@@ -52,6 +52,7 @@ struct MainMenuBuilder {
     private func appMenu() -> NSMenu {
         let menu = NSMenu(title: "Dachsniff")
         menu.addItem(item("Dachsniff에 관하여", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        menu.addItem(item("업데이트 확인…", #selector(AppDelegate.checkForUpdates(_:))))
         menu.addItem(.separator())
         menu.addItem(item("설정…", #selector(AppDelegate.showSettings(_:)), ","))
         menu.addItem(.separator())

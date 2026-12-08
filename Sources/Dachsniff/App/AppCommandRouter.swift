@@ -14,6 +14,7 @@ import DachsniffCore
 final class AppCommandRouter {
     /// `AppDelegate`가 계속 들고 있어야 한다(Apple 이벤트 관리자는 처리기를 붙잡지 않는다).
     let openRequests = OpenRequestHandler()
+    let updates = UpdateService()
     let hotKeys = HotKeyController(store: HotKeySettingsStore(defaults: AppStorage.defaults))
 
     var coordinator: WorkspaceCoordinator?
@@ -73,6 +74,7 @@ final class AppCommandRouter {
 
     /// 앱이 활성화됐는데 보이는 창이 하나도 없으면 탐색 창을 다시 연다. 퀵서치·설정·정보 창이 떠 있으면 그대로 둔다.
     func applicationDidBecomeActive() {
+        searchIndex?.refreshFullDiskAccess()
         let hasVisibleWindow = NSApp.windows.contains { $0.isVisible && ($0.styleMask.contains(.titled) || $0 is NSPanel) }
         guard isReady, let coordinator, coordinator.controllers.isEmpty, !hasVisibleWindow else { return }
         coordinator.reopenWindow()
@@ -105,6 +107,7 @@ final class AppCommandRouter {
             defaultViewer: DefaultFileViewerService(),
             hotKeys: hotKeys,
             search: searchSettings,
+            updates: updates,
             showSetupAssistant: { [weak self] in self?.showSetupAssistant() })
     }
 

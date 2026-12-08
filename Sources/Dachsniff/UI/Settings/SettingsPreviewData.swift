@@ -11,7 +11,17 @@ enum SettingsPreviewData {
             hotKeys: FakeHotKeys(),
             search: FakeSearchSettings(),
             appearance: FakeAppearance(),
-            fullDiskAccess: FakeFullDiskAccess())
+            fullDiskAccess: FakeFullDiskAccess(),
+            updates: FakeUpdates())
+    }
+
+    final class FakeUpdates: UpdateControlling {
+        var isAutomatic = true
+        var problem: String?
+        var canCheck = true
+        var statusText = "지금 버전 0.3.0"
+        var onChange: (() -> Void)?
+        func checkNow() {}
     }
 
     final class FakeFullDiskAccess: FullDiskAccessControlling {
@@ -43,7 +53,7 @@ enum SettingsPreviewData {
 
     final class FakeDefaultViewer: DefaultViewerControlling {
         var status = DefaultFileViewerStatus(
-            ownBundleID: "local.dachsniff.Dachsniff", fileViewerBundleID: nil, folderHandlerBundleID: "com.apple.finder")
+            ownBundleID: AppIdentity.bundleID, fileViewerBundleID: nil, folderHandlerBundleID: "com.apple.finder")
         func register() async throws {
             status.fileViewerBundleID = status.ownBundleID
             status.folderHandlerBundleID = status.ownBundleID

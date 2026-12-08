@@ -1,11 +1,12 @@
 import AppKit
 import DachsniffCore
 
-/// "일반" 탭: 터미널 앱, 로그인 시 실행, 기본 파일 뷰어, "Finder 대신 쓰기" 안내 창 열기.
+/// "일반" 탭: 터미널 앱, 로그인 시 실행, 기본 파일 뷰어, 자동 업데이트, "Finder 대신 쓰기" 안내 창 열기.
 final class GeneralSettingsViewController: NSViewController {
     private let terminal: TerminalSettingsControlling
     private let launchAtLogin: LaunchAtLoginControlling
     private let defaultViewer: DefaultViewerControlling
+    private let updates: UpdateControlling?
     private let showSetupAssistant: (() -> Void)?
 
     private let terminalPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -15,14 +16,18 @@ final class GeneralSettingsViewController: NSViewController {
     private let viewerStatus = NSTextField(wrappingLabelWithString: "")
     private let registerButton = NSButton(title: "Dachsniff를 기본 파일 뷰어로 등록", target: nil, action: nil)
     private let restoreButton = NSButton(title: "Finder로 되돌리기", target: nil, action: nil)
+    private let updateCheckbox = NSButton(checkboxWithTitle: "새 버전을 자동으로 받아 설치", target: nil, action: nil)
+    private let updateNote = SettingsUI.note("")
+    private let updateButton = NSButton(title: "지금 확인", target: nil, action: nil)
     private let setupButton = NSButton(title: "Finder 대신 쓰기 안내…", target: nil, action: nil)
     private let otherAppTag = -1
 
     init(terminal: TerminalSettingsControlling, launchAtLogin: LaunchAtLoginControlling, defaultViewer: DefaultViewerControlling,
-         showSetupAssistant: (() -> Void)? = nil) {
+         updates: UpdateControlling? = nil, showSetupAssistant: (() -> Void)? = nil) {
         self.terminal = terminal
         self.launchAtLogin = launchAtLogin
         self.defaultViewer = defaultViewer
+        self.updates = updates
         self.showSetupAssistant = showSetupAssistant
         super.init(nibName: nil, bundle: nil)
         title = "일반"
@@ -45,12 +50,17 @@ final class GeneralSettingsViewController: NSViewController {
         registerButton.action = #selector(registerViewer(_:))
         restoreButton.target = self
         restoreButton.action = #selector(restoreViewer(_:))
+        updateCheckbox.target = self
+        updateCheckbox.action = #selector(updatesToggled(_:))
+        updateButton.target = self
+        updateButton.action = #selector(checkForUpdates(_:))
         setupButton.target = self
         setupButton.action = #selector(openSetupAssistant(_:))
         setupButton.isHidden = showSetupAssistant == nil
-        [loginSettingsButton, registerButton, restoreButton, setupButton].forEach { $0.bezelStyle = .rounded }
+        [loginSettingsButton, registerButton, restoreButton, updateButton, setupButton].forEach { $0.bezelStyle = .rounded }
         viewerStatus.preferredMaxLayoutWidth = 340
         loginNote.preferredMaxLayoutWidth = 340
+        updateNote.preferredMaxLayoutWidth = 340
 
         let loginColumn = column([loginCheckbox, loginNote, loginSettingsButton])
         let viewerButtons = NSStackView(views: [registerButton, restoreButton])
@@ -64,13 +74,15 @@ final class GeneralSettingsViewController: NSViewController {
             [label("터미널 앱:"), terminalPopUp],
             [label("로그인 시 실행:"), loginColumn],
             [label("기본 파일 뷰어:"), viewerColumn],
+            [label("업데이트:"), column([updateCheckbox, updateNote, updateButton])],
             [NSGridCell.emptyContentView, setupButton],
         ])
         grid.rowSpacing = 20
         grid.columnSpacing = 12
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 1).width = 340
-        for index in 0..<4 { grid.row(at: index).rowAlignment = .firstBaseline }
+        for index in 0..<grid.numberOfRows { grid.row(at: index).rowAlignment = .firstBaseline }
+        grid.row(at: 3).isHidden = updates == nil
 
         view = SettingsUI.container(grid, width: 520)
         preferredContentSize = view.fittingSize
@@ -90,7 +102,13 @@ final class GeneralSettingsViewController: NSViewController {
 
     override func viewWillAppear() {
         super.viewWillAppear()
+        updates?.onChange = { [weak self] in self?.refreshUpdates() }
         refresh()
+    }
+
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        updates?.onChange = nil
     }
 
     // MARK: - 표시
@@ -99,6 +117,7 @@ final class GeneralSettingsViewController: NSViewController {
         reloadTerminals()
         refreshLogin()
         refreshViewer()
+        refreshUpdates()
     }
 
     private func reloadTerminals() {
@@ -144,6 +163,14 @@ final class GeneralSettingsViewController: NSViewController {
         restoreButton.isEnabled = status.isFileViewer || status.isFolderHandler
     }
 
+    private func refreshUpdates() {
+        guard let updates else { return }
+        updateCheckbox.state = updates.isAutomatic ? .on : .off
+        updateCheckbox.isEnabled = updates.problem == nil
+        updateNote.stringValue = [updates.statusText, updates.problem].compactMap { $0 }.joined(separator: "\n")
+        updateButton.isEnabled = updates.problem == nil && updates.canCheck
+    }
+
     // MARK: - 동작
 
     @objc private func terminalChanged(_ sender: NSPopUpButton) {
@@ -176,6 +203,15 @@ final class GeneralSettingsViewController: NSViewController {
 
     @objc private func openLoginItems(_ sender: Any?) {
         launchAtLogin.openSystemSettings()
+    }
+
+    @objc private func updatesToggled(_ sender: NSButton) {
+        updates?.isAutomatic = sender.state == .on
+        refreshUpdates()
+    }
+
+    @objc private func checkForUpdates(_ sender: Any?) {
+        updates?.checkNow()
     }
 
     @objc private func openSetupAssistant(_ sender: Any?) {

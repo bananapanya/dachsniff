@@ -82,12 +82,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.showSetupAssistantOnFirstLaunch()
         // 창이 뜬 뒤 백그라운드에서 색인한다(스냅샷이 있으면 읽고 변경분만 재생).
         searchIndex?.start(after: 2)
+        router.updates.isBusy = { [weak fileOperations] in fileOperations?.queue.snapshots.isEmpty == false }
+        router.updates.start()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         coordinator?.saveNow()
         router.uninstallSystemHooks()
         FolderViewSettings.shared.flush()
+        // 받아 둔 새 버전을 설치한다(앱 번들을 바꿔 놓는 것뿐이라 바로 끝난다). 스냅샷 모드에서는 받은 것이 없어 아무 일도 하지 않는다.
+        router.updates.installBeforeQuit()
         guard let searchIndex else { return }
         // 색인 저장은 디스크 크기에 따라 잠깐 걸린다. 창을 먼저 내려 종료가 바로 된 것처럼 보이게 한 뒤 기다린다.
         for window in NSApp.windows where window.isVisible {
@@ -154,6 +158,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.showSettings()
     }
 
+    /// 업데이트 확인. 결과를 알림으로 보인다.
+    @objc func checkForUpdates(_ sender: Any?) {
+        router.updates.checkNow()
+    }
+
     /// 서버에 연결(⌘K). 창이 없어도 동작한다.
     @objc func connectToServer(_ sender: Any?) {
         router.connectToServer()
@@ -173,6 +182,8 @@ extension AppDelegate: NSMenuItemValidation {
         switch menuItem.action {
         case #selector(toggleQuickSearch(_:)):
             return quickSearch != nil
+        case #selector(checkForUpdates(_:)):
+            return router.updates.canCheck
         case #selector(rebuildSearchIndex(_:)):
             guard let status = searchIndex?.status else { return false }
             // 이미 처음부터 색인하는 중이면 다시 시작하지 않는다.

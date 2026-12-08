@@ -44,6 +44,20 @@ protocol FullDiskAccessControlling {
 
 extension FullDiskAccessService: FullDiskAccessControlling {}
 
+/// "일반" 탭: 자동 업데이트. 실제 구현은 `UpdateService`.
+protocol UpdateControlling: AnyObject {
+    var isAutomatic: Bool { get set }
+    /// 업데이트할 수 없는 실행이면 이유.
+    var problem: String? { get }
+    /// 지금 확인할 수 있는지(확인·내려받기 중이 아닌지).
+    var canCheck: Bool { get }
+    /// 예: "지금 버전 0.3.0 · 확인하는 중…".
+    var statusText: String { get }
+    /// 상태가 바뀌면 부른다. 탭이 보이는 동안 문구를 갱신한다.
+    var onChange: (() -> Void)? { get set }
+    func checkNow()
+}
+
 /// "단축키" 탭. 실제 구현은 `HotKeyController`.
 protocol HotKeySettingsControlling: AnyObject {
     func combination(for action: HotKeyAction) -> KeyCombination?
@@ -87,6 +101,8 @@ struct SettingsEnvironment {
     var search: SearchSettingsControlling
     var appearance: AppearanceSettingsControlling = ThemeManager.shared
     var fullDiskAccess: FullDiskAccessControlling = FullDiskAccessService()
+    /// nil이면 업데이트 줄을 숨긴다.
+    var updates: UpdateControlling?
     /// "Finder 대신 쓰기" 안내 창을 연다(일반 탭의 단추). nil이면 단추를 숨긴다.
     var showSetupAssistant: (() -> Void)?
 }
