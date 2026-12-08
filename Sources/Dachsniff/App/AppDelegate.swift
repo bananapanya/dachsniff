@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 열기 요청 처리기를 붙들고 있어야 하므로 시작 전부터 끝까지 산다.
     let router = AppCommandRouter()
     private var fileMenuController: FileMenuController?
+    /// 시작이 끝나기 전에 온 열기 요청. 시작이 끝나면 nil(더 모으지 않는다).
+    private var launchOpenedURLs: [URL]? = []
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // "Finder에서 보기" 이벤트는 앱이 그 요청으로 켜질 때도 받도록 일찍 등록한다. 스냅샷 모드는 시스템과 엮이지 않는다.
@@ -20,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // DMG·다운로드 폴더에서 바로 실행했으면 응용 프로그램 폴더로 옮기기를 권한다. 옮기거나 다른 사본으로 넘기면 여기서 끝낸다.
+        let launchOpenedURLs = self.launchOpenedURLs
+        self.launchOpenedURLs = nil
+        guard LaunchLocationCheck.run(openedURLs: launchOpenedURLs ?? []) else { return }
         // 탭은 창 안에서 직접 그린다. 시스템 창 탭(보기 메뉴의 "탭 막대 보기" 등)은 끈다.
         NSWindow.allowsAutomaticWindowTabbing = false
         // 스냅샷 모드의 외관은 환경 변수가 정한다(아래 분기).
@@ -133,6 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 폴더 열기(Dock 아이콘에 놓기, `open -a Dachsniff 폴더`, 기본 앱으로 지정한 뒤 다른 앱의 폴더 열기).
     func application(_ application: NSApplication, open urls: [URL]) {
+        // 시작과 함께 온 요청은 설치 위치 확인이 다른 사본으로 넘길 수 있게 따로 모아 둔다.
+        launchOpenedURLs?.append(contentsOf: urls)
         router.openRequests.handle(openingURLs: urls)
     }
 
