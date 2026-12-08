@@ -34,3 +34,6 @@ bash Scripts/build-app.sh release --notarize
 # gh는 파일을 다 올린 뒤에 릴리스를 공개하므로, zip 없이 latest.json만 보이는 때가 없다.
 gh release create "v$VERSION" "build/Dachsniff-$VERSION.zip" build/latest.json \
     --repo "$REPO" --target "$(git rev-parse HEAD)" --title "Dachsniff $VERSION" --notes-file "$NOTES"
+# 다운로드 페이지(bananapanya.com)가 새 버전을 바로 읽게 한다. 실패해도 하루 안에 스스로 읽는다.
+gh workflow run releases.yml --repo bananapanya/bananapanya.com \
+    || echo "릴리스는 공개됐지만 사이트 갱신을 시작하지 못했습니다." >&2
