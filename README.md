@@ -3,6 +3,8 @@
 Finder 옆에서 Finder 대신 쓰는 macOS 파일 매니저.
 Finder가 하는 것은 그대로 되고, Finder에서 불편한 것은 고치고, 없는 기능은 더했다.
 
+[소개 페이지](https://bananapanya.com/apps/dachsniff/) · [다운로드](https://github.com/bananapanya/dachsniff/releases/latest) · [후원](https://github.com/sponsors/splatoon-git)
+
 ## 기능
 
 - **탭과 N분할**: 창 하나를 자유롭게 나누고 칸마다 탭을 둔다. 탭은 칸·창 사이로 끌어 옮기고, 창 밖으로 끌면 새 창이 된다. 배치는 다음 실행 때 그대로 복원된다.
