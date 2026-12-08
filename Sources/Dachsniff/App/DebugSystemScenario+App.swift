@@ -8,6 +8,16 @@ extension DebugSystemScenario {
         [
             ("설정 창: 실제 연결의 상태(읽기만)", { done in self.settings(done) }),
             ("Finder 대신 쓰기 안내 창: 실제 연결(읽기만)과 가짜 연결(다 끝난 상태)", { done in self.setupAssistant(done) }),
+            ("Dachsniff에 관하여", { done in
+                let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+                (NSApp.delegate as? AppDelegate)?.showAbout(nil)
+                self.after(0.4) {
+                    let panel = NSApp.windows.first { !before.contains(ObjectIdentifier($0)) }
+                    self.capture("about", window: panel)
+                    panel?.close()
+                    done()
+                }
+            }),
             ("열기 요청: 폴더 열기(Dock에 놓기·open -a와 같은 경로) → 새 탭", { done in
                 Self.router?.markReady()
                 (NSApp.delegate as? AppDelegate)?.application(NSApp, open: [self.url("폴더")])

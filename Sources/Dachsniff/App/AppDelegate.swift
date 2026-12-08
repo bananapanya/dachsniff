@@ -158,6 +158,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.showSettings()
     }
 
+    @objc func showAbout(_ sender: Any?) {
+        AboutPanel.show()
+    }
+
     /// 업데이트 확인. 결과를 알림으로 보인다.
     @objc func checkForUpdates(_ sender: Any?) {
         router.updates.checkNow()
