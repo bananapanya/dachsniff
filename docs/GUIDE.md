@@ -101,8 +101,8 @@
 
 Dachsniff는 Finder를 끄지 않고 옆에서 대신 쓰는 앱이다(Finder는 항상 실행 중이고 끌 수 없다).
 
-1. 앱을 서명해 응용 프로그램 폴더에 둔다: `SIGN_IDENTITY="Developer ID Application: …" bash Scripts/build-app.sh`,
-   `ditto build/Dachsniff.app /Applications/Dachsniff.app`. 임시 서명(기본)으로도 대부분 되지만, 로그인 항목 등록(`SMAppService`)과
+1. 앱을 서명해 응용 프로그램 폴더에 둔다: `bash Scripts/build-app.sh`(키체인의 Developer ID로 서명),
+   `ditto build/Dachsniff.app /Applications/Dachsniff.app`. 인증서가 없으면 쓰는 임시 서명으로도 대부분 되지만, 로그인 항목 등록(`SMAppService`)과
    폴더 기본 앱 지정은 서명이 바뀔 때마다(다시 빌드할 때마다) 끊기거나 다시 확인을 물을 수 있다. 빌드 폴더나 다운로드 폴더에서 실행하면
    로그인 시 실행을 켤 수 없다(설정 창이 이유를 보인다).
    처음 실행하면 "Finder 대신 쓰기" 안내 창이 한 번 뜬다. 아래 2·3·5를 한 창에서 차례로 하고, 줄마다 지금 상태(끝나면 초록 체크)를 보인다.
@@ -123,6 +123,8 @@ Dachsniff는 Finder를 끄지 않고 옆에서 대신 쓰는 앱이다(Finder는
   그대로(탭·분할·위치) 다시 연다. 종료(⌘Q)할 때도 창 배치를 저장하고, 창 없이 종료했으면 다음 실행 때 마지막으로 닫은 창을 연다.
 - 폴더를 Dock 아이콘에 놓거나 `open -a Dachsniff 폴더`로 열면, 그리고 기본 앱으로 지정한 뒤 다른 앱이 폴더를 열면, 맨 앞 창의 활성 칸에
   새 탭으로 연다(창이 없으면 새 창). "Finder에서 보기"는 그 항목의 폴더를 새 탭으로 열고 항목을 선택한다.
+- 업데이트: 하루에 한 번 새 버전을 확인해 받아 두고 알린다. "지금 다시 열기"를 누르거나 앱을 종료할 때 설치한다. 앱 메뉴 > "업데이트 확인…"으로
+  바로 확인하고, 설정 > 일반에서 자동 설치를 끈다. 업데이트해도 권한은 그대로다.
 
 Finder에 남는 것("동등이 불가능한 것"과 같다): 데스크탑 아이콘, Dock의 Finder 아이콘과 Finder 창(Finder를 이름으로 여는 앱, Finder에 직접
 Apple 이벤트를 보내는 앱), "Finder에서 보기"를 자체 구현한 앱, Dropbox·OneDrive 같은 Finder 확장의 배지와 메뉴, 휴지통 비우기 등 Finder 메뉴의 일부.

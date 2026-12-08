@@ -65,6 +65,7 @@
 | `OpenWithMenu`, `ShareMenu`, `SystemServices`, `FileServicesProvider` | 다음으로 열기·공유 하위 메뉴와 공유 선택기, 앱 메뉴의 서비스 메뉴와 선택한 파일 내주기 |
 | `VolumeEjector`, `VolumeEjectCommand`, `ServerConnector` | 볼륨 꺼내기(실패하면 한국어 설명), 서버 주소 열기와 마운트 기다리기 |
 | `OpenRequestHandler`, `HotKeyController` (`GlobalHotKey`), `LaunchAtLoginService`, `DefaultFileViewerService`, `FullDiskAccessService` | 열기 요청 받기, 전역 단축키 등록, 로그인 시 실행, 기본 파일 뷰어, 전체 디스크 접근 권한 확인·설정 화면 열기 |
+| `UpdateService` (`UpdateClient`, `UpdateInstaller`, `UpdateSignature`) | 자동 업데이트: 하루에 한 번 확인, 내려받기, 서명 확인, 종료할 때 앱 번들 바꾸기 |
 | `Sources/Dachsniff/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 보기 방식 화면, 경로 바, 검색 막대, 퀵서치 창 |
 | `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적, 탐색 화면 만들기·연결(`+Browsers`), 탭 끌어 놓기와 창 사이 주고받기(`+TabTransfer`), 탭 문맥 메뉴(`+TabMenu`) |
 | `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
@@ -116,7 +117,7 @@ Everything처럼 파일명을 즉시 검색한다. APFS에는 NTFS의 MFT·USN �
 - 재실행: 인덱스 스냅샷과 마지막 FSEvents 이벤트 ID를 저장하고, 그 이후 변경분만 재생한다.
 - 검색: 이름을 연속 버퍼에 모아 멀티스레드로 부분 문자열을 찾는다.
 - Spotlight(`NSMetadataQuery`)는 숨김·시스템 경로가 빠지므로 내용 검색과 칸 안 검색(⌘F)에만 쓴다. 칸 안 이름 검색은 색인 결과도 합친다.
-- 전체 디스크 접근 권한이 필요하다(없으면 보호된 폴더를 건너뛰고 퀵서치 창이 안내한다).
+- 전체 디스크 접근 권한이 필요하다(없으면 보호된 폴더와 열 때 권한을 묻는 폴더를 건너뛰고 퀵서치 창이 안내한다. 권한이 생기면 다시 색인한다).
 - 외장·네트워크 볼륨: 엔진은 볼륨을 건너가지 않으므로, 연결된 볼륨을 "볼륨 루트"로 실행 중에 더하고 뺀다
   (`QuickSearchEngine.setVolumeRoots`, 고르는 규칙은 `VolumeIndexPolicy`). 같은 인덱스에 넣으므로 결과·정렬은 하나로 나오고,
   `/`를 다시 색인하지 않는다. 볼륨 루트는 스냅샷 지문에 들지 않고 스냅샷을 읽은 직후 버린다(저장 때 떼어 내려면 수백 MB를 복사해야 한다).
