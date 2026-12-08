@@ -39,6 +39,17 @@ UI 확인용 스냅샷 모드와 작업 규칙은 [CONVENTIONS.md](CONVENTIONS.m
    공증을 받아 번들에 붙이고(staple), Gatekeeper 검사(`spctl`)를 한 뒤 `build/Dachsniff-<버전>.zip`과 `build/latest.json`을 만든다.
    인증서가 여러 개면 `SIGN_IDENTITY`, 프로필 이름이 다르면 `NOTARY_PROFILE`로 지정한다.
 
+### 설치 DMG
+
+`bash Scripts/build-dmg.sh [--notarize]`가 `build/Dachsniff.app`을 `build/Dachsniff-<버전>.dmg`로 묶는다. 창에는 배경 그림, 앱,
+Applications 바로가기가 있다. 처음 설치는 DMG로, 자동 업데이트는 zip으로 한다(`release.sh`가 둘 다 올린다).
+
+- 창 배치는 dmgbuild(`uvx`로 버전 고정, `brew install uv` 필요)가 `.DS_Store`에 직접 쓴다. Finder 자동화 권한을 묻지 않는다. 설정은 `Scripts/dmg-settings.py`.
+- 배경은 `swift Scripts/generate-dmg-background.swift`로 다시 그려 `Resources/dmg/background.tiff`(1x·2x)를 커밋한다. 아이콘 자리·창 크기는 두 파일이 같아야 한다.
+- `--notarize`는 공증된 앱(`build-app.sh release --notarize` 뒤)이 든 DMG에 서명하고 공증을 받아 붙인 뒤 `spctl --type open`으로 확인한다.
+- 앱은 DMG·다운로드 폴더·격리된 사본(App Translocation)에서 실행되면 응용 프로그램 폴더로 옮길지 묻는다(`LaunchLocationCheck`, `InstallMover`).
+  이미 설치된 것이 있으면 그 자리의 것을 바꾸고(실행 중이면 종료시킨 뒤), 같거나 새 버전이 설치되어 있으면 그 앱을 연다. 개발용 빌드 폴더에서는 묻지 않는다.
+
 ### 자동 업데이트
 
 앱은 하루에 한 번 GitHub 최신 릴리스의 `latest.json`(`UpdateClient.releaseFeed`)을 본다. 새 버전이 있으면 zip을 받아

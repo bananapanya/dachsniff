@@ -20,8 +20,9 @@ Finder가 하는 것은 그대로 되고, Finder에서 불편한 것은 고치�
 
 macOS 13 이상, Apple Silicon.
 
-1. [Releases](https://github.com/bananapanya/dachsniff/releases/latest)에서 `Dachsniff-<버전>.zip`을 내려받아 압축을 푼다.
-2. `Dachsniff.app`을 응용 프로그램 폴더로 옮기고 실행한다(Apple 공증을 받은 빌드).
+1. [Releases](https://github.com/bananapanya/dachsniff/releases/latest)에서 `Dachsniff-<버전>.dmg`를 내려받아 연다.
+2. 창에서 `Dachsniff.app`을 Applications 폴더로 끌어 놓고 실행한다(Apple 공증을 받은 빌드).
+   디스크 이미지나 다운로드 폴더에서 바로 실행하면 응용 프로그램 폴더로 옮길지 묻는다. 이미 설치되어 있으면 그 앱을 연다.
 3. 퀵서치가 디스크 전체를 찾으려면 시스템 설정 > 개인정보 보호 및 보안 > **전체 디스크 접근 권한**에 Dachsniff를 추가한다.
 
 새 버전은 앱이 하루에 한 번 확인해 자동으로 설치한다(설정 > 일반에서 끌 수 있다). 권한은 다시 묻지 않는다.
