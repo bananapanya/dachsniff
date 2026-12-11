@@ -75,7 +75,8 @@ final class BrowserViewController: NSViewController {
 
     private(set) lazy var toolbar = BrowserToolbar(
         target: self, pathBar: pathBar.view, back: #selector(goBack(_:)), forward: #selector(goForward(_:)),
-        up: #selector(goUp(_:)), terminal: #selector(openTerminalHere(_:)), share: #selector(shareFromToolbar(_:)))
+        up: #selector(goUp(_:)), terminal: #selector(openTerminalHere(_:)), share: #selector(shareFromToolbar(_:)),
+        search: #selector(toggleSearchFromToolbar(_:)))
     /// 문맥 메뉴(열릴 때마다 대상에 맞춰 다시 채운다). 모든 보기 방식이 같은 메뉴를 쓴다.
     private(set) lazy var contextMenuController = FileContextMenu(browser: self)
     /// 시스템 서비스 메뉴에 선택한 파일을 내준다(`validRequestor`).

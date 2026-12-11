@@ -42,6 +42,15 @@ extension BrowserViewController {
         search.bar.focus()
     }
 
+    /// 위쪽 줄의 검색 단추. 막대가 없으면 ⌘F처럼 내리고, 있으면 닫는다.
+    @objc func toggleSearchFromToolbar(_ sender: Any?) {
+        if isSearchBarVisible {
+            closeSearch()
+        } else {
+            findInPane(sender)
+        }
+    }
+
     /// 결과 항목의 상위 폴더로 가서 그 항목을 선택한다(Finder의 "상위 폴더에서 보기"). 검색은 끝난다.
     @objc func revealInEnclosingFolder(_ sender: Any?) {
         let urls = activeView.actionItems.map(\.url)
@@ -195,6 +204,7 @@ extension BrowserViewController {
     /// 막대를 내리거나 올린다. 쌓인 뷰가 숨긴 막대의 자리를 접으므로, 레이아웃을 애니메이션하면 미끄러지듯 보인다.
     private func setSearchBarVisible(_ visible: Bool, animated: Bool) {
         guard search.bar.isHidden == visible else { return }
+        toolbar.setSearchActive(visible)
         guard animated, view.window != nil, !DebugSnapshot.isActive else {
             search.bar.isHidden = !visible
             return

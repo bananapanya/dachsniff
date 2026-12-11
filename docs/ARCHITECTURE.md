@@ -79,7 +79,7 @@
 | `BrowserViewController` | 탐색 화면 하나(경로 바 + 보기 방식 화면 + 상태). 탭 하나가 이 컨트롤러 하나. 화면과는 `PaneContentView`로만 이야기한다 |
 | `BrowserViewController+ViewMode`, `+ViewMenu`, `+Loading` | 보기 방식 전환·폴더별 보기 기억 적용, 보기 메뉴 명령과 검사, 폴더 읽기와 실시간 갱신 |
 | `BrowserStatusBar` | 맨 아래 줄: 왼쪽은 항목 수·선택·크기, 오른쪽은 볼륨과 남은 공간(백그라운드에서 읽음) |
-| `BrowserToolbar` (`BrowserToolbarView`, `ViewModeSwitcher`, `ViewModeMenuButton`, `ToolbarButton`) | 위쪽 줄: 뒤로·앞으로·위로, 경로 바, 보기 방식 단추, 공유, 터미널. 좁은 칸에서는 터미널 → 공유를 숨기고 보기 방식을 메뉴 단추 하나로 접어 경로 바 자리를 지킨다 |
+| `BrowserToolbar` (`BrowserToolbarView`, `ViewModeSwitcher`, `ViewModeMenuButton`, `ToolbarButton`) | 위쪽 줄: 뒤로·앞으로·위로, 경로 바, 보기 방식 단추, 공유, 터미널, 검색(칸 안 검색 막대 열기·닫기). 좁은 칸에서는 터미널 → 공유를 숨기고 보기 방식을 메뉴 단추 하나로 접어 경로 바 자리를 지킨다. 검색 단추는 접지 않는다 |
 | `BrowserContentController` | 내용 영역: 지금 보기 방식의 화면 하나(옛 화면은 버림)와 오른쪽 미리보기 패널(접기·너비 조절) |
 | `FileBrowsingView`, `PaneContentView`, `ColumnNavigatingView` | 모든 보기 방식의 계약(열기·선택·Quick Look, 설정 적용, 상태를 지키는 갱신, 이름 변경), 컬럼 보기의 탐색 계약 |
 | `FileItemInteractions` | 모든 보기 방식이 같이 쓰는 끌기·놓기 판정(`FileDropPlanner`), 그 자리 이름 변경, 잘라내기 표시 |

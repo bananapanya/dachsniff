@@ -1,10 +1,10 @@
 import AppKit
 
-/// 위쪽 줄의 배치: 왼쪽 단추 무리, 늘어나는 경로 바, 오른쪽 단추 무리.
+/// 위쪽 줄의 배치: 왼쪽 단추 무리, 늘어나는 경로 바, 오른쪽 단추 무리, 맨 오른쪽의 고정 단추(검색).
 ///
 /// 좁은 칸에서 경로 바가 `minimumPathWidth`보다 좁아지면 오른쪽부터 접는다:
 /// 터미널 → 공유를 숨기고, 그래도 좁으면 보기 방식 넷을 메뉴 단추 하나로 바꾼다.
-/// 숨긴 단추의 일은 메뉴(⌥⌘T, 파일 > 공유, ⌘1–⌘4)로 할 수 있다.
+/// 숨긴 단추의 일은 메뉴(⌥⌘T, 파일 > 공유, ⌘1–⌘4)로 할 수 있다. 고정 단추(검색)는 접지 않는다.
 final class BrowserToolbarView: NSView {
     static let height: CGFloat = 38
     private static let inset: CGFloat = 8
@@ -19,18 +19,21 @@ final class BrowserToolbarView: NSView {
     private let modeMenuButton: NSView
     /// 접는 순서대로(먼저 숨길 것이 앞).
     private let collapsible: [NSView]
+    /// 맨 오른쪽에 늘 보이는 단추(접지 않는다).
+    private let pinned: [NSView]
 
     /// 지금 보기 방식을 메뉴 단추 하나로 보이는지(확인용).
     private(set) var isModeCollapsed = false
 
-    init(leading: [NSView], pathBar: NSView, modeSwitcher: NSView, modeMenuButton: NSView, collapsible: [NSView]) {
+    init(leading: [NSView], pathBar: NSView, modeSwitcher: NSView, modeMenuButton: NSView, collapsible: [NSView], pinned: [NSView] = []) {
         self.leading = leading
         self.pathBar = pathBar
         self.modeSwitcher = modeSwitcher
         self.modeMenuButton = modeMenuButton
         self.collapsible = collapsible
+        self.pinned = pinned
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: Self.height))
-        for view in leading + [pathBar, modeSwitcher, modeMenuButton] + collapsible {
+        for view in leading + [pathBar, modeSwitcher, modeMenuButton] + collapsible + pinned {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
         }
@@ -94,10 +97,11 @@ final class BrowserToolbarView: NSView {
         view.frame = NSRect(x: x, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
     }
 
-    /// 오른쪽 무리(보기 방식 + 보이는 접을 단추). 보기 방식과 단추 사이는 `modeSpacing`만큼 띄운다.
+    /// 오른쪽 무리(보기 방식 + 보이는 접을 단추 + 고정 단추). 보기 방식과 단추 사이는 `modeSpacing`만큼 띄운다.
     private func trailingViews(stage: Int) -> [NSView] {
         let mode = stage >= 3 ? modeMenuButton : modeSwitcher
-        return [mode] + collapsible.enumerated().filter { $0.offset >= min(stage, collapsible.count) }.map(\.element).reversed()
+        let shown = collapsible.enumerated().filter { $0.offset >= min(stage, collapsible.count) }.map(\.element)
+        return [mode] + shown.reversed() + pinned
     }
 
     private func trailingWidth(stage: Int) -> CGFloat {
