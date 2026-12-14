@@ -257,9 +257,9 @@ private final class VisibilityProbe {
     @Test func statesWithoutProgress() {
         #expect(model(.pending).detailText == "대기 중")
         #expect(model(.pending).barMode == .determinate(0))
-        #expect(model(.waitingForConflict).detailText == "충돌 확인 대기 중")
-        #expect(model(.cancelling).detailText == "취소하는 중")
-        #expect(model(.running).detailText == "준비하는 중")
+        #expect(model(.waitingForConflict).detailText == "사용자 확인 대기 중")
+        #expect(model(.cancelling).detailText == "취소 중")
+        #expect(model(.running).detailText == "준비 중")
         #expect(model(.running).barMode == .indeterminate(isAnimating: true))
         #expect(model(.paused).detailText == "일시 정지됨")
         #expect(model(.paused).barMode == .indeterminate(isAnimating: false))
@@ -338,9 +338,12 @@ private final class VisibilityProbe {
     @Test func actionsFollowWhatTheConflictAllows() {
         let file = model(source: item("/a/x"), existing: item("/b/x"))
         #expect(file.availableActions == [.keepBoth, .skip, .replace, .stop])
+        #expect(file.informativeText.contains("기존 항목을 휴지통으로"))
+        #expect(file.informativeText.contains("영구 삭제 전에 다시 확인"))
 
         let folders = model(source: item("/a/d", dir: true), existing: item("/b/d", dir: true), canMerge: true)
         #expect(folders.availableActions == [.keepBoth, .skip, .merge, .replace, .stop])
+        #expect(folders.informativeText.contains("기존 폴더를 휴지통으로"))
 
         let inside = model(source: item("/a/d", dir: true), existing: item("/b/d", dir: true), canMerge: true, canReplace: false)
         #expect(!inside.availableActions.contains(.replace))

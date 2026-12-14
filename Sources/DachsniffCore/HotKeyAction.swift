@@ -4,13 +4,13 @@ import Foundation
 public enum HotKeyAction: String, CaseIterable, Codable {
     /// Dachsniff를 앞으로 가져오고, 창이 없으면 새 창을 연다.
     case bringToFront
-    /// 퀵서치 창을 연다.
+    /// 빠른 검색 창을 연다.
     case quickSearch
 
     public var title: String {
         switch self {
-        case .bringToFront: return "Dachsniff 불러오기"
-        case .quickSearch: return "퀵서치"
+        case .bringToFront: return "Dachsniff 열기"
+        case .quickSearch: return "빠른 검색"
         }
     }
 }

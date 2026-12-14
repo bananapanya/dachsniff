@@ -17,7 +17,7 @@ private final class BatchRenameDialog: NSObject, NSTextFieldDelegate {
     private let replacement = NSTextField(string: "")
     private let prefix = NSTextField(string: "")
     private let suffix = NSTextField(string: "")
-    private let number = NSButton(checkboxWithTitle: "순번 시작", target: nil, action: nil)
+    private let number = NSButton(checkboxWithTitle: "시작 번호", target: nil, action: nil)
     private let start = NSTextField(string: "1")
     private let stamp = NSButton(checkboxWithTitle: "오늘 날짜 추가", target: nil, action: nil)
     private let today = Date()
@@ -32,7 +32,7 @@ private final class BatchRenameDialog: NSObject, NSTextFieldDelegate {
 
     func show(in window: NSWindow, submit: @escaping ([RenameChange]) -> Void) {
         alert.messageText = "\(items.count)개 항목 이름 변경"
-        alert.informativeText = "확장자를 유지합니다. 목록에 표시된 순서대로 순번을 붙입니다."
+        alert.informativeText = "확장자는 유지됩니다. 시작 번호를 지정하면 목록 순서대로 번호가 붙습니다."
         alert.addButton(withTitle: "변경")
         alert.addButton(withTitle: "취소")
         let fields = [find, replacement, prefix, suffix, start]

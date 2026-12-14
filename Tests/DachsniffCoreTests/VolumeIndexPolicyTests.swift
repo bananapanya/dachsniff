@@ -131,7 +131,7 @@ struct VolumeStatusTextTests {
         status.entryCount = 10
         status.volumeRoots = ["/Volumes/USB"]
         status.scanningVolumes = ["/Volumes/USB": progress(3)]
-        #expect(IndexStatusText.describe(status) == "준비됨 · 10개 항목")
+        #expect(IndexStatusText.describe(status) == "색인 완료 · 10개 항목")
     }
 }
 

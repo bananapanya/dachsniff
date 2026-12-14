@@ -1,6 +1,6 @@
 import AppKit
 
-/// 퀵서치 창. 제목 막대 없이 떠 있는 패널이고, 검색 필드에 입력하는 동안에도 단축키(⌘Return, ⌘Y, ⌘C)를 받는다.
+/// 빠른 검색 창. 제목 막대 없이 떠 있는 패널이고, 검색 필드에 입력하는 동안에도 단축키(⌘Return, ⌘Y, ⌘C)를 받는다.
 final class QuickSearchPanel: NSPanel {
     /// 단축키. 처리했으면 true. false면 기본 동작(필드 편집 등)으로 넘긴다.
     var onKeyEquivalent: ((NSEvent) -> Bool)?
@@ -14,7 +14,7 @@ final class QuickSearchPanel: NSPanel {
             backing: .buffered,
             defer: true
         )
-        title = "퀵서치"
+        title = "빠른 검색"
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         isMovableByWindowBackground = true

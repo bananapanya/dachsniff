@@ -19,8 +19,8 @@ final class HotKeySettingsViewController: NSViewController {
 
     override func loadView() {
         let rows = HotKeyAction.allCases.map { row(for: $0) }
-        let intro = SettingsUI.note("다른 앱에서도 사용할 단축키를 지정합니다. 단추를 클릭하고 키 조합을 누르세요. ⌫로 지우고 Esc로 취소할 수 있습니다.")
-        let footer = SettingsUI.note("다른 앱이나 시스템이 이미 쓰는 조합은 등록되지 않습니다.")
+        let intro = SettingsUI.note("다른 앱에서도 사용할 수 있는 단축키입니다. 입력란을 클릭한 뒤 키 조합을 누르세요.")
+        let footer = SettingsUI.note("⌫ 키로 단축키를 지우고 Esc 키로 입력을 취소합니다.")
 
         let stack = NSStackView(views: [SettingsUI.heading("전역 단축키"), intro, SettingsUI.section(rows), footer])
         stack.orientation = .vertical
@@ -62,8 +62,8 @@ final class HotKeySettingsViewController: NSViewController {
         let result = hotKeys.assign(combination, to: action)
         switch result {
         case .saved: show(nil, for: action)
-        case .invalid: show("쓸 수 없는 조합입니다.", for: action)
-        case .conflict(let other): show("\(other.title)에서 이미 쓰고 있습니다.", for: action)
+        case .invalid: show("⌘, ⌥, ⌃ 중 하나와 함께 누르세요.", for: action)
+        case .conflict(let other): show("‘\(other.title)’에 지정된 단축키입니다.", for: action)
         case .unavailable(let reason): show(reason, for: action)
         }
         return result == .saved

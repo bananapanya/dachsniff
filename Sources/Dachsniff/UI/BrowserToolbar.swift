@@ -31,8 +31,8 @@ final class BrowserToolbar: NSObject {
         shareButton = Self.button(symbol: "square.and.arrow.up", label: "공유", target: target, action: share)
         shareButton.isEnabled = false
         terminalButton = Self.button(symbol: "terminal", label: "여기서 터미널 열기", target: target, action: terminal)
-        searchButton = Self.button(symbol: "magnifyingglass", label: "검색", target: target, action: search)
-        searchButton.toolTip = "검색 (⌘F)"
+        searchButton = Self.button(symbol: "magnifyingglass", label: "찾기", target: target, action: search)
+        searchButton.toolTip = "찾기 (⌘F)"
         view = BrowserToolbarView(
             leading: [backButton, forwardButton, upButton], pathBar: pathBar,
             modeSwitcher: modeSwitcher, modeMenuButton: modeMenuButton, collapsible: [terminalButton, shareButton],

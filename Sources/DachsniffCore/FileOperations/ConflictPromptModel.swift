@@ -65,15 +65,15 @@ public struct ConflictPromptModel: Equatable {
     public var informativeText: String {
         var lines: [String] = []
         if canMerge {
-            lines.append("병합하면 두 폴더의 내용이 하나로 합쳐지고, 안에서 또 겹치는 항목은 다시 묻습니다.")
+            lines.append("병합하면 두 폴더의 내용을 합칩니다. 이름이 같은 항목은 다시 확인합니다.")
         }
         if canReplace {
-            let target = existing.isDirectory ? "폴더" : "항목"
-            lines.append("대치하면 기존 \(target)를 휴지통으로 옮깁니다. 휴지통을 사용할 수 없으면 영구 삭제 전에 다시 묻습니다.")
+            let target = existing.isDirectory ? "폴더를" : "항목을"
+            lines.append("대치하면 기존 \(target) 휴지통으로 옮깁니다. 휴지통을 사용할 수 없으면 영구 삭제 전에 다시 확인합니다.")
         } else {
-            lines.append("기존 항목이 원본을 포함하고 있어 대치할 수 없습니다.")
+            lines.append("원본이 들어 있는 폴더는 대치할 수 없습니다.")
         }
-        lines.append("둘 다 유지하면 새 항목에 다른 이름이 붙습니다.")
+        lines.append("‘둘 다 유지’를 선택하면 새 항목의 이름이 바뀝니다.")
         return lines.joined(separator: " ")
     }
 

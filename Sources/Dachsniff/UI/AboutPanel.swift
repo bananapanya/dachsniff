@@ -21,7 +21,7 @@ enum AboutPanel {
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ]
-        let text = NSMutableAttributedString(string: "Finder 대신 쓰는 macOS 파일 매니저\n", attributes: attributes)
+        let text = NSMutableAttributedString(string: "탭과 화면 분할을 지원하는 macOS 파일 관리자\n", attributes: attributes)
         for (index, link) in links.enumerated() {
             if index > 0 { text.append(NSAttributedString(string: "  ·  ", attributes: attributes)) }
             text.append(NSAttributedString(string: link.title, attributes: attributes.merging([.link: link.url]) { $1 }))

@@ -1,7 +1,7 @@
 import AppKit
 import DachsniffCore
 
-/// "일반" 탭: 터미널 앱, 로그인 시 실행, 기본 파일 뷰어, 자동 업데이트, "Finder 대신 쓰기" 안내 창 열기.
+/// "일반" 탭: 터미널 앱, 로그인 시 실행, 기본 파일 뷰어, 자동 업데이트, 초기 설정 창 열기.
 final class GeneralSettingsViewController: NSViewController {
     private let terminal: TerminalSettingsControlling
     private let launchAtLogin: LaunchAtLoginControlling
@@ -15,11 +15,11 @@ final class GeneralSettingsViewController: NSViewController {
     private let loginSettingsButton = NSButton(title: "로그인 항목 열기", target: nil, action: nil)
     private let viewerStatus = NSTextField(wrappingLabelWithString: "")
     private let registerButton = NSButton(title: "Dachsniff를 기본 파일 뷰어로 등록", target: nil, action: nil)
-    private let restoreButton = NSButton(title: "Finder로 되돌리기", target: nil, action: nil)
-    private let updateCheckbox = NSButton(checkboxWithTitle: "새 버전을 자동으로 받아 설치", target: nil, action: nil)
+    private let restoreButton = NSButton(title: "이전 설정 복원", target: nil, action: nil)
+    private let updateCheckbox = NSButton(checkboxWithTitle: "새 버전 자동 다운로드 및 설치", target: nil, action: nil)
     private let updateNote = SettingsUI.note("")
     private let updateButton = NSButton(title: "지금 확인", target: nil, action: nil)
-    private let setupButton = NSButton(title: "Finder 대신 쓰기 안내…", target: nil, action: nil)
+    private let setupButton = NSButton(title: "초기 설정…", target: nil, action: nil)
     private let otherAppTag = -1
 
     init(terminal: TerminalSettingsControlling, launchAtLogin: LaunchAtLoginControlling, defaultViewer: DefaultViewerControlling,
@@ -65,7 +65,7 @@ final class GeneralSettingsViewController: NSViewController {
         let startup = SettingsUI.section([terminalRow, loginCheckbox, loginNote, loginSettingsButton], spacing: 6)
         startup.setCustomSpacing(12, after: terminalRow)
 
-        let viewerNote = SettingsUI.note("일부 앱의 ‘Finder에서 보기’와 데스크탑 아이콘은 계속 Finder가 담당합니다.")
+        let viewerNote = SettingsUI.note("데스크탑 아이콘은 Finder가 관리합니다. 일부 앱에서는 계속 Finder가 열립니다.")
         for label in [viewerStatus, viewerNote, loginNote, updateNote] {
             label.preferredMaxLayoutWidth = SettingsUI.sectionWidth
         }
@@ -125,7 +125,7 @@ final class GeneralSettingsViewController: NSViewController {
         loginCheckbox.isEnabled = status != .unavailable || launchAtLogin.environmentProblem == nil
         loginSettingsButton.isHidden = status != .requiresApproval
         var lines: [String] = []
-        if status == .requiresApproval { lines.append("시스템 설정 > 일반 > 로그인 항목에서 허용해야 합니다.") }
+        if status == .requiresApproval { lines.append("시스템 설정 > 일반 > 로그인 항목에서 Dachsniff를 허용하세요.") }
         if let problem = launchAtLogin.environmentProblem { lines.append(problem) }
         loginNote.stringValue = lines.joined(separator: "\n")
         loginNote.isHidden = lines.isEmpty
@@ -136,13 +136,12 @@ final class GeneralSettingsViewController: NSViewController {
         let handler = status.folderHandlerBundleID.map(SettingsUI.appName(forBundleID:)) ?? "알 수 없음"
         let viewer = status.fileViewerBundleID.map(SettingsUI.appName(forBundleID:)) ?? "Finder"
         if status.isRegistered && !status.isFolderHandler {
-            viewerStatus.stringValue = "Dachsniff가 기본 파일 뷰어입니다(\"Finder에서 보기\"). 폴더의 기본 앱은 macOS가 바꾸지 못하게 막아 두어 \(handler)이(가) 엽니다."
+            viewerStatus.stringValue = "‘Finder에서 보기’는 Dachsniff에서 열립니다. 폴더는 기존 앱(\(handler))에서 열립니다."
         } else if status.isRegistered {
-            viewerStatus.stringValue = "Dachsniff가 기본 파일 뷰어입니다."
-        } else if status.isPartial {
-            viewerStatus.stringValue = "일부만 등록되어 있습니다. 폴더 열기: \(handler), \"Finder에서 보기\": \(viewer)"
+            viewerStatus.stringValue = "‘Finder에서 보기’와 폴더 열기에 Dachsniff를 사용합니다."
         } else {
-            viewerStatus.stringValue = "지금은 \(handler)이(가) 폴더를 엽니다. \"Finder에서 보기\": \(viewer)"
+            let note = status.isPartial ? "일부 설정만 적용되었습니다.\n" : ""
+            viewerStatus.stringValue = note + "‘Finder에서 보기’ · \(viewer)    폴더 열기 · \(handler)"
         }
         registerButton.isEnabled = !status.isRegistered
         restoreButton.isEnabled = status.isFileViewer || status.isFolderHandler
@@ -172,7 +171,7 @@ final class GeneralSettingsViewController: NSViewController {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
-        panel.message = "터미널로 쓸 앱을 고르세요."
+        panel.message = "터미널 앱을 선택하세요."
         guard panel.runModal() == .OK, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier else { return }
         terminal.terminalBundleID = bundleID
     }

@@ -83,9 +83,9 @@ import Foundation
 @Suite struct PaneSearchStatusTextTests {
     @Test func summaryReflectsProgress() {
         #expect(PaneSearchStatusText.summary(count: 3, isSearching: true, isCapped: false) == "검색 중… 3개")
-        #expect(PaneSearchStatusText.summary(count: 0, isSearching: false, isCapped: false) == "찾은 항목 없음")
+        #expect(PaneSearchStatusText.summary(count: 0, isSearching: false, isCapped: false) == "검색 결과 없음")
         #expect(PaneSearchStatusText.summary(count: 12, isSearching: false, isCapped: false) == "12개 찾음")
-        #expect(PaneSearchStatusText.summary(count: 5000, isSearching: false, isCapped: true).hasPrefix("5000개 찾음 · 더 있을 수 있음"))
+        #expect(PaneSearchStatusText.summary(count: 5000, isSearching: false, isCapped: true) == "검색 결과 중 처음 5000개만 표시")
     }
 
     @Test func selectionAddsLocationOrCount() {

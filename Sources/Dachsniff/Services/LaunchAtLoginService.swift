@@ -33,14 +33,14 @@ struct LaunchAtLoginService {
     var environmentProblem: String? {
         let url = Bundle.main.bundleURL
         if url.pathExtension != "app" {
-            return "앱 번들(Dachsniff.app)로 실행해야 합니다. 지금은 개발용 실행 파일입니다."
+            return "로그인 시 실행하려면 Dachsniff.app을 여세요."
         }
         if url.path.contains("/AppTranslocation/") {
-            return "다운로드 폴더 등에서 격리된 채 실행 중입니다. 응용 프로그램 폴더로 옮긴 뒤 다시 실행하세요."
+            return "Dachsniff를 응용 프로그램 폴더로 옮긴 뒤 다시 여세요."
         }
         let applications = ["/Applications/", NSHomeDirectory() + "/Applications/"]
         if !applications.contains(where: { url.path.hasPrefix($0) }) {
-            return "응용 프로그램 폴더 밖에 있습니다. 앱을 옮기면 로그인 항목이 끊어질 수 있습니다."
+            return "앱을 옮기면 로그인 시 실행이 중단될 수 있습니다. 응용 프로그램 폴더에 설치하세요."
         }
         return nil
     }
@@ -81,11 +81,11 @@ struct LaunchAtLoginError: LocalizedError {
         case kSMErrorLaunchDeniedByUser:
             return "로그인 항목이 허용되지 않았습니다. 시스템 설정 > 일반 > 로그인 항목에서 Dachsniff를 허용하세요."
         case kSMErrorInvalidSignature:
-            return "앱 서명이 올바르지 않아 로그인 항목으로 등록할 수 없습니다. 서명된 앱 번들로 실행하세요."
+            return "앱 서명이 올바르지 않아 로그인 항목으로 등록할 수 없습니다. 서명된 Dachsniff.app을 여세요."
         case kSMErrorJobNotFound, kSMErrorToolNotValid, kSMErrorJobPlistNotFound:
             return "시스템이 앱을 찾지 못했습니다. Dachsniff.app을 응용 프로그램 폴더에 두고 다시 실행하세요."
         default:
-            return "로그인 시 실행을 바꾸지 못했습니다: \(underlying.localizedDescription)"
+            return "로그인 설정을 변경하지 못했습니다. \(underlying.localizedDescription)"
         }
     }
 }

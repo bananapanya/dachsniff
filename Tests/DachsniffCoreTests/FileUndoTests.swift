@@ -190,7 +190,7 @@ import Foundation
 
         _ = await sandbox.run(.newFolder(in: sandbox.root, name: nil))
 
-        #expect(sandbox.undoState() == ("새로운 폴더 실행 취소", nil))
+        #expect(sandbox.undoState() == ("새 폴더 실행 취소", nil))
     }
 
     @Test func stackHonoursLimitAndIgnoresEmptyRecords() {

@@ -135,7 +135,7 @@ final class FileOperationCoordinator {
                 guard result.canRetryRevert(on: self.queue.undoStack, redo: redo) else {
                     let alert = NSAlert()
                     alert.messageText = "작업 기록이 바뀌었습니다."
-                    alert.informativeText = "편집 메뉴에서 되돌릴 작업을 다시 확인해 주세요."
+                    alert.informativeText = "편집 메뉴에서 되돌릴 작업을 다시 확인하세요."
                     alert.runModal()
                     return
                 }

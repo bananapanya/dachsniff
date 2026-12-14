@@ -29,7 +29,7 @@ extension UpdateService {
         switch state {
         case .ready(let update): return "Dachsniff \(update.version) 설치…"
         case .checking: return "업데이트 확인 중…"
-        case .downloading(let version): return "Dachsniff \(version) 내려받는 중…"
+        case .downloading(let version): return "Dachsniff \(version) 다운로드 중…"
         case .verifying(let version): return "Dachsniff \(version) 검증 중…"
         case .failed: return "업데이트 다시 확인…"
         default: return UpdateEnvironment.currentVersion == nil ? "다운로드 페이지 열기…" : "업데이트 확인…"
@@ -63,7 +63,7 @@ extension UpdateService {
             guard let date = schedule.lastCheck else { return current }
             return "\(current) · 마지막 확인 " + DateFormatter.localizedString(from: date, dateStyle: .short, timeStyle: .short)
         case .checking: return "\(current) · 새 버전 확인 중…"
-        case .downloading(let version): return "\(current) · \(version) 내려받는 중…"
+        case .downloading(let version): return "\(current) · \(version) 다운로드 중…"
         case .verifying(let version): return "\(current) · \(version) 검증 중…"
         case .current: return "\(current) · 최신 버전"
         case .newerInstalled(let version): return "\(current) · 배포 버전 \(version)"
@@ -76,13 +76,13 @@ extension UpdateService {
 
     var panelTitle: String {
         switch state {
-        case .idle, .checking: return "새 버전을 확인하고 있습니다"
-        case .downloading(let version): return "Dachsniff \(version) 내려받는 중"
+        case .idle, .checking: return "업데이트 확인 중"
+        case .downloading(let version): return "Dachsniff \(version) 다운로드 중"
         case .verifying(let version): return "Dachsniff \(version) 검증 중"
         case .current: return "최신 버전입니다"
-        case .newerInstalled: return "설치된 버전이 더 새롭습니다"
+        case .newerInstalled: return "설치된 버전이 더 높습니다"
         case .requiresSystem: return "macOS 업데이트가 필요합니다"
-        case .manual(let version): return "새 버전 \(version)이 있습니다"
+        case .manual(let version): return "Dachsniff \(version) 다운로드 가능"
         case .ready(let update): return "Dachsniff \(update.version) 설치 준비 완료"
         case .failed: return "업데이트하지 못했습니다"
         }
@@ -92,14 +92,14 @@ extension UpdateService {
         switch state {
         case .idle, .checking: return current
         case .downloading: return "\(current) · 창을 닫아도 다운로드가 계속됩니다."
-        case .verifying: return "\(current) · 파일의 무결성과 앱 서명을 확인합니다."
+        case .verifying: return "\(current) · 파일이 원본과 일치하는지 확인하고 앱 서명을 검사합니다."
         case .current(let version), .newerInstalled(let version): return "\(current) · 최신 배포 버전 \(version)"
         case .requiresSystem(let version, let minimum):
             return "\(current) · 최신 배포 버전 \(version)\n이 Mac은 macOS \(UpdateEnvironment.systemVersion)입니다. 새 버전을 설치하려면 macOS \(minimum) 이상이 필요합니다."
         case .manual: return [statusText, problem].compactMap { $0 }.joined(separator: "\n")
         case .ready(let update):
-            let later = isAutomatic ? "이 창을 닫으면 다음에 앱을 종료할 때 설치합니다." : "자동 설치가 꺼져 있어 앱을 종료해도 설치되지 않습니다."
-            return "\(current) → \(update.version)\n지금 설치하면 앱이 다시 열리고 창과 탭이 복원됩니다.\n\(later)"
+            let later = isAutomatic ? "지금 설치하지 않으면 앱을 종료할 때 자동으로 설치합니다." : "자동 설치가 꺼져 있습니다. 나중에 앱 메뉴에서 설치할 수 있습니다."
+            return "\(current) → \(update.version)\n설치 후 앱을 다시 열고 창과 탭을 복원합니다.\n\(later)"
         case .failed(let reason):
             return [current, reason, retry].compactMap { $0 }.joined(separator: "\n")
         }

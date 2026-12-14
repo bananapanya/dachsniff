@@ -126,7 +126,7 @@ struct InstallMover {
 
         var errorDescription: String? {
             switch self {
-            case .otherInstanceStillRunning: return "실행 중인 Dachsniff가 종료되지 않았습니다. 그 앱을 종료한 뒤 다시 여세요."
+            case .otherInstanceStillRunning: return "실행 중인 Dachsniff를 종료한 뒤 다시 시도하세요."
             }
         }
     }

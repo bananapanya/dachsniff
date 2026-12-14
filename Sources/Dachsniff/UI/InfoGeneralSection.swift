@@ -84,9 +84,9 @@ final class InfoGeneralSection: NSStackView {
         cloudField.stringValue = text ?? ""
         grid.row(at: 6).isHidden = text == nil
         if cloud.canDownload {
-            cloudButton.title = "다운로드"
+            cloudButton.title = "지금 다운로드"
         } else if cloud.canEvict {
-            cloudButton.title = "다운로드한 항목 제거"
+            cloudButton.title = "다운로드 항목 제거"
         }
         grid.row(at: 7).isHidden = !(cloud.canDownload || cloud.canEvict)
     }

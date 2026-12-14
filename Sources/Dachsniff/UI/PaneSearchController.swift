@@ -148,7 +148,7 @@ final class PaneSearchController {
         case .thisMac: spotlightScope = .thisMac
         }
         spotlightRunning = request.spotlightQuery.map { spotlight.start(query: $0, scope: spotlightScope) } ?? false
-        bar.statusText = spotlightRunning ? "" : "Spotlight를 쓸 수 없음"
+        bar.statusText = spotlightRunning ? "" : "Spotlight 사용 불가"
         runIndexQuery()
     }
 

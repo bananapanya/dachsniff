@@ -7,14 +7,14 @@ extension BrowserWindowController {
 
     func validatePaneTransfer(_ item: NSMenuItem) -> Bool {
         let copying = item.action == #selector(copyToOtherPane(_:))
-        item.title = copying ? "다른 칸에 복사" : "다른 칸으로 이동"
+        item.title = copying ? "다른 패널에 복사" : "다른 패널로 이동"
         guard let source = transferSource else { return false }
         let targets = destinations(for: source.itemTargets)
         if layout.paneCount > 2 {
             item.title += "…"
         } else if let target = targets.first {
             let name = target.folder.lastPathComponent
-            item.title = copying ? "다른 칸의 “\(name)”에 복사" : "다른 칸의 “\(name)”으로 이동"
+            item.title = copying ? "“\(name)” 폴더에 복사" : "“\(name)” 폴더로 이동"
         }
         return !targets.isEmpty
     }
@@ -47,7 +47,7 @@ extension BrowserWindowController {
         let menu = NSMenu()
         let operation = intent == .copy ? "복사" : "이동"
         for target in targets {
-            let title = "\(operation) · \(target.number)번 칸  \(target.folder.path)"
+            let title = "\(operation) · 패널 \(target.number) · \(target.folder.path)"
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             MenuItemClosureTarget.attach(to: item) { [weak self, weak source] in
                 guard let self, let source, self.activeBrowser === source,

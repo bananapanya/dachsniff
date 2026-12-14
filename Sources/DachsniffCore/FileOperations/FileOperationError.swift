@@ -41,19 +41,19 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
     public var message: String {
         let name = url.lastPathComponent
         switch kind {
-        case .permissionDenied: return "“\(name)” 항목에 접근할 권한이 없어 작업을 완료할 수 없습니다."
+        case .permissionDenied: return "“\(name)” 항목에 접근할 권한이 없습니다."
         case .readOnlyVolume: return "볼륨이 읽기 전용이라 “\(name)” 항목을 변경할 수 없습니다."
         case .diskFull: return "디스크 공간이 부족하여 “\(name)” 항목을 처리할 수 없습니다."
-        case .itemChanged: return "“\(name)” 항목이 다른 항목으로 바뀌어 작업을 중단했습니다."
+        case .itemChanged: return "“\(name)” 항목이 변경되어 작업을 중단했습니다."
         case .notFound: return "“\(name)” 항목을 찾을 수 없습니다."
         case .alreadyExists: return "“\(name)” 이름의 항목이 이미 있습니다."
-        case .destinationInsideSource: return "“\(name)” 폴더를 그 자신 또는 하위 폴더 안으로 옮기거나 복사할 수 없습니다."
+        case .destinationInsideSource: return "“\(name)” 폴더를 자기 자신이나 하위 폴더로 옮기거나 복사할 수 없습니다."
         case .replacingAncestor: return "“\(name)” 폴더를 그 안에 있는 항목으로 대치할 수 없습니다."
         case .invalidName(let problem): return problem.message
         case .archiveFailed: return "“\(name)” 항목의 압축 작업 중 오류가 발생했습니다."
         case .other:
             let reason = underlying?.localizedDescription ?? "알 수 없는 오류"
-            return "“\(name)” 항목을 처리하는 중 오류가 발생했습니다. (\(reason))"
+            return "“\(name)” 항목을 처리하지 못했습니다. (\(reason))"
         }
     }
 

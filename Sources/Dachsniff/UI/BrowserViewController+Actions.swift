@@ -65,8 +65,8 @@ extension BrowserViewController {
     }
 
     func bindHistoryMenus() {
-        toolbar.backButton.toolTip = "뒤로 · 우클릭으로 방문 기록 보기"
-        toolbar.forwardButton.toolTip = "앞으로 · 우클릭으로 방문 기록 보기"
+        toolbar.backButton.toolTip = "뒤로 · 오른쪽 클릭으로 방문 기록 표시"
+        toolbar.forwardButton.toolTip = "앞으로 · 오른쪽 클릭으로 방문 기록 표시"
         toolbar.backButton.contextMenuProvider = { [weak self] in self?.historyMenu(.back) }
         toolbar.forwardButton.contextMenuProvider = { [weak self] in self?.historyMenu(.forward) }
     }

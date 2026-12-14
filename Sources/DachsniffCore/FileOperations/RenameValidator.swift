@@ -15,12 +15,12 @@ public enum RenameProblem: Equatable {
 
     public var message: String {
         switch self {
-        case .empty: return "이름을 입력하십시오."
+        case .empty: return "이름을 입력하세요."
         case .containsSlash: return "이름에 “/”를 사용할 수 없습니다."
         case .containsColon: return "이름에 “:”를 사용할 수 없습니다."
         case .reserved: return "“.”과 “..”은 이름으로 사용할 수 없습니다."
         case .tooLong: return "이름이 너무 깁니다."
-        case .alreadyExists(let name): return "“\(name)” 이름이 이미 사용 중입니다. 다른 이름을 선택하십시오."
+        case .alreadyExists(let name): return "“\(name)” 이름의 항목이 이미 있습니다. 다른 이름을 입력하세요."
         }
     }
 }
@@ -35,12 +35,12 @@ public enum RenameWarning: Equatable {
     public var message: String {
         switch self {
         case .leadingDot:
-            return "“.”으로 시작하는 이름은 시스템용으로 예약되어 있어 항목이 숨겨집니다. 이 이름을 사용하겠습니까?"
+            return "이름이 마침표(.)로 시작하면 항목이 숨겨집니다. 이 이름을 사용할까요?"
         case .extensionChanged(let from, let to):
             switch (from, to) {
-            case let (old?, new?): return "확장자를 “.\(old)”에서 “.\(new)”(으)로 변경하겠습니까?"
-            case let (old?, nil): return "확장자 “.\(old)”을(를) 제거하겠습니까?"
-            case let (nil, new?): return "확장자 “.\(new)”을(를) 추가하겠습니까?"
+            case let (old?, new?): return "파일 확장자를 변경할까요?\n.\(old) → .\(new)"
+            case let (old?, nil): return "파일 확장자(.\(old))를 제거할까요?"
+            case let (nil, new?): return "파일 확장자(.\(new))를 추가할까요?"
             case (nil, nil): return ""
             }
         }

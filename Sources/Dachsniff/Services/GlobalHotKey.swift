@@ -17,9 +17,9 @@ final class GlobalHotKey {
         var errorDescription: String? {
             switch self {
             case .invalidCombination:
-                return "전역 단축키로 쓸 수 없는 조합입니다. ⌘, ⌥, ⌃ 중 하나를 함께 누르세요."
+                return "⌘, ⌥, ⌃ 중 하나와 함께 누르세요."
             case .alreadyInUse(let combination):
-                return "\(combination.displayString)은(는) 다른 앱이나 시스템이 이미 쓰고 있습니다."
+                return "다른 앱이나 시스템에서 이미 사용 중인 단축키입니다(\(combination.displayString))."
             case .failed(let status):
                 return "단축키를 등록하지 못했습니다(오류 \(status))."
             }
