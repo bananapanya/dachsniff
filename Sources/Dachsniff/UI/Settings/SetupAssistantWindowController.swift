@@ -19,13 +19,13 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
 
     private let viewerRow = SetupStepRow(
         number: 1, title: "기본 파일 뷰어로 등록",
-        detail: "다른 앱에서 ‘Finder에서 보기’를 선택하면 Dachsniff에서 파일 위치를 표시합니다.")
+        detail: "다른 앱에서 ‘Finder에서 보기’를 선택하면 해당 폴더가 Dachsniff에서 열립니다.")
     private let loginRow = SetupStepRow(
         number: 2, title: "로그인 시 실행",
         detail: "Mac에 로그인하면 Dachsniff가 자동으로 열립니다.")
     private let diskRow = SetupStepRow(
         number: 3, title: "전체 디스크 접근 권한",
-        detail: "빠른 검색에서 메일 등 보호된 폴더도 검색할 수 있습니다.")
+        detail: "빠른 검색에 메일 등 보호된 폴더를 포함합니다.")
     private var openedDiskSettings = false
     private var isChangingViewer = false
     private var activeObserver: NSObjectProtocol?

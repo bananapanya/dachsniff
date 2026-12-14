@@ -138,7 +138,7 @@ import Foundation
 
         for (action, operation) in [
             ("iCloud 다운로드", { try self.reader.requestDownload(of: url) }),
-            ("iCloud 내용 제거", { try self.reader.evict(url) }),
+            ("다운로드 항목 제거", { try self.reader.evict(url) }),
         ] as [(String, () throws -> Void)] {
             do {
                 try operation()

@@ -146,7 +146,7 @@ final class ViewOptionsControls: NSObject {
 
     private func buttons() -> NSView {
         let useDefaults = NSButton(title: "기본값으로 사용", target: self, action: #selector(useAsDefaults))
-        let reset = NSButton(title: "이 폴더의 보기 설정 초기화", target: self, action: #selector(resetFolder))
+        let reset = NSButton(title: "보기 설정 초기화", target: self, action: #selector(resetFolder))
         let row = NSStackView(views: [useDefaults, reset])
         row.distribution = .fillEqually
         row.spacing = 8
