@@ -27,7 +27,11 @@ enum UpdateScenario {
         defer { installer.cleanUp() }
         let client = UpdateClient(feed: feed)
         let manifest = try await client.fetchManifest()
-        guard manifest.isUpdate(for: current, system: UpdateEnvironment.systemVersion) else { return "새 버전 없음(지금 \(current), 릴리스 \(manifest.version))" }
+        switch manifest.availability(for: current, system: UpdateEnvironment.systemVersion) {
+        case .upToDate, .newerInstalled: return "새 버전 없음(지금 \(current), 릴리스 \(manifest.version))"
+        case .requiresSystem(let minimum): return "버전 \(manifest.version) 설치에 macOS \(minimum) 이상 필요"
+        case .available: break
+        }
         try installer.reset()
         try await client.download(manifest, to: installer.archive)
         try installer.install(try installer.prepare(manifest))

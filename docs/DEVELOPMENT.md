@@ -33,7 +33,7 @@ UI 확인용 스냅샷 모드와 작업 규칙은 [CONVENTIONS.md](CONVENTIONS.m
    팀 ID는 Developer ID 인증서 이름 끝의 괄호 안 값이다(`security find-identity -v -p codesigning`).
 2. `Resources/Info.plist`의 `CFBundleShortVersionString`·`CFBundleVersion`을 올려 `main`에 커밋하고 푸시한다.
 3. `bash Scripts/release.sh <릴리스 노트 파일>`: 공증 빌드를 만들어 GitHub 릴리스(`bananapanya/dachsniff`)로 올린다.
-   설치된 앱들은 하루 안에 이 릴리스로 업데이트된다. 사이트의 다운로드 페이지는 몇 분 안에 바뀐다.
+   자동 설치가 켜진 앱은 다음 확인 때 새 버전을 받아 종료 시 설치한다. 사이트의 다운로드 페이지는 몇 분 안에 바뀐다.
 
 릴리스 없이 공증 빌드만 만들려면 `bash Scripts/build-app.sh release --notarize`를 쓴다. 키체인의 Developer ID Application 인증서로 서명(hardened runtime)하고,
    공증을 받아 번들에 붙이고(staple), Gatekeeper 검사(`spctl`)를 한 뒤 `build/Dachsniff-<버전>.zip`과 `build/latest.json`을 만든다.
@@ -52,11 +52,14 @@ Applications 바로가기가 있다. 처음 설치는 DMG로, 자동 업데이�
 
 ### 자동 업데이트
 
-앱은 하루에 한 번 GitHub 최신 릴리스의 `latest.json`(`UpdateClient.releaseFeed`)을 본다. 새 버전이 있으면 zip을 받아
-SHA-256, 코드 서명(Developer ID, 번들 ID, 팀 ID), 버전을 확인해 두고, "지금 다시 열기"를 누르거나 앱을 종료할 때 번들을 바꾼다.
+앱은 6시간마다 GitHub 최신 릴리스의 `latest.json`(`UpdateClient.releaseFeed`)을 본다. 실패하면 5분 뒤, 다시 실패하면
+15분 뒤, 그다음부터는 1시간마다 재시도한다. 잠자기에서 깨어나거나 앱이 활성화될 때도 확인 시각이 지났는지 살핀다.
+새 버전이 있으면 zip을 받아 SHA-256, 코드 서명(Developer ID, 번들 ID, 팀 ID), 버전을 확인한다.
+설치 직전에 디스크의 앱 버전을 다시 비교하고, "지금 설치하고 다시 열기"를 누르거나 자동 설치가 켜진 채 종료할 때 번들을 바꾼다.
 
 - `latest.json`이 빠진 릴리스는 업데이트를 끊는다. 손으로 올리지 말고 `Scripts/release.sh`를 쓴다.
-- 배포용 서명으로 응용 프로그램 폴더에서 실행할 때만 동작한다. 0.2.1까지는 이 기능이 없어 한 번은 직접 설치해야 한다.
+- 자동 확인과 설치에는 배포용 서명과 쓰기 가능한 응용 프로그램 폴더가 필요하다. 그 외의 앱 번들에서도 직접 버전을 비교할 수 있다.
+  0.2.1까지는 이 기능이 없어 한 번은 직접 설치해야 한다.
 - 확인: `DACHSNIFF_UPDATE_FEED=file:///…/latest.json <앱>/Contents/MacOS/Dachsniff`는 창 없이 그 앱 번들을 실제로 업데이트하고
   결과를 찍는다(`UpdateScenario`). 설치된 앱이 아니라 복사본으로 한다.
 

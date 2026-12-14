@@ -21,7 +21,7 @@ enum UpdateEnvironment {
     static let problem: String? = {
         let url = Bundle.main.bundleURL
         guard !DebugSnapshot.isActive, url.pathExtension == "app", currentVersion != nil, UpdateSignature.isRunningReleaseBuild else {
-            return "개발용 빌드라 업데이트하지 않습니다."
+            return "개발용 빌드에서는 자동 설치를 지원하지 않습니다."
         }
         let folders = ["/Applications/", NSHomeDirectory() + "/Applications/"]
         guard folders.contains(where: { url.path.hasPrefix($0) }) else {

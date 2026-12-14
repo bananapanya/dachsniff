@@ -1,5 +1,5 @@
 #!/bin/bash
-# 지금 버전을 공증해 GitHub에 릴리스한다. 설치된 앱들은 하루 안에 이 릴리스로 자동 업데이트된다.
+# 지금 버전을 공증해 GitHub에 릴리스한다. 자동 설치가 켜진 앱은 다음 확인 때 새 버전을 받아 종료 시 설치한다.
 # 사용: bash Scripts/release.sh <릴리스 노트 파일(Markdown)>
 #
 # 먼저 Resources/Info.plist의 CFBundleShortVersionString·CFBundleVersion을 올려 main에 커밋하고 푸시해 둔다.

@@ -56,11 +56,52 @@ import Foundation
         #expect(try !manifest.isUpdate(for: version("0.2.1"), system: version("13.6.1")))
     }
 
-    @Test func checksOncePerDay() {
-        let now = Date()
-        #expect(UpdateSchedule.isDue(lastCheck: nil, now: now))
-        #expect(!UpdateSchedule.isDue(lastCheck: now.addingTimeInterval(-3600), now: now))
-        #expect(UpdateSchedule.isDue(lastCheck: now.addingTimeInterval(-24 * 3600), now: now))
-        #expect(UpdateSchedule.isDue(lastCheck: now.addingTimeInterval(3600), now: now))
+    @Test func distinguishesIncompatibleReleaseFromCurrentAndNewerBuilds() throws {
+        let manifest = try UpdateManifest.decode(json(version: "1.10", minimum: "14.2"))
+        let system = try version("14.1")
+        #expect(try manifest.availability(for: version("1.9"), system: system) == .requiresSystem("14.2"))
+        #expect(try manifest.availability(for: version("1.9"), system: version("14.2")) == .available)
+        #expect(try manifest.availability(for: version("1.10.0"), system: system) == .upToDate)
+        #expect(try manifest.availability(for: version("1.11"), system: system) == .newerInstalled)
+    }
+
+    private let storage = ScratchDefaults()
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func checksOnFirstLaunchAfterSixHoursAndAfterClockRollback() {
+        let schedule = UpdateSchedule(defaults: storage.defaults)
+        #expect(schedule.delay(now: now) == 0)
+        schedule.succeeded(at: now)
+        #expect(schedule.delay(now: now.addingTimeInterval(3600)) == 5 * 3600)
+        #expect(schedule.delay(now: now.addingTimeInterval(6 * 3600)) == 0)
+        #expect(schedule.delay(now: now.addingTimeInterval(-3600)) == 0)
+    }
+
+    @Test func retriesAcrossLaunchesAndResetsAfterSuccess() {
+        let schedule = UpdateSchedule(defaults: storage.defaults)
+        schedule.succeeded(at: now.addingTimeInterval(-60))
+        for delay: TimeInterval in [300, 900, 3600, 3600] {
+            schedule.failed(at: now)
+            let reopened = UpdateSchedule(defaults: storage.defaults)
+            #expect(reopened.lastCheck == now.addingTimeInterval(-60))
+            #expect(reopened.delay(now: now) == delay)
+            #expect(reopened.delay(now: now.addingTimeInterval(delay)) == 0)
+            #expect(reopened.delay(now: now.addingTimeInterval(-1)) == 0)
+        }
+        schedule.succeeded(at: now)
+        #expect(schedule.lastFailure == nil)
+        #expect(schedule.delay(now: now) == 6 * 3600)
+        schedule.failed(at: now)
+        #expect(schedule.delay(now: now) == 300)
+    }
+
+    @Test func interruptedDownloadDoesNotSuppressNextCheck() {
+        let schedule = UpdateSchedule(defaults: storage.defaults)
+        schedule.succeeded(at: now)
+        schedule.failed(at: now)
+        schedule.markPending()
+        #expect(UpdateSchedule(defaults: storage.defaults).delay(now: now) == 0)
+        schedule.failed(at: now)
+        #expect(schedule.delay(now: now) == 900)
     }
 }

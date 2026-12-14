@@ -13,7 +13,9 @@ struct UpdateClient {
 
     /// `latest.json`. 파일 주소는 개발용 확인(`UpdateScenario`)에서만 받는다.
     func fetchManifest() async throws -> UpdateManifest {
-        let (data, response) = try await Self.session.data(from: feed)
+        var request = URLRequest(url: feed, timeoutInterval: 15)
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        let (data, response) = try await Self.session.data(for: request)
         try Self.check(response)
         do {
             return try UpdateManifest.decode(data, allowsFileURL: feed.isFileURL)
@@ -40,6 +42,7 @@ struct UpdateClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 5 * 60
         return URLSession(configuration: configuration)
     }()
 }

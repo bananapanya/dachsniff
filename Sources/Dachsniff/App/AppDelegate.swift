@@ -157,6 +157,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         router.applicationDidBecomeActive()
+        router.updates.applicationDidBecomeActive()
+    }
+
+    /// Dock의 ↑를 보고 바로 설치 창을 열 수 있게 한다. 왼쪽 클릭은 그대로 탐색 창을 연다.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        guard case .ready = router.updates.state else { return nil }
+        let menu = NSMenu()
+        menu.addItem(withTitle: router.updates.menuTitle, action: #selector(checkForUpdates(_:)), keyEquivalent: "").target = self
+        return menu
     }
 
     /// 폴더 열기(Dock 아이콘에 놓기, `open -a Dachsniff 폴더`, 기본 앱으로 지정한 뒤 다른 앱의 폴더 열기).
@@ -217,7 +226,8 @@ extension AppDelegate: NSMenuItemValidation {
         case #selector(toggleQuickSearch(_:)):
             return quickSearch != nil
         case #selector(checkForUpdates(_:)):
-            return router.updates.canCheck
+            menuItem.title = router.updates.menuTitle
+            return true
         case #selector(rebuildSearchIndex(_:)):
             guard let status = searchIndex?.status else { return false }
             // 이미 처음부터 색인하는 중이면 다시 시작하지 않는다.

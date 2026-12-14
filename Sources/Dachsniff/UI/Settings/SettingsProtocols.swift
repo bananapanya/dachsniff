@@ -49,8 +49,8 @@ protocol UpdateControlling: AnyObject {
     var isAutomatic: Bool { get set }
     /// 업데이트할 수 없는 실행이면 이유.
     var problem: String? { get }
-    /// 지금 확인할 수 있는지(확인·내려받기 중이 아닌지).
-    var canCheck: Bool { get }
+    /// 준비된 버전이 있으면 설치, 확인 중에는 진행 상황을 연다.
+    var buttonTitle: String { get }
     /// 예: "지금 버전 0.3.0 · 확인하는 중…".
     var statusText: String { get }
     /// 상태가 바뀌면 부른다. 탭이 보이는 동안 문구를 갱신한다.
