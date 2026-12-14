@@ -6,8 +6,8 @@ import DachsniffCore
 ///
 /// - 파일 하나: Quick Look 미리보기(QLPreviewView. 그림은 큰 썸네일), 이름, 종류·크기, "정보"(생성일, 수정일, 최근 사용일,
 ///   그림이면 픽셀 크기, 다운로드 위치).
-/// - 폴더 하나(선택이 없으면 지금 폴더): 큰 아이콘, 이름, 종류와 계산한 폴더 크기, "정보".
-/// - 여러 개: 겹친 아이콘, 개수, 전체 크기(폴더는 계산해서 더한다).
+/// - 폴더 하나(선택이 없으면 지금 폴더): 큰 아이콘, 이름, 종류, "정보".
+/// - 여러 개: 겹친 아이콘, 개수, 목록에서 이미 아는 크기 합.
 /// 디스크 읽기는 모두 백그라운드에서 하고, 선택이 바뀌면 늦게 온 결과는 버린다.
 final class PreviewPaneViewController: NSViewController {
     static let preferredWidth: CGFloat = 280
@@ -28,14 +28,12 @@ final class PreviewPaneViewController: NSViewController {
     private let formatter = FileDetailsFormatter()
 
     private var generation = 0
-    private var sizeTasks: [FolderSizeTask] = []
     private(set) var shownURLs: [URL] = []
 
     /// Quick Look 보기를 만든 적이 있는지. 지연 생성 속성을 정리할 때 새로 만들지 않기 위해 둔다.
     private var hasQuickLookView = false
 
     deinit {
-        sizeTasks.forEach { $0.cancel() }
         // `close()`는 활성화되지 않은 보기에서 Quick Look이 멈추게(assert) 한다. 항목만 비운다
         // (`shouldCloseWithWindow`라 창이 닫힐 때 정리된다).
         if hasQuickLookView { quickLookView?.previewItem = nil }
@@ -43,19 +41,16 @@ final class PreviewPaneViewController: NSViewController {
 
     // MARK: - 외부 인터페이스
 
-    /// 선택을 보여 준다. `urls`가 비었으면 `folder` 자체를 보여 준다.
-    func show(_ urls: [URL], folder: URL) {
+    /// 선택을 보여 준다. `items`가 비었으면 `folder` 자체를 보여 준다.
+    func show(_ items: [FileItem], folder: URL) {
         _ = view
         generation += 1
-        sizeTasks.forEach { $0.cancel() }
-        sizeTasks = []
         clearInfo()
-        let targets = urls.isEmpty ? [folder] : urls
-        shownURLs = targets
-        if targets.count == 1 {
-            showSingle(targets[0])
+        shownURLs = items.isEmpty ? [folder] : items.map(\.url)
+        if items.count > 1 {
+            showMultiple(items)
         } else {
-            showMultiple(targets)
+            showSingle(shownURLs[0])
         }
     }
 
@@ -153,16 +148,12 @@ final class PreviewPaneViewController: NSViewController {
         let info = details.info
         nameLabel.stringValue = info.displayName
         subtitleLabel.stringValue = formatter.subtitle(info)
-        if info.isDirectory && !info.isPackage {
-            calculateFolderSizes([info.url]) { [weak self] totals in
-                guard let self else { return }
-                let size = self.formatter.size(totals.logicalBytes)
-                self.subtitleLabel.stringValue = info.kind.isEmpty ? size : "\(info.kind) - \(size)"
+        if !info.isDirectory || info.isPackage {
+            if details.pixelSize != nil {
+                showThumbnail(info.url)
+            } else {
+                showQuickLook(info.url)
             }
-        } else if details.pixelSize != nil {
-            showThumbnail(info.url)
-        } else {
-            showQuickLook(info.url)
         }
         addInfo(formatter.rows(details))
     }
@@ -180,55 +171,20 @@ final class PreviewPaneViewController: NSViewController {
 
     // MARK: - 여러 개
 
-    private func showMultiple(_ urls: [URL]) {
-        let current = generation
-        nameLabel.stringValue = "\(urls.count)개 항목"
-        subtitleLabel.stringValue = "크기 계산 중…"
-        // 여러 항목 아이콘은 항목마다 디스크를 읽으므로 시스템의 "여러 문서" 그림을 쓴다.
-        showImage(NSImage(named: NSImage.multipleDocumentsName) ?? FilePreviewImages.icon(for: urls[0]))
-
-        FileDetailsLoader.loadSummary(urls) { [weak self] summary in
-            guard let self, self.generation == current else { return }
-            let fileCount = summary.count - summary.folderCount
-            self.addInfo([
-                FileDetailsFormatter.Row(title: "폴더", value: "\(summary.folderCount)개"),
-                FileDetailsFormatter.Row(title: "파일", value: "\(fileCount)개"),
-            ] + (summary.commonKind.map { [FileDetailsFormatter.Row(title: "종류", value: $0)] } ?? []))
-            self.subtitleLabel.stringValue = "총 " + self.formatter.size(summary.totalSize)
-            guard !summary.foldersNeedingSize.isEmpty else { return }
-            self.calculateFolderSizes(summary.foldersNeedingSize) { [weak self] totals in
-                guard let self else { return }
-                self.subtitleLabel.stringValue = "총 " + self.formatter.size(summary.totalSize + totals.logicalBytes)
-            }
+    /// 대량 선택도 이미 읽은 정보만 쓴다. 폴더 내부까지 세는 작업은 정보 창에서만 한다.
+    private func showMultiple(_ items: [FileItem]) {
+        nameLabel.stringValue = "\(items.count)개 항목"
+        subtitleLabel.stringValue = BrowserStatusText.selectedBytes(items).map { "총 " + formatter.size($0) } ?? ""
+        showImage(NSImage(named: NSImage.multipleDocumentsName) ?? FilePreviewImages.icon(for: items[0].url))
+        let folders = items.lazy.filter(\.isDirectory).count
+        var rows = [
+            FileDetailsFormatter.Row(title: "폴더", value: "\(folders)개"),
+            FileDetailsFormatter.Row(title: "파일", value: "\(items.count - folders)개"),
+        ]
+        if let kind = items.first?.kind, !kind.isEmpty, items.allSatisfy({ $0.kind == kind }) {
+            rows.append(.init(title: "종류", value: kind))
         }
-    }
-
-    // MARK: - 폴더 크기
-
-    /// 폴더들의 크기를 계산하며 합계를 계속 알린다. 선택이 바뀌면 취소된다.
-    private func calculateFolderSizes(_ folders: [URL], update: @escaping (FolderSizeTotals) -> Void) {
-        let current = generation
-        var partial = [FolderSizeTotals](repeating: FolderSizeTotals(), count: folders.count)
-        func report() {
-            var sum = FolderSizeTotals()
-            for totals in partial {
-                sum.itemCount += totals.itemCount
-                sum.logicalBytes += totals.logicalBytes
-            }
-            update(sum)
-        }
-        for (index, folder) in folders.enumerated() {
-            let task = FolderSizeCalculator().start(folder, progressInterval: 0.25, onProgress: { [weak self] totals in
-                guard self?.generation == current else { return }
-                partial[index] = totals
-                report()
-            }, completion: { [weak self] result in
-                guard self?.generation == current, case .finished(let totals) = result else { return }
-                partial[index] = totals
-                report()
-            })
-            sizeTasks.append(task)
-        }
+        addInfo(rows)
     }
 
     // MARK: - 표시 보조

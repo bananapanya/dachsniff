@@ -142,7 +142,7 @@ extension DebugViewScenario {
         FileManager.default.fileExists(atPath: Self.root.appendingPathComponent(path).path)
     }
 
-    private func check(_ ok: Bool, _ title: String) {
+    func check(_ ok: Bool, _ title: String) {
         DebugSnapshot.log("  \(ok ? "확인" : "확인 실패") · \(title)")
     }
 }

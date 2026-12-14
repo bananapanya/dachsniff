@@ -90,7 +90,7 @@ private final class Stage5SnapshotRunner {
             let preview = PreviewPaneViewController()
             preview.view.widthAnchor.constraint(equalToConstant: PreviewPaneViewController.preferredWidth).isActive = true
             row.addArrangedSubview(preview.view)
-            preview.show(urls, folder: folder)
+            preview.show(urls.compactMap(DirectoryLoader().item(at:)), folder: folder)
             previews.append(preview)
         }
         let container = NSViewController()

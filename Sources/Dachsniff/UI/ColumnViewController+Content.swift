@@ -27,8 +27,15 @@ extension ColumnViewController {
         guard column.isLoaded else { return false }
         let rows = column.matchingRows(urls)
         guard !rows.isEmpty else { return false }
+        select(in: index, rows: rows, scroll: true)
+        return true
+    }
+
+    func select(in index: Int, rows: IndexSet, scroll: Bool) {
+        if index < columns.count - 1 { onBeforeColumnChange?() }
+        let column = columns[index]
         removeColumns(after: index)
-        column.select(rows: rows, notify: false)
+        column.select(rows: rows, notify: false, scroll: scroll)
         if case .preview(let item) = ColumnFollower(selection: column.selectedItems), showsPreviewColumn {
             addPreview(item)
         }
@@ -38,7 +45,6 @@ extension ColumnViewController {
         notifyPathIfChanged()
         previewService.refresh()
         onSelectionChange?()
-        return true
     }
 
     /// 그 폴더의 컬럼만 다시 읽는다. 선택은 URL로 유지한다.

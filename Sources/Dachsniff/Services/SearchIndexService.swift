@@ -34,8 +34,8 @@ final class SearchIndexService {
     private var hadFullDiskAccess: Bool
     private let observers = ObserverList<Status>()
     private var engineObservation: Observation?
-    private var pendingStart: DispatchWorkItem?
-    private var wantsRunning = false
+    private var replacingEngine = false
+    private(set) var isStarted = false
     /// 엔진 교체 요청 번호. 교체가 겹치면 마지막 요청만 새 엔진을 만든다.
     private var generation = 0
     private let lifecycleQueue = DispatchQueue(label: "Dachsniff.SearchIndexService", qos: .utility)
@@ -85,30 +85,30 @@ final class SearchIndexService {
         self.engine = engine
         status = engine.status
         bindStatus()
-        volumeSync.attach(engine)
     }
 
     // MARK: - 시작과 끝
 
-    /// `delay`초 뒤 백그라운드에서 색인을 시작한다(스냅샷이 있으면 읽고 변경분만 재생). 여러 번 불러도 한 번만 시작한다.
-    func start(after delay: TimeInterval = 2) {
-        wantsRunning = true
-        guard pendingStart == nil else { return }
-        // 다른 곳(Finder 등)의 꺼내기를 막지 않도록 해제 직전에 볼륨을 놓는다. 스냅샷 모드는 시스템과 엮이지 않는다.
+    /// 퀵서치를 처음 열거나 사용자가 직접 재색인할 때만 시작한다. 일반 탐색은 감시·크기 타이머도 쓰지 않는다.
+    func start() {
+        guard !isStarted else { return }
+        isStarted = true
         if !DebugSnapshot.isActive { volumeSync.startWatchingUnmounts() }
-        // 시작 지연 타이머부터 App Nap에 밀리지 않도록 지금 잡는다. 준비되거나 멈추면 놓는다.
-        beginIndexingActivity()
-        let work = DispatchWorkItem { [weak self] in self?.engine.start() }
-        pendingStart = work
         folderSizes.start()
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        refreshFullDiskAccess()
+        if !replacingEngine { startEngine() }
+    }
+
+    private func startEngine() {
+        volumeSync.attach(engine)
+        beginIndexingActivity()
+        engine.start()
     }
 
     /// 감시를 멈추고 스냅샷을 저장한다. 저장이 끝날 때까지 기다리므로 `applicationWillTerminate`에서 부른다.
     func stop() {
-        wantsRunning = false
-        pendingStart?.cancel()
-        pendingStart = nil
+        guard isStarted else { return }
+        isStarted = false
         volumeSync.stopWatchingUnmounts()
         folderSizes.stop()
         engine.stop(saveSnapshot: snapshotURL != nil)
@@ -118,12 +118,13 @@ final class SearchIndexService {
     /// 스냅샷을 버리고 처음부터 다시 색인한다. 새 색인이 끝날 때까지는 지금까지 찾은 항목만 검색된다.
     func rebuild() {
         replaceEngine(deletingSnapshot: true)
+        start()
     }
 
     /// 전체 디스크 접근 권한이 새로 생겼으면 빼 두었던 폴더까지 다시 색인한다. 앱이 활성화될 때 부른다.
     /// 권한이 사라진 쪽은 보지 않는다(시스템이 앱을 다시 켜게 하고, 그때 새로 정한다).
     func refreshFullDiskAccess() {
-        guard wantsRunning, !hadFullDiskAccess, fullDiskAccess.isGranted else { return }
+        guard isStarted, !hadFullDiskAccess, fullDiskAccess.isGranted else { return }
         hadFullDiskAccess = true
         replaceEngine(deletingSnapshot: true)
     }
@@ -198,6 +199,7 @@ final class SearchIndexService {
     /// 옛 엔진을 백그라운드에서 멈춘 뒤(저장하지 않음) 새 설정으로 엔진을 만든다.
     /// 옛 엔진이 완전히 멈춘 뒤에 스냅샷을 지우므로, 옛 엔진의 자동 저장이 새 엔진에 섞이지 않는다.
     private func replaceEngine(deletingSnapshot: Bool) {
+        replacingEngine = true
         generation += 1
         let requested = generation
         let old = engine
@@ -214,9 +216,8 @@ final class SearchIndexService {
                     skipsPromptingFolders: !self.hadFullDiskAccess
                 ))
                 self.bindStatus()
-                // 볼륨 루트는 엔진마다 따로다. 새 엔진에도 지금 목록을 준다(시작 전에 줘도 준비되면 훑는다).
-                self.volumeSync.attach(self.engine)
-                if self.wantsRunning { self.engine.start() }
+                self.replacingEngine = false
+                if self.isStarted { self.startEngine() }
             }
         }
     }

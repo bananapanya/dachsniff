@@ -195,13 +195,13 @@ final class BrowserColumn: NSObject {
         select(rows: matchingRows(urls), notify: notify)
     }
 
-    func select(rows: IndexSet, notify: Bool) {
+    func select(rows: IndexSet, notify: Bool, scroll: Bool = true) {
         if notify {
             tableView.selectRowIndexes(rows, byExtendingSelection: false)
         } else {
             setSelection(rows: rows)
         }
-        if let first = rows.first {
+        if scroll, let first = rows.first {
             tableView.scrollRowToVisible(first)
         }
     }

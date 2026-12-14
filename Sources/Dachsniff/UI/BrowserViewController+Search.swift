@@ -97,7 +97,7 @@ extension BrowserViewController {
     func reveal(_ urls: [URL]) {
         guard let first = urls.first else { return }
         let parent = first.deletingLastPathComponent().standardizedFileURL
-        history.visit(parent)
+        visitDirectory(parent)
         showCurrentDirectory(selecting: first)
         let siblings = urls.filter { $0.deletingLastPathComponent().standardizedFileURL.path == parent.path }
         if siblings.count > 1 { pendingSelection = (siblings, false) }
@@ -134,8 +134,7 @@ extension BrowserViewController {
     }
 
     /// 결과 모드의 상태 줄: 찾은 수, 진행, 선택한 항목의 위치.
-    var searchStatusText: String {
-        let selected = activeView.selectedItems
+    func searchStatusText(selected: [FileItem]) -> String {
         let location = selected.count == 1 ? selected.first.map { item in
             PaneSearchStatusText.location(
                 ofParent: item.url.deletingLastPathComponent().standardized.path,
@@ -190,6 +189,8 @@ extension BrowserViewController {
         }
         let wasShowingResults = isShowingSearchResults
         if !wasShowingResults {
+            rememberPosition()
+            pendingPosition = nil
             search.savedSelection = activeView.selectedItems.map(\.url)
             interactions.folderURL = nil      // 빈 곳에 놓기를 끈다.
             activeView.showsItemLocations = true

@@ -18,7 +18,7 @@ final class BrowserContentController: NSViewController, NSSplitViewDelegate {
     private(set) var previewPane: PreviewPaneViewController?
     private var previewWidth = PreviewPaneViewController.preferredWidth
     private let previewDebouncer = Debouncer(delay: 0.08)
-    private var previewTarget: (urls: [URL], folder: URL)?
+    private var previewFolder: URL?
 
     static let minPreviewWidth: CGFloat = 200
     static let maxPreviewWidth: CGFloat = 640
@@ -102,17 +102,18 @@ final class BrowserContentController: NSViewController, NSSplitViewDelegate {
         }
     }
 
-    /// 선택이 바뀌었을 때. 패널이 보이면 잠시 모아서 반영한다. `urls`가 비었으면 `folder`를 보여 준다.
-    func previewSelection(_ urls: [URL], folder: URL) {
-        previewTarget = (urls, folder)
+    /// 패널이 열려 있을 때만 연속 선택이 끝난 후 한 번 읽는다.
+    func previewSelection(in folder: URL) {
+        previewFolder = folder
         guard isPreviewVisible else { return }
         previewDebouncer.schedule { [weak self] in self?.refreshPreview() }
     }
 
     private func refreshPreview() {
-        guard let previewPane, let target = previewTarget else { return }
-        if previewPane.shownURLs == (target.urls.isEmpty ? [target.folder] : target.urls) { return }
-        previewPane.show(target.urls, folder: target.folder)
+        guard let previewPane, let folder = previewFolder else { return }
+        let items = activeView.selectedItems
+        if items.count <= 1, previewPane.shownURLs == [items.first?.url ?? folder] { return }
+        previewPane.show(items, folder: folder)
     }
 
     // MARK: - 뷰 구성

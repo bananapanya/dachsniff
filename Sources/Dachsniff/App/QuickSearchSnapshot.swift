@@ -34,7 +34,6 @@ enum QuickSearchSnapshot {
         let service = SearchIndexService()
         let controller = QuickSearchWindowController(service: service)
         retained = (service, controller)
-        service.start(after: 0)
         controller.show(query: query, activate: false)
         waitUntilReady(service, deadline: Date().addingTimeInterval(15)) {
             // 색인이 끝난 인덱스로 다시 찾은 뒤 찍는다.

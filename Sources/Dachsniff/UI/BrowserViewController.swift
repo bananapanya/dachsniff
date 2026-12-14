@@ -46,6 +46,7 @@ final class BrowserViewController: NSViewController {
     var folderSettings = FolderViewSettings.shared
 
     var history: NavigationHistory
+    var pendingPosition: NavigationHistory.Position?
     var loadGeneration = 0
     /// 폴더 전체를 읽는 중인지. 그동안 온 실시간 변경은 다시 읽기로 처리한다.
     var isLoadingFolder = false
@@ -109,7 +110,7 @@ final class BrowserViewController: NSViewController {
 
     /// 다른 폴더로 이동한다(사이드바 클릭 등). 이력에 남는다.
     func navigate(to url: URL) {
-        history.visit(url.standardizedFileURL)
+        visitDirectory(url.standardizedFileURL)
         showCurrentDirectory()
     }
 
@@ -230,11 +231,12 @@ final class BrowserViewController: NSViewController {
     /// 현재 위치를 화면에 반영한다. `child`가 있으면 목록에서 그 항목을 선택한다.
     /// 그 폴더에 기억한 보기 설정(없으면 기본)을 적용한다. 컬럼 보기 안에서의 이동(보이는 컬럼이나 가장 깊은 컬럼의
     /// 하위 폴더로: 폴더 열기, 위로, 뒤로)은 컬럼 줄만 맞추고 설정은 그대로 둔다.
-    func showCurrentDirectory(selecting child: URL? = nil) {
+    func showCurrentDirectory(selecting child: URL? = nil, restoring position: NavigationHistory.Position? = nil) {
         let url = history.current
         let staysInColumns = isWithinColumns(url)
         endSearchForNavigation()
         pendingSelection = nil
+        pendingPosition = position
         pathBar.show(url)
         updateNavigationButtons()
         onNavigate?(url)

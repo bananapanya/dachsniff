@@ -55,10 +55,12 @@ extension BrowserViewController {
             if !isSameFolder { BrowserLibrary.shared.remember(url, as: .folders) }
             shownFolder = (url, items)
             activeView.show(items, keepingState: isSameFolder)
+            restorePositionIfReady()
             applyPendingSelection()
             updateStatus()
             if !isSameFolder { updatePreviewPane() }
         case .failure(let error):
+            pendingPosition = nil
             shownFolder = (url, [])
             activeView.show([], keepingState: false)
             statusLabel.stringValue = error.localizedDescription
@@ -165,16 +167,22 @@ extension BrowserViewController {
     }
 
     func updateStatus() {
-        toolbar.setShareEnabled(!activeView.selectedItems.isEmpty)
+        let selection = activeView.selectedItems
+        toolbar.setShareEnabled(!selection.isEmpty)
         guard !isShowingSearchResults else {
-            statusLabel.stringValue = searchStatusText
+            statusLabel.stringValue = searchStatusText(selected: selection)
             return
         }
         let total = activeView.itemCount
         // 컬럼 보기에서는 앞 컬럼에서 고른 폴더(지금 폴더 자신)를 세지 않는다.
-        let here = ItemListDiff.key(for: currentURL)
-        let selected = columnView == nil ? activeView.selectedItems
-            : activeView.selectedItems.filter { ItemListDiff.key(for: $0.url.deletingLastPathComponent()) == here }
+        let selected: [FileItem]
+        if columnView != nil, let first = selection.first {
+            // 컬럼 보기에서 선택 항목은 한 컬럼에만 속한다.
+            let parent = first.url.deletingLastPathComponent()
+            selected = ColumnChain.isSame(parent, currentURL) ? selection : []
+        } else {
+            selected = selection
+        }
         statusLabel.stringValue = BrowserStatusText.items(
             total: total, selected: selected.count, selectedBytes: BrowserStatusText.selectedBytes(selected),
             folderBytes: columnView == nil && folderFilter?.matches == nil ? statusBar.folderBytes : nil)

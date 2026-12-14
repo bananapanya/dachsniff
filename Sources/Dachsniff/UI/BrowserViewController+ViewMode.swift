@@ -114,6 +114,7 @@ extension BrowserViewController {
         view.contextMenu = makeContextMenu()
         guard let columns = view as? ColumnNavigatingView else { return }
         columns.showsHiddenFiles = settings.showHiddenFiles
+        columns.onBeforeColumnChange = { [weak self] in self?.rememberPosition() }
         columns.onColumnPathChange = { [weak self] url in self?.columnPathDidChange(url) }
         columns.onColumnLoad = { [weak self] _ in self?.columnDidLoad() }
         columns.onLoadError = { [weak self] _, error in self?.statusLabel.stringValue = error.localizedDescription }
@@ -126,7 +127,7 @@ extension BrowserViewController {
 
     /// 미리보기 패널이 지금 선택(없으면 지금 폴더)을 따라가게 한다.
     func updatePreviewPane() {
-        content.previewSelection(activeView.selectedItems.map(\.url), folder: currentURL)
+        content.previewSelection(in: currentURL)
     }
 
     var isFocusInContent: Bool {
@@ -154,6 +155,7 @@ extension BrowserViewController {
             let home = FileManager.default.homeDirectoryForCurrentUser
             columns.showPath(url, root: ViewModeSwitch.columnRoot(for: url, home: home))
         }
+        restorePositionIfReady()
         applyPendingSelection()
         updateStatus()
         updateWatchedFolders()
@@ -164,6 +166,7 @@ extension BrowserViewController {
         defer { updatePreviewPane() }
         endSearchForNavigation()
         pendingSelection = nil
+        pendingPosition = nil
         BrowserLibrary.shared.remember(url, as: .folders)
         history.visit(url.standardizedFileURL)
         pathBar.show(url)
@@ -175,6 +178,7 @@ extension BrowserViewController {
 
     private func columnDidLoad() {
         BrowserLibrary.shared.remember(currentURL, as: .folders)
+        restorePositionIfReady()
         applyPendingSelection()
         updateStatus()
         updateWatchedFolders()

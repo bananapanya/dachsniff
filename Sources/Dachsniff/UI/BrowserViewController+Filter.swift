@@ -8,6 +8,7 @@ extension BrowserViewController {
         if isSearchBarVisible { closeSearch() }
         let column = (activeView as? ColumnViewController)?.columns.last
         guard let host = (activeView as? FolderFilterHost) ?? column else { return }
+        rememberPosition()
         let bar = FolderFilterBar(host: host)
         folderFilter = bar
         updateNavigationButtons()

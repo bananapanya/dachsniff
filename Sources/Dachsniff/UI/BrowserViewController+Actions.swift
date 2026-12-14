@@ -34,6 +34,20 @@ extension BrowserViewController {
         }
     }
 
+    var canInvertSelection: Bool {
+        guard !isEditingText, !interactions.isRenaming else { return false }
+        if let view = activeView as? ColumnViewController {
+            let index = view.selectionColumnIndex
+            return view.columns.indices.contains(index) && !view.columns[index].items.isEmpty
+        }
+        return activeView.itemCount > 0
+    }
+
+    @objc func invertSelection(_ sender: Any?) {
+        guard canInvertSelection else { return }
+        activeView.invertSelection()
+    }
+
     // MARK: - 탐색
 
     /// 검색 막대가 떠 있으면 검색을 닫고 폴더로 돌아간다(Finder에서 검색이 이력 한 칸인 것과 같다).
@@ -47,9 +61,7 @@ extension BrowserViewController {
             closeSearch()
             return
         }
-        let from = history.current
-        guard history.goBack() != nil else { return }
-        showCurrentDirectory(selecting: from)
+        followHistory(.back)
     }
 
     func bindHistoryMenus() {
@@ -67,9 +79,7 @@ extension BrowserViewController {
             let item = NSMenuItem(title: url.path, action: nil, keyEquivalent: "")
             MenuItemClosureTarget.attach(to: item) { [weak self] in
                 guard let self, self.history.destinations(direction).dropFirst(index).first == url else { return }
-                let previous = self.currentURL
-                self.history.jump(direction, steps: index + 1)
-                self.showCurrentDirectory(selecting: direction == .back ? previous : nil)
+                self.followHistory(direction, steps: index + 1)
                 self.focus()
             }
             menu.addItem(item)
@@ -78,14 +88,13 @@ extension BrowserViewController {
     }
 
     @objc func goForward(_ sender: Any?) {
-        guard history.goForward() != nil else { return }
-        showCurrentDirectory()
+        followHistory(.forward)
     }
 
     @objc func goUp(_ sender: Any?) {
         let from = history.current
         guard hasParent(from) else { return }
-        history.visit(from.deletingLastPathComponent().standardizedFileURL)
+        visitDirectory(from.deletingLastPathComponent().standardizedFileURL)
         showCurrentDirectory(selecting: from)
     }
 
@@ -196,6 +205,8 @@ extension BrowserViewController: NSMenuItemValidation {
         switch action {
         case #selector(goBack(_:)):
             return history.canGoBack || isSearchBarVisible || folderFilter != nil
+        case #selector(invertSelection(_:)):
+            return canInvertSelection
         case #selector(filterCurrentFolder(_:)):
             return !isEditingText && !interactions.isRenaming && !isShowingSearchResults
         case #selector(findInPane(_:)):

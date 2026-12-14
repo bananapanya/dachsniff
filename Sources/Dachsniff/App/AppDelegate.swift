@@ -60,11 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             router.coordinator = coordinator
             DebugSystemScenario.router = router
             let scenario = DebugSnapshot.scenario
-            if scenario == .search || scenario == .browserTools {
+            if scenario == .search || scenario == .browserTools || scenario == .lean {
                 let root = scenario == .search ? DebugSearchScenario.root : DebugViewScenario.root
                 let index = SearchIndexService(roots: [root.path])
                 setUpQuickSearch(index, coordinator: coordinator)
-                if scenario == .browserTools { index.start(after: 0) }
+                if scenario == .browserTools { index.start() }
                 DebugSearchScenario.quickSearch = quickSearch
             }
             let start = DebugSnapshot.startURL ?? FileManager.default.homeDirectoryForCurrentUser
@@ -90,8 +90,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         // 처음 실행이면 탐색 창 위에 "Finder 대신 쓰기" 안내 창을 한 번 띄운다.
         router.showSetupAssistantOnFirstLaunch()
-        // 창이 뜬 뒤 백그라운드에서 색인한다(스냅샷이 있으면 읽고 변경분만 재생).
-        searchIndex?.start(after: 2)
         router.updates.isBusy = { [weak fileOperations] in fileOperations?.queue.hasUnfinishedOperations == true }
         router.updates.start()
     }
@@ -122,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FolderViewSettings.shared.flush()
         // 받아 둔 새 버전을 설치한다(앱 번들을 바꿔 놓는 것뿐이라 바로 끝난다). 스냅샷 모드에서는 받은 것이 없어 아무 일도 하지 않는다.
         router.updates.installBeforeQuit()
-        guard let searchIndex else { return }
+        guard let searchIndex, searchIndex.isStarted else { return }
         // 색인 저장은 디스크 크기에 따라 잠깐 걸린다. 창을 먼저 내려 종료가 바로 된 것처럼 보이게 한 뒤 기다린다.
         for window in NSApp.windows where window.isVisible {
             window.orderOut(nil)

@@ -63,7 +63,6 @@ final class VolumeSearchSnapshot {
     private func start() {
         DebugSnapshot.log("임시 폴더: \(base.path)")
         steps = makeSteps()
-        service.start(after: 0)
         quickSearch.show(query: Self.query, activate: false)
         next()
     }
