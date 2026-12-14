@@ -67,6 +67,16 @@ final class FileOperationEngine {
             try performTransfer(urls, into: folder, mode: .move)
         case .duplicate(let urls):
             try performDuplicate(urls)
+        case .batchRename(let changes):
+            try performBatchRename(changes)
+        case .group(let urls, let folder, let name):
+            try performGroup(urls, in: folder, name: name)
+        case .newFile(let folder, let name, let template):
+            try performNewFile(in: folder, name: name, template: template)
+        case .extract(let archive, let folder, let newFolder):
+            try performExtraction(archive, in: folder, newFolder: newFolder)
+        case .deleteTrash(let entries):
+            try performPermanentDeletion(entries)
         case .rename(let url, let name):
             try performRename(url, to: name)
         case .newFolder(let folder, let name):

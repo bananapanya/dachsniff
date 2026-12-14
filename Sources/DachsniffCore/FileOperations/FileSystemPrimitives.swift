@@ -155,7 +155,7 @@ enum FileSystemPrimitives {
 }
 
 /// 항목의 정체(볼륨과 inode). 같은 경로에 다른 항목이 들어왔는지 가리는 데 쓴다.
-struct FileItemIdentity: Equatable {
+struct FileItemIdentity: Equatable, Codable {
     let device: dev_t
     let inode: ino_t
 

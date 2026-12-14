@@ -3,12 +3,13 @@ import DachsniffCore
 
 /// 사이드바의 묶음.
 enum SidebarSection {
-    case favorites, locations, tags
+    case favorites, locations, smartFolders, tags
 
     var title: String {
         switch self {
         case .favorites: return "즐겨찾기"
         case .locations: return "위치"
+        case .smartFolders: return "스마트 폴더"
         case .tags: return "태그"
         }
     }
@@ -22,6 +23,7 @@ final class SidebarItem {
         case volume(VolumeInfo)
         /// 색 태그와 사용자 태그. 누르면 그 태그가 붙은 항목을 검색 결과로 보여 준다.
         case tag(FinderTag)
+        case shortcut(BrowserShortcut)
     }
 
     let kind: Kind
@@ -53,6 +55,13 @@ final class SidebarItem {
         title = volume.name
         isMissing = false
         resolvedIcon = info?.icon
+    }
+
+    init(shortcut: BrowserShortcut) {
+        kind = .shortcut(shortcut)
+        title = shortcut.title
+        isMissing = false
+        resolvedIcon = NSImage(systemSymbolName: shortcut.symbol, accessibilityDescription: title)
     }
 
     init(tag: FinderTag) {
@@ -89,7 +98,7 @@ final class SidebarItem {
         case .group: return nil
         case .favorite(let url): return url
         case .volume(let volume): return volume.url
-        case .tag: return nil
+        case .tag, .shortcut: return nil
         }
     }
 
@@ -99,6 +108,7 @@ final class SidebarItem {
     }
 
     lazy var icon: NSImage? = {
+        if case .shortcut = kind { return resolvedIcon }
         if let tag { return Self.tagIcon(tag.color) }
         guard url != nil else { return nil }
         return resolvedIcon ?? FolderDisplayCache.placeholderIcon

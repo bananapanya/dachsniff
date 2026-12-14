@@ -34,6 +34,7 @@ extension FileListViewController {
     }
 
     private func renamingDidEnd() {
+        defer { if deferredTreeRefresh { redrawTree() } }
         if let deferred = deferredShow {
             deferredShow = nil
             show(deferred.items, keepingState: deferred.keepingState)

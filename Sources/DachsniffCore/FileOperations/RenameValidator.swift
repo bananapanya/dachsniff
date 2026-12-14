@@ -80,7 +80,7 @@ public enum RenameValidator {
     ) -> RenameValidation {
         if newName == currentName { return .unchanged }
         if newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .invalid(.empty) }
-        if newName.contains("/") { return .invalid(.containsSlash) }
+        if newName.contains("/") || newName.utf8.contains(0) { return .invalid(.containsSlash) }
         if newName.contains(":") { return .invalid(.containsColon) }
         if newName == "." || newName == ".." { return .invalid(.reserved) }
         if newName.utf8.count > 255 { return .invalid(.tooLong) }

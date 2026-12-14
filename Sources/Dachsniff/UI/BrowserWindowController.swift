@@ -20,6 +20,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     /// "마지막으로 닫은 창"으로도 기억하지 않는다.
     var isEmptiedByTransfer = false
 
+    var closedTabs = ClosedTabs()
     private(set) var layout: PaneLayout
     let favorites: FavoritesStore
     /// 앱 전체의 파일 작업 창구. 탐색 화면마다 넘긴다.
@@ -182,6 +183,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func bindSidebar() {
+        sidebar.onShortcut = { [weak self] in self?.activeBrowser?.openShortcut($0) }
         sidebar.onSelect = { [weak self] url in
             self?.activeBrowser?.navigate(to: url)
         }
@@ -225,6 +227,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// 탭을 닫는다. 마지막 칸의 마지막 탭이면 창을 닫는다.
     func closeTab(_ tabID: UUID) {
+        closedTabs.remember(tabID, in: layout)
         if update({ $0.closeTab(tabID) }) == .refusedLastTab {
             window?.performClose(nil)
             return

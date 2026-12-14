@@ -13,6 +13,12 @@ extension BrowserWindowController {
         newTab(inPane: layout.activePaneID)
     }
 
+    @objc func reopenClosedTab(_ sender: Any?) {
+        guard !closedTabs.isEmpty else { return }
+        update { closedTabs.reopen(in: &$0) }
+        focusActiveBrowser()
+    }
+
     @objc func closeBrowserTab(_ sender: Any?) {
         closeTab(layout.activeTab.id)
     }
@@ -45,6 +51,9 @@ extension BrowserWindowController {
     }
 
     @objc func closeActivePane(_ sender: Any?) {
+        if layout.paneCount > 1 {
+            for tab in layout.activePane.tabs { closedTabs.remember(tab.id, in: layout) }
+        }
         guard update({ $0.closePane($0.activePaneID) }) == .closed else {
             NSSound.beep()
             return
@@ -86,6 +95,8 @@ extension BrowserWindowController: NSMenuItemValidation {
         guard let action = menuItem.action else { return true }
 
         switch action {
+        case #selector(reopenClosedTab(_:)):
+            return !closedTabs.isEmpty
         case #selector(showNextBrowserTab(_:)), #selector(showPreviousBrowserTab(_:)):
             return layout.activePane.tabs.count > 1
         case #selector(selectBrowserTabByNumber(_:)):

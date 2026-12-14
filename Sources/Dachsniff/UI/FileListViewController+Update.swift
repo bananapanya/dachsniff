@@ -15,6 +15,9 @@ extension FileListViewController {
             return
         }
         guard keepingState else {
+            expandedContents.removeAll()
+            childRequests.removeAll()
+            deferredTreeRefresh = false
             sourceItems = newItems
             rows = makeRows(newItems)
             tableView.reloadData()
@@ -30,6 +33,7 @@ extension FileListViewController {
         }
         sourceItems = newItems
         let newRows = makeRows(newItems)
+        pruneTree(using: newRows)
         if let changes = RowChanges.between(old: rows.rowKeys, new: newRows.rowKeys) {
             refreshCounts.rowUpdates += 1
             applyRowChanges(changes, newRows: newRows, updated: diff.updated)
@@ -79,7 +83,10 @@ extension FileListViewController {
     func makeRows(_ items: [FileItem]) -> SectionedRows {
         SectionedRows(sections: ItemGrouper.sections(
             for: items, grouping: viewSettings.grouping,
-            sortKey: viewSettings.sortKey, ascending: viewSettings.sortAscending))
+            sortKey: viewSettings.sortKey, ascending: viewSettings.sortAscending)) { folder in
+                guard !showsItemLocations, let nested = expandedContents[folder.url] else { return [] }
+                return FileItemSorter.sorted(nested, by: viewSettings.sortKey, ascending: viewSettings.sortAscending)
+            }
     }
 
     // MARK: - 내부
@@ -103,7 +110,7 @@ extension FileListViewController {
     }
 
     /// 다시 그리되 선택(URL로)과 스크롤 위치를 지킨다.
-    private func reloadKeepingState(_ newRows: SectionedRows) {
+    func reloadKeepingState(_ newRows: SectionedRows) {
         let selected = selectedItems.map(\.url)
         let scrollOrigin = tableView.enclosingScrollView?.contentView.bounds.origin
         rows = newRows

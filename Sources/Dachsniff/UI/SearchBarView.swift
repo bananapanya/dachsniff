@@ -20,6 +20,7 @@ final class SearchBarView: NSView {
     /// Return. 모으던 입력이 있으면 먼저 `onChange`로 알린 뒤 부른다.
     var onSubmit: ((Criteria) -> Void)?
     /// Esc(필드가 비어 있을 때) 또는 닫기 단추. 막대를 숨기는 것은 붙이는 쪽이 한다.
+    var onSave: (() -> Void)?
     var onClose: (() -> Void)?
     /// ↓ 키. 결과 목록으로 포커스를 넘기는 데 쓴다.
     var onMoveDown: (() -> Void)?
@@ -89,6 +90,8 @@ final class SearchBarView: NSView {
 
     // MARK: - 구성
 
+    @objc private func saveSearch() { onSave?() }
+
     private func setUp() {
         field.placeholderString = "Spotlight 검색"
         field.sendsSearchStringImmediately = true
@@ -124,7 +127,10 @@ final class SearchBarView: NSView {
         closeButton.action = #selector(closeClicked(_:))
         closeButton.toolTip = "검색 닫기"
 
-        let stack = NSStackView(views: [tagLabel, field, scopeControl, contentToggle, statusLabel, closeButton])
+        let save = NSButton(title: "저장…", target: self, action: #selector(saveSearch))
+        save.controlSize = .small
+        save.toolTip = "스마트 폴더로 저장"
+        let stack = NSStackView(views: [tagLabel, field, scopeControl, contentToggle, statusLabel, save, closeButton])
         stack.orientation = .horizontal
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)

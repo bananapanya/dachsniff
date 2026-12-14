@@ -27,6 +27,11 @@ final class FileListViewController: NSViewController, PaneContentView {
     let previewService = PreviewService()
     /// 표의 줄(그룹이면 머리글 줄 포함).
     var rows = SectionedRows()
+    var expandedContents: [URL: [FileItem]] = [:]
+    var childRequests: [URL: UUID] = [:]
+    var onTreeChange: (() -> Void)?
+    var onTreeError: ((Error) -> Void)?
+    var deferredTreeRefresh = false
     /// 받은 항목(정렬 전). 정렬·그룹이 바뀌면 이것으로 줄을 다시 만든다.
     var sourceItems: [FileItem] = []
     var viewSettings: ViewSettings
@@ -137,6 +142,7 @@ final class FileListViewController: NSViewController, PaneContentView {
         tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         tableView.target = self
         tableView.doubleAction = #selector(openClickedRow)
+        tableView.onTreeKey = { [weak self] right in self?.handleTreeKey(right: right) ?? false }
         tableView.onKeyCommand = { [weak self] command in
             self?.handle(command) ?? false
         }

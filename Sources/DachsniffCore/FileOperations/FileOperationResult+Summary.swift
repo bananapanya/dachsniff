@@ -17,7 +17,11 @@ extension FileOperation {
             return folder.map { [$0] } ?? parents(of: urls)
         case .rename(let url, _):
             return parents(of: [url])
-        case .newFolder(let folder, _):
+        case .batchRename, .deleteTrash:
+            return parents(of: sourceURLs)
+        case .group(_, let folder, let name):
+            return [folder, folder.appendingPathComponent(name, isDirectory: true)]
+        case .newFile(let folder, _, _), .extract(_, let folder, _), .newFolder(let folder, _):
             return [folder]
         case .restoreFromTrash(let items):
             return parents(of: items.map(\.originalURL)) + parents(of: items.map(\.trashURL))

@@ -49,8 +49,10 @@ enum FileCellFactory {
         cell.addSubview(icon)
         cell.imageView = icon
 
+        let leading = icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2)
+        (cell as? FileNameCellView)?.iconLeading = leading
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+            leading,
             icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 16),
             icon.heightAnchor.constraint(equalToConstant: 16),

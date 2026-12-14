@@ -52,6 +52,7 @@ extension BrowserViewController {
         interactions.folderURL = url
         switch result {
         case .success(let items):
+            if !isSameFolder { BrowserLibrary.shared.remember(url, as: .folders) }
             shownFolder = (url, items)
             activeView.show(items, keepingState: isSameFolder)
             applyPendingSelection()
@@ -72,7 +73,7 @@ extension BrowserViewController {
         } else if let columns = columnView {
             watcher.watch(columns.columnDirectories)
         } else {
-            watcher.watch([currentURL])
+            watcher.watch([currentURL] + ((activeView as? FileListViewController)?.expandedFolders ?? []))
         }
     }
 
@@ -88,6 +89,7 @@ extension BrowserViewController {
             columns.reloadColumn(folder)
             return
         }
+        if let list = activeView as? FileListViewController, list.reloadChild(folder) { return }
         guard ItemListDiff.key(for: folder) == ItemListDiff.key(for: currentURL),
               shownFolder?.url.path == currentURL.path else { return }
         // 폴더 전체를 읽는 중이면 그 결과가 이 변경 전의 것일 수 있어 처음부터 다시 읽는다.

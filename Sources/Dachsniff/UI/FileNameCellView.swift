@@ -61,6 +61,39 @@ final class ItemDecorationStack: NSStackView {
 /// 목록 보기의 이름 칸: 아이콘, 이름, 끝의 장식.
 final class FileNameCellView: NSTableCellView {
     let decorationStack = ItemDecorationStack()
+    var iconLeading: NSLayoutConstraint?
+    private var toggle: (() -> Void)?
+    private lazy var disclosure: NSButton = {
+        let button = NSButton(title: "", target: self, action: #selector(toggleFolder))
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.isBordered = false
+        button.refusesFirstResponder = true
+        button.contentTintColor = .secondaryLabelColor
+        addSubview(button)
+        if let icon = imageView {
+            NSLayoutConstraint.activate([
+                button.widthAnchor.constraint(equalToConstant: 16),
+                button.heightAnchor.constraint(equalToConstant: 16),
+                button.centerYAnchor.constraint(equalTo: centerYAnchor),
+                button.trailingAnchor.constraint(equalTo: icon.leadingAnchor, constant: -1)
+            ])
+        }
+        return button
+    }()
+
+    func setTree(depth: Int, expanded: Bool, enabled: Bool, toggle: (() -> Void)?) {
+        self.toggle = toggle
+        iconLeading?.constant = enabled ? CGFloat(19 + depth * 16) : 2
+        disclosure.isHidden = toggle == nil
+        if toggle != nil {
+            let title = expanded ? "접기" : "펼치기"
+            disclosure.image = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.right", accessibilityDescription: title)?
+                .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+            disclosure.toolTip = title
+        }
+    }
+
+    @objc private func toggleFolder() { toggle?() }
 
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet { decorationStack.backgroundStyle = backgroundStyle }

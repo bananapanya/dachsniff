@@ -95,7 +95,7 @@ extension FileItem {
     /// 크기만 바꾼 사본.
     public func with(size: Int64?) -> FileItem {
         FileItem(
-            url: url, name: name, isDirectory: isDirectory, isPackage: isPackage, isHidden: isHidden,
+            url: url, name: name, isDirectory: isDirectory, isLink: isLink, isPackage: isPackage, isHidden: isHidden,
             size: size, modifiedAt: modifiedAt, createdAt: createdAt, kind: kind)
     }
 }

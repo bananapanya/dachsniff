@@ -39,6 +39,10 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         menu.addItem(Self.disabledUnless(plan.enablesItemCommands, OpenWithMenu.menuItem(for: targets, window: window)))
         add("새 탭에서 열기", #selector(BrowserViewController.openSelectionInNewTab(_:)))
         add("오른쪽 분할에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:)))
+        if targets.count == 1, let item = browser.activeView.actionItems.first {
+            if item.isPackage { add("패키지 내용 보기", #selector(BrowserViewController.showPackageContents(_:))) }
+            if item.isLink { add("원본 보기", #selector(BrowserViewController.revealOriginal(_:))) }
+        }
         add("터미널에서 열기", #selector(BrowserViewController.openTerminalForSelection(_:)))
         // 검색 결과에서만 보인다(검사에서 숨긴다).
         add("상위 폴더에서 보기", #selector(BrowserViewController.revealInEnclosingFolder(_:)))
@@ -47,6 +51,7 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         add("정보 가져오기", #selector(BrowserViewController.getInfo(_:)))
         add("이름 변경", #selector(BrowserViewController.renameSelectedItem(_:)))
+        if browser.canExtract { menu.addItem(FileCreationMenu.extract(browser)) }
         add("압축", #selector(BrowserViewController.compressSelectedItems(_:)))
         add("복제", #selector(BrowserViewController.duplicateSelectedItems(_:)))
         add("가상본 만들기", #selector(BrowserViewController.makeAliasOfSelectedItems(_:)))
@@ -68,6 +73,8 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
             tagItems.forEach(menu.addItem)
         }
         menu.addItem(.separator())
+        menu.addItem(FileCreationMenu.make(browser))
+        if browser.groupingParent != nil { add("선택 항목으로 새 폴더…", #selector(BrowserViewController.groupSelection(_:))) }
         add("새 폴더", #selector(BrowserViewController.newFolderInCurrentDirectory(_:)))
         menu.addItem(.separator())
         add("즐겨찾기에 추가", #selector(BrowserViewController.addToFavorites(_:)))

@@ -72,7 +72,7 @@ public struct FileOperationRecord: Equatable {
 
     // 같은 경로를 여러 작업이 써도 기록을 서로 덮지 않는다. 실패 후 다시 시도할 때도 처음 식별자를 쓴다.
     let id = UUID()
-    private let identities: [FileItemIdentity?]
+    let identities: [FileItemIdentity?]
 
     public init(kind: FileOperationKind, effects: [FileEffect]) {
         self.init(kind: kind, effects: effects, identities: Array(repeating: nil, count: effects.count))

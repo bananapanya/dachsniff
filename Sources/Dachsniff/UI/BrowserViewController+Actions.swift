@@ -7,12 +7,13 @@ import DachsniffCore
 // 창이 활성 칸의 컨트롤러로 넘겨 준다(`BrowserWindow.supplementalTarget`).
 
 extension BrowserViewController {
-    /// 폴더 하나면 들어가고(검색 중이면 검색이 끝난다), 그 외에는 파일을 기본 앱으로 연다.
+    /// 폴더 하나면 들어가고 여러 항목의 폴더는 각각 새 탭으로 연다.
     func open(_ items: [FileItem]) {
         if items.count == 1, let folder = items.first, folder.isBrowsable {
             navigate(to: folder.url)
             return
         }
+        if items.count > 1, onOpenInNewTab != nil { return openInNewTabs(items) }
         for item in items where !item.isBrowsable {
             launcher.open(item.url)
         }

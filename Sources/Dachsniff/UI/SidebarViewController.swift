@@ -27,6 +27,10 @@ final class SidebarViewController: NSViewController {
 
     let outlineView = NSOutlineView()
     let favoritesGroup = SidebarItem(group: .favorites)
+    var onShortcut: ((BrowserShortcut) -> Void)?
+    let smartGroup = SidebarItem(group: .smartFolders)
+    var smartItems: [SidebarItem] = []
+    let shortcuts = [BrowserShortcut.recents, .network, .trash].map(SidebarItem.init(shortcut:))
     let locationsGroup = SidebarItem(group: .locations)
     let tagsGroup = SidebarItem(group: .tags)
     private(set) var favoriteItems: [SidebarItem] = []
@@ -136,6 +140,7 @@ final class SidebarViewController: NSViewController {
 
     private func observeChanges() {
         observations = [
+            BrowserLibrary.shared.observeSmartFolders { [weak self] in self?.reloadAll() },
             favorites.observe { [weak self] _ in self?.reloadAll() },
             volumeMonitor.observe { [weak self] _ in self?.reloadAll() },
             tagCenter.customTags.observe { [weak self] _ in self?.reloadAll() },
@@ -158,11 +163,13 @@ final class SidebarViewController: NSViewController {
         displayCache.prefetch(favoriteURLs + volumes.map(\.url))
         favoriteItems = favoriteURLs.map { SidebarItem(favorite: $0, info: displayCache.info(for: $0)) }
         volumeItems = volumes.map { SidebarItem(volume: $0, info: displayCache.info(for: $0.url)) }
+        smartItems = BrowserLibrary.shared.smartFolders.map { SidebarItem(shortcut: .smart($0)) }
         tagItems = makeTagItems()
         guard isViewLoaded else { return }
         outlineView.reloadData()
         outlineView.expandItem(favoritesGroup)
         outlineView.expandItem(locationsGroup)
+        if !smartItems.isEmpty { outlineView.expandItem(smartGroup) }
         outlineView.expandItem(tagsGroup)
         applyCurrentSelection()
     }
@@ -205,7 +212,9 @@ final class SidebarViewController: NSViewController {
 
     /// 행을 골랐을 때: 폴더·볼륨은 그곳으로, 태그는 그 태그가 붙은 항목으로.
     func open(_ item: SidebarItem) {
-        if let tag = item.tag {
+        if case .shortcut(let shortcut) = item.kind {
+            onShortcut?(shortcut)
+        } else if let tag = item.tag {
             onSelectTag?(tag)
         } else if let url = item.url {
             onSelect?(url)

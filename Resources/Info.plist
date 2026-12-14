@@ -24,6 +24,13 @@
 	<string>Dachsniff</string>
 	<key>CFBundleIconFile</key>
 	<string>Dachsniff.icns</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>네트워크에서 파일을 공유하는 서버를 찾습니다.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_smb._tcp</string>
+		<string>_afpovertcp._tcp</string>
+	</array>
 	<key>CFBundleIdentifier</key>
 	<string>com.bananapanya.dachsniff</string>
 	<key>CFBundleInfoDictionaryVersion</key>

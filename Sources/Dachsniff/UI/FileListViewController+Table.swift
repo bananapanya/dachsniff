@@ -83,7 +83,12 @@ extension FileListViewController: NSTableViewDelegate {
             // 아이콘은 백그라운드에서 읽는다(멈추는 항목이 있다). 늦으면 종류 아이콘을 그리고 읽히면 `refreshDecorations`로 바꾼다.
             cell.imageView?.image = MetadataLookup.icons.icon(for: item)
             cell.toolTip = showsItemLocations ? item.url.deletingLastPathComponent().path : nil
-            (cell as? FileNameCellView)?.decorationStack.apply(interactions.decorations.decoration(for: item.url))
+            if let name = cell as? FileNameCellView {
+                name.decorationStack.apply(interactions.decorations.decoration(for: item.url))
+                let toggle: (() -> Void)? = canExpand(item) ? { [weak self] in self?.toggleTree(item) } : nil
+                name.setTree(depth: rows.depth(of: item.url), expanded: expandedContents[item.url] != nil,
+                             enabled: !showsItemLocations, toggle: toggle)
+            }
         }
         cell.textField?.textColor = column == .name ? .labelColor : .secondaryLabelColor
         // 숨김 항목과 잘라낸(⌘X) 항목은 흐리게 그린다(Finder와 같다).

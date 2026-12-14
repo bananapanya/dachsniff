@@ -12,7 +12,11 @@ extension FileOperationEngine {
         case .valid(let name, _):
             let destination = url.deletingLastPathComponent().appendingPathComponent(name)
             if FileSystemPrimitives.exists(destination) {
-                // 검증을 통과했는데 있다면 대소문자만 다른 원본 자신이다.
+                // 검증 중 같은 이름이 생겨도 원본과 다른 항목은 대치하지 않는다.
+                guard FileSystemPrimitives.sameItem(url, destination),
+                      url.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame else {
+                    throw FileOperationError(.alreadyExists, url: destination)
+                }
                 try FileSystemPrimitives.renameReplacing(url, to: destination)
             } else {
                 try FileSystemPrimitives.renameExclusivePreservingLock(url, to: destination)
@@ -23,11 +27,12 @@ extension FileOperationEngine {
         context.addCompleted(items: 1)
     }
 
-    func performNewFolder(in folder: URL, name: String?) throws {
+    func performNewFolder(in folder: URL, name: String?, emptyOnly: Bool = false) throws {
         try context.retry?.check(folder)
         let isTaken = FinderNaming.takenChecker(in: folder)
         let finalName: String
         if let name {
+            guard !name.isEmpty else { throw FileOperationError(.invalidName(.empty), url: folder) }
             if case .invalid(let problem) = RenameValidator.validate(
                 name, currentName: "", hasExtension: false, isTaken: isTaken
             ) {
@@ -43,7 +48,7 @@ extension FileOperationEngine {
         } catch {
             throw FileOperationError.classify(error, url: url)
         }
-        record(.created(url))
+        record(emptyOnly ? .createdEmptyFolder(url) : .created(url))
         resultURLs.append(url)
         context.addCompleted(items: 1)
     }
@@ -93,7 +98,9 @@ extension FileOperationEngine {
             }
             do {
                 if sources.count == 1 {
-                    try runDitto(["-c", "-k", "--sequesterRsrc", "--keepParent", first.path, temporary.path], for: first)
+                    var arguments = ["-c", "-k", "--sequesterRsrc"]
+                    if FileSystemPrimitives.isDirectory(first) { arguments.append("--keepParent") }
+                    try runDitto(arguments + [first.path, temporary.path], for: first)
                 } else {
                     let stage = try makeStaging(sources, near: folder)
                     staging = stage
@@ -144,9 +151,14 @@ extension FileOperationEngine {
 
     /// ditto를 돌리고 끝나기를 기다린다. 취소하면 프로세스를 끝낸다.
     private func runDitto(_ arguments: [String], for source: URL) throws {
+        try runArchiveTool("/usr/bin/ditto", arguments: arguments, source: source)
+    }
+
+    func runArchiveTool(_ path: String, arguments: [String], source: URL) throws {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()

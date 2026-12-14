@@ -2,7 +2,7 @@ import Foundation
 
 /// 목록 보기의 줄: 그룹으로 묶으면 구간마다 머리글 줄을 넣는다("그룹" 보기 옵션).
 ///
-/// 묶지 않으면(`ItemGrouper`가 제목 없는 구간 하나를 돌려준다) 머리글이 없고 줄 번호가 곧 항목 번호다.
+/// 그룹으로 묶지 않으면 머리글이 없다. 펼친 하위 항목은 부모 바로 뒤에 둔다.
 public struct SectionedRows {
     public enum Row: Equatable {
         case header(ItemSection)
@@ -12,20 +12,33 @@ public struct SectionedRows {
     public private(set) var rows: [Row] = []
     /// 표시 순서대로의 항목(머리글 제외).
     public private(set) var items: [FileItem] = []
+    private var levels: [Int: Int] = [:]
     private var rowByKey: [String: Int] = [:]
 
     public init() {}
 
     /// 제목이 있는 구간에만 머리글 줄을 넣는다.
-    public init(sections: [ItemSection]) {
+    public init(sections: [ItemSection], children: (FileItem) -> [FileItem] = { _ in [] }) {
         for section in sections {
             if !section.title.isEmpty { rows.append(.header(section)) }
-            for item in section.items {
-                rowByKey[ItemListDiff.key(for: item.url)] = rows.count
-                rows.append(.item(item))
-                items.append(item)
-            }
+            append(section.items, depth: 0, children: children)
         }
+    }
+
+    private mutating func append(_ entries: [FileItem], depth: Int, children: (FileItem) -> [FileItem]) {
+        for item in entries {
+            let key = ItemListDiff.key(for: item.url)
+            guard rowByKey[key] == nil else { continue }
+            rowByKey[key] = rows.count
+            if depth > 0 { levels[rows.count] = depth }
+            rows.append(.item(item))
+            items.append(item)
+            if item.isBrowsable { append(children(item), depth: depth + 1, children: children) }
+        }
+    }
+
+    public func depth(of url: URL) -> Int {
+        row(of: url).flatMap { levels[$0] } ?? 0
     }
 
     public var count: Int { rows.count }

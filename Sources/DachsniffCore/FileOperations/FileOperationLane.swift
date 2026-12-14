@@ -26,7 +26,7 @@ enum FileOperationLane: Hashable {
     /// 무거운 작업이면 쓰는 쪽 폴더. 가벼우면 nil.
     private static func heavyTarget(_ operation: FileOperation, tuning: FileOperationContext.Tuning) -> URL? {
         switch operation {
-        case .copy(_, let folder):
+        case .copy(_, let folder), .extract(_, let folder, _), .newFile(let folder, _, _):
             return folder
         case .duplicate(let urls), .compress(let urls):
             return urls.first?.deletingLastPathComponent()
@@ -36,7 +36,7 @@ enum FileOperationLane: Hashable {
             return instant ? nil : folder
         case .revert:
             return nil
-        case .rename, .newFolder, .makeAlias, .moveToTrash, .restoreFromTrash:
+        case .group, .batchRename, .deleteTrash, .rename, .newFolder, .makeAlias, .moveToTrash, .restoreFromTrash:
             return nil
         }
     }

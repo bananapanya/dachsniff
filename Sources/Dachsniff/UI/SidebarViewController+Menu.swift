@@ -18,6 +18,14 @@ extension SidebarViewController: NSMenuDelegate {
 
     /// 행 하나의 문맥 메뉴 항목(스냅샷 시나리오도 쓴다).
     func contextMenuItems(for item: SidebarItem) -> [NSMenuItem] {
+        if case .shortcut(let shortcut) = item.kind {
+            let openItem = NSMenuItem(title: "열기", action: nil, keyEquivalent: "")
+            MenuItemClosureTarget.attach(to: openItem) { [weak self] in self?.open(item) }
+            guard case .smart(let smart) = shortcut else { return [openItem] }
+            let remove = NSMenuItem(title: "스마트 폴더 제거", action: nil, keyEquivalent: "")
+            MenuItemClosureTarget.attach(to: remove) { BrowserLibrary.shared.remove(smart) }
+            return [openItem, remove]
+        }
         if let tag = item.tag {
             return [makeMenuItem("“\(tag.name)” 태그가 붙은 항목 보기", action: #selector(showTaggedItems(_:)), object: item)]
         }

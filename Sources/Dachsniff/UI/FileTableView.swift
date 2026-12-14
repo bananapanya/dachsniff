@@ -23,6 +23,7 @@ enum FileListKeyCommand {
 
 final class FileTableView: NSTableView {
     /// 처리했으면 true. false면 기본 동작으로 넘긴다.
+    var onTreeKey: ((Bool) -> Bool)?
     var onKeyCommand: ((FileListKeyCommand) -> Bool)?
     /// 이미 혼자 선택된 행을 다시 누르고 두 번 누르기 간격이 지났을 때(Finder의 "천천히 두 번 누르기").
     /// 인자는 행과 누른 점(표 좌표). 이름 글자 위인지는 받는 쪽이 판단한다.
@@ -34,6 +35,9 @@ final class FileTableView: NSTableView {
 
     override func keyDown(with event: NSEvent) {
         cancelPendingRename()
+        if (event.keyCode == 123 || event.keyCode == 124),
+           event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty,
+           onTreeKey?(event.keyCode == 124) == true { return }
         if let command = FileListKeyCommand(event: event), onKeyCommand?(command) == true {
             return
         }

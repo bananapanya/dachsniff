@@ -57,7 +57,7 @@ extension BrowserViewController {
         let old = activeView
         let hadFocus = isFocusInContent
         let selection = old.selectedItems.map(\.url)
-        let carried: [FileItem]? = old is ColumnNavigatingView ? nil : old.items
+        let carried: [FileItem]? = old is ColumnNavigatingView ? nil : ((old as? FileListViewController)?.sourceItems ?? old.items)
         if interactions.isRenaming { interactions.renameController.cancel() }
 
         let view = content.install(mode, settings: viewSettings)
@@ -94,6 +94,14 @@ extension BrowserViewController {
 
     /// 새 화면에 칸의 콜백을 단다(보기 방식을 바꿀 때마다).
     func bindContentView(_ view: PaneContentView) {
+        if let list = view as? FileListViewController {
+            list.onTreeChange = { [weak self] in
+                self?.updateWatchedFolders()
+                self?.applyPendingSelection()
+                self?.updateStatus()
+            }
+            list.onTreeError = { [weak self] in self?.statusLabel.stringValue = $0.localizedDescription }
+        }
         view.onOpen = { [weak self] items in self?.open(items) }
         view.onOpenInNewTab = { [weak self] items in self?.openInNewTabs(items) }
         view.onBack = { [weak self] in self?.goBack(nil) }
@@ -155,6 +163,7 @@ extension BrowserViewController {
         defer { updatePreviewPane() }
         endSearchForNavigation()
         pendingSelection = nil
+        BrowserLibrary.shared.remember(url, as: .folders)
         history.visit(url.standardizedFileURL)
         pathBar.show(url)
         updateNavigationButtons()
@@ -164,6 +173,7 @@ extension BrowserViewController {
     }
 
     private func columnDidLoad() {
+        BrowserLibrary.shared.remember(currentURL, as: .folders)
         applyPendingSelection()
         updateStatus()
         updateWatchedFolders()

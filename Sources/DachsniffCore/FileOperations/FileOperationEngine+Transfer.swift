@@ -7,6 +7,7 @@ extension FileOperationEngine {
     }
 
     func performTransfer(_ sources: [URL], into folder: URL, mode: TransferMode) throws {
+        try context.retry?.check(folder)
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw FileOperationError(.notFound, url: folder)

@@ -138,7 +138,7 @@ final class AppCommandRouter {
     }
 
     /// 서버에 연결(⌘K). 볼륨이 마운트되면 맨 앞 창의 활성 칸이 그 볼륨으로 간다.
-    func connectToServer() {
+    func connectToServer(address: String? = nil) {
         // 메뉴 액션은 메인 스레드에서 온다.
         MainActor.assumeIsolated {
             let panel = serverPanel ?? ConnectToServerPanelController(
@@ -146,7 +146,7 @@ final class AppCommandRouter {
             panel.onMounted = { [weak self] url in self?.coordinator?.showMountedVolume(url) }
             serverPanel = panel
             let parent = NSApp.keyWindow?.windowController is BrowserWindowController ? NSApp.keyWindow : nil
-            panel.show(attachedTo: parent)
+            panel.show(attachedTo: parent, address: address)
         }
     }
 }

@@ -34,6 +34,7 @@ final class FileOperationCoordinator {
         self.queue = queue
         self.pasteboard = pasteboard
         completionObservation = queue.observeCompletions { [weak self] result in
+            TrashCatalog(defaults: AppStorage.defaults).record(result.record)
             self?.operationDidFinish(result)
         }
     }
@@ -57,8 +58,12 @@ final class FileOperationCoordinator {
             if let cut { self.pasteboard.finishPaste(changeCount: cut, result: result) }
             completion?(result)
             guard let summary = result.failureSummary else { return }
+            guard let plan = result.retry else {
+                self.errorPresenter.present(summary, failures: result.failures, in: window, retry: nil)
+                return
+            }
             self.errorPresenter.present(summary, failures: result.failures, in: window) { [weak self, weak window] in
-                guard let self, let plan = result.retry else { return }
+                guard let self else { return }
                 if let cut, !self.pasteboard.beginRetry(changeCount: cut) {
                     NSSound.beep()
                     return

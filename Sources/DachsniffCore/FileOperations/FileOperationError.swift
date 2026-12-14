@@ -50,7 +50,7 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         case .destinationInsideSource: return "“\(name)” 폴더를 그 자신 또는 하위 폴더 안으로 옮기거나 복사할 수 없습니다."
         case .replacingAncestor: return "“\(name)” 폴더를 그 안에 있는 항목으로 대치할 수 없습니다."
         case .invalidName(let problem): return problem.message
-        case .archiveFailed: return "“\(name)” 항목을 압축하는 중 오류가 발생했습니다."
+        case .archiveFailed: return "“\(name)” 항목의 압축 작업 중 오류가 발생했습니다."
         case .other:
             let reason = underlying?.localizedDescription ?? "알 수 없는 오류"
             return "“\(name)” 항목을 처리하는 중 오류가 발생했습니다. (\(reason))"

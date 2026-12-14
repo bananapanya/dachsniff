@@ -18,6 +18,7 @@ extension BrowserViewController {
     }
 
     @objc func renameSelectedItem(_ sender: Any?) {
+        if activeView.actionItems.count > 1 { return batchRename(activeView.actionItems) }
         guard let item = singleActionItem else { return }
         activeView.beginRenaming(item.url)
     }
@@ -89,10 +90,23 @@ extension BrowserViewController {
         let available = fileOperations != nil && !isEditingText && !interactions.isRenaming
         let hasFolder = available && !isShowingSearchResults
         switch action {
-        case #selector(newFolderInCurrentDirectory(_:)):
+        case #selector(showPackageContents(_:)):
+            return singleActionItem?.isPackage == true && singleActionItem?.isDirectory == true
+        case #selector(revealOriginal(_:)):
+            return singleActionItem?.isLink == true
+        case #selector(groupSelection(_:)):
+            return available && groupingParent != nil
+        case #selector(extractHere(_:)), #selector(extractTo(_:)), #selector(extractInFolder(_:)):
+            return available && canExtract
+        case #selector(registerTemplate(_:)):
+            guard let item = singleActionItem, !item.isDirectory, !item.isLink else { return false }
+            return available && !BrowserLibrary.shared.templates.contains { $0.path == item.url.path }
+        case #selector(createTextFile(_:)), #selector(createMarkdownFile(_:)),
+             #selector(createFromTemplate(_:)), #selector(newFolderInCurrentDirectory(_:)):
             return hasFolder
         case #selector(renameSelectedItem(_:)):
-            return available && singleActionItem != nil
+            menuItem.title = actionItemURLs.count > 1 ? "일괄 이름 변경…" : "이름 변경"
+            return available && !actionItemURLs.isEmpty
         case #selector(compressSelectedItems(_:)):
             menuItem.title = compressTitle
             return available && !actionItemURLs.isEmpty

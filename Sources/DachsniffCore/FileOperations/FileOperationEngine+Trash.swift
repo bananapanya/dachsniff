@@ -12,7 +12,11 @@ extension FileOperationEngine {
 
     func performRestore(_ items: [TrashedItem]) throws {
         try forEachItem(items, url: \.originalURL) { item in
-            try requireOwnItem(item.trashURL, placedBy: .trashed(original: item.originalURL, trashURL: item.trashURL))
+            if let entry = item.entry {
+                try entry.validate()
+            } else {
+                try requireOwnItem(item.trashURL, placedBy: .trashed(original: item.originalURL, trashURL: item.trashURL))
+            }
             try restore(item)
             resultURLs.append(item.originalURL)
             context.addCompleted(items: 1)
@@ -128,10 +132,11 @@ extension FileOperationEngine {
             record(.createdEmptyFolder(url))
         case .createdEmptyFolder(let url):
             try requireExists(url)
-            guard (try fileManager.contentsOfDirectory(atPath: url.path)).isEmpty else {
-                throw FileOperationError(.alreadyExists, url: url)
+            // 검사 뒤 다른 앱이 파일을 넣어도 재귀 삭제하지 않는다.
+            guard rmdir(url.path) == 0 else {
+                if errno == ENOTEMPTY { throw FileOperationError(.alreadyExists, url: url) }
+                throw FileSystemPrimitives.posixError(errno, url: url)
             }
-            try fileManager.removeItem(at: url)
             record(.removedEmptyFolder(url))
         case .deletedPermanently:
             // 되돌릴 수 없다. 조용히 넘어간다.

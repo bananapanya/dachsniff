@@ -60,9 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             router.coordinator = coordinator
             DebugSystemScenario.router = router
             let scenario = DebugSnapshot.scenario
-            if scenario == .search {
-                let index = SearchIndexService(roots: [DebugSearchScenario.root.path])
+            if scenario == .search || scenario == .browserTools {
+                let root = scenario == .search ? DebugSearchScenario.root : DebugViewScenario.root
+                let index = SearchIndexService(roots: [root.path])
                 setUpQuickSearch(index, coordinator: coordinator)
+                if scenario == .browserTools { index.start(after: 0) }
                 DebugSearchScenario.quickSearch = quickSearch
             }
             let start = DebugSnapshot.startURL ?? FileManager.default.homeDirectoryForCurrentUser
@@ -208,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 서버에 연결(⌘K). 창이 없어도 동작한다.
     @objc func connectToServer(_ sender: Any?) {
-        router.connectToServer()
+        router.connectToServer(address: sender as? String)
     }
 
     /// 퀵서치 색인을 처음부터 다시 만든다. 진행 상황은 퀵서치 창의 상태 줄에만 보이므로 창을 띄운다.

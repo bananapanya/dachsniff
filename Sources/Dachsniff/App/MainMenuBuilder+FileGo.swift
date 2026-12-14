@@ -14,10 +14,14 @@ extension MainMenuBuilder {
         let menu = NSMenu(title: "파일")
         menu.addItem(item("새 윈도우", #selector(AppDelegate.newWindow(_:)), "n"))
         menu.addItem(item("새 탭", #selector(BrowserWindowController.newBrowserTab(_:)), "t"))
+        menu.addItem(FileCreationMenu.make())
+        menu.addItem(item("선택 항목으로 새 폴더…", #selector(BrowserViewController.groupSelection(_:)), "n", [.control, .command]))
         menu.addItem(item("새 폴더", #selector(BrowserViewController.newFolderInCurrentDirectory(_:)), "n", [.command, .shift]))
         menu.addItem(.separator())
         menu.addItem(item("열기", #selector(BrowserViewController.openSelection(_:)), Key.down))
         menu.addItem(fileMenuController.openWithItem)
+        menu.addItem(item("패키지 내용 보기", #selector(BrowserViewController.showPackageContents(_:))))
+        menu.addItem(item("원본 보기", #selector(BrowserViewController.revealOriginal(_:))))
         menu.addItem(item("새 탭에서 열기", #selector(BrowserViewController.openSelectionInNewTab(_:))))
         menu.addItem(item("오른쪽 분할에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:))))
         menu.addItem(item("훑어보기", #selector(BrowserViewController.togglePreview(_:)), "y"))
@@ -35,6 +39,7 @@ extension MainMenuBuilder {
         menu.addItem(item("이름 변경", #selector(BrowserViewController.renameSelectedItem(_:)), Key.f2, []))
         menu.addItem(item("복제", #selector(BrowserViewController.duplicateSelectedItems(_:)), "d"))
         menu.addItem(item("가상본 만들기", #selector(BrowserViewController.makeAliasOfSelectedItems(_:)), "a", [.command, .control]))
+        menu.addItem(FileCreationMenu.extract())
         menu.addItem(item("압축", #selector(BrowserViewController.compressSelectedItems(_:))))
         menu.addItem(.separator())
         menu.addItem(fileMenuController.shareItem)
@@ -48,6 +53,7 @@ extension MainMenuBuilder {
         menu.addItem(item("여기서 터미널 열기", #selector(BrowserViewController.openTerminalHere(_:)), "t", [.command, .option]))
         menu.addItem(item("Finder에서 보기", #selector(BrowserViewController.revealInFinder(_:)), "r", [.command, .option]))
         menu.addItem(.separator())
+        menu.addItem(item("닫은 탭 다시 열기", #selector(BrowserWindowController.reopenClosedTab(_:)), "t", [.command, .shift]))
         menu.addItem(item("탭 닫기", #selector(BrowserWindowController.closeBrowserTab(_:)), "w"))
         menu.addItem(item("윈도우 닫기", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]))
         menu.delegate = fileMenuController
@@ -79,6 +85,9 @@ extension MainMenuBuilder {
         // Finder의 "폴더로 이동"(⇧⌘G)은 경로 입력란(자동완성)으로 한다. ⌘L도 그대로 둔다.
         menu.addItem(item("폴더로 이동…", #selector(BrowserViewController.editPath(_:)), "g", [.command, .shift]))
         menu.addItem(item("경로 입력…", #selector(BrowserViewController.editPath(_:)), "l"))
+        menu.addItem(item("최근 사용 항목", #selector(BrowserViewController.showRecents(_:))))
+        menu.addItem(item("휴지통", #selector(BrowserViewController.showTrash(_:))))
+        menu.addItem(item("네트워크", #selector(BrowserViewController.showNetwork(_:))))
         menu.addItem(item("서버에 연결…", #selector(AppDelegate.connectToServer(_:)), "k"))
         return menu
     }

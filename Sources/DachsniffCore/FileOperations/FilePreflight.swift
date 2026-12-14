@@ -70,6 +70,10 @@ enum FilePreflight {
                 try include(to, in: from.deletingLastPathComponent(), moving: true)
             }
             totals = Totals(items: record.effects.count)
+        case .newFile(let folder, _, let template?):
+            try include(template, in: folder)
+        case .group(let urls, _, _):
+            totals.items = urls.count + 1
         case .newFolder, .rename:
             totals.items = 1
         default:

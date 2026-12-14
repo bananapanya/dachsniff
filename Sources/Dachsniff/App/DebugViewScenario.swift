@@ -61,6 +61,7 @@ final class DebugViewScenario {
         switch scenario {
         case .viewsFiles: steps = fileSteps()
         case .viewsLive: steps = liveSteps()
+        case .browserTools: steps = browserSteps()
         default: steps = viewSteps()
         }
         // 처음 목록을 읽을 시간을 준다.

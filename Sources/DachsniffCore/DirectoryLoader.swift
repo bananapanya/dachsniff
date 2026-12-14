@@ -3,7 +3,7 @@ import Foundation
 /// 디렉터리 한 단계의 항목을 읽는다.
 public struct DirectoryLoader {
     private static let keys: Set<URLResourceKey> = [
-        .nameKey, .isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey,
+        .nameKey, .isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey, .isAliasFileKey,
         .fileSizeKey, .contentModificationDateKey, .creationDateKey, .localizedTypeDescriptionKey,
     ]
 
@@ -34,6 +34,7 @@ public struct DirectoryLoader {
             url: url,
             name: values?.name ?? url.lastPathComponent,
             isDirectory: isDirectory,
+            isLink: values?.isSymbolicLink == true || values?.isAliasFile == true,
             isPackage: values?.isPackage ?? false,
             isHidden: values?.isHidden ?? false,
             size: isDirectory ? nil : fileSize,

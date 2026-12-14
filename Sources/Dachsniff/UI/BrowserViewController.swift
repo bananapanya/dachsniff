@@ -260,6 +260,9 @@ final class BrowserViewController: NSViewController {
         if columnView != nil {
             reloadColumns()
         } else {
+            if let list = activeView as? FileListViewController, shownFolder?.url.path == currentURL.path {
+                for folder in list.expandedFolders { list.reloadChild(folder) }
+            }
             loadFolder()
         }
     }

@@ -69,7 +69,8 @@ extension BrowserViewController {
             selectSearchResults(urls, rename: rename)
             return
         }
-        let folders = columnView?.columnDirectories ?? [currentURL]
+        let nested = (activeView as? FileListViewController)?.expandedFolders ?? []
+        let folders = columnView?.columnDirectories ?? ([currentURL] + nested)
         let shownKeys = Set(folders.map(FileOperationCoordinator.folderKey))
         let visible = urls.filter { shownKeys.contains(FileOperationCoordinator.folderKey($0.deletingLastPathComponent())) }
         guard let first = visible.first else { return }
@@ -106,6 +107,11 @@ extension BrowserViewController {
                 columns.reloadColumn(directory)
             }
             return
+        }
+        if let list = activeView as? FileListViewController {
+            for url in list.expandedFolders where keys.contains(FileOperationCoordinator.folderKey(url)) {
+                list.reloadChild(url)
+            }
         }
         guard keys.contains(FileOperationCoordinator.folderKey(currentURL)) else { return }
         reload()

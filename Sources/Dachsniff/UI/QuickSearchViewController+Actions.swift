@@ -115,7 +115,7 @@ extension QuickSearchViewController {
                     reveal(hit.url)
                 }
             } else {
-                NSWorkspace.shared.open(hit.url)
+                ExternalLauncher().open(hit.url)
             }
         }
         onClose?()

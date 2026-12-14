@@ -22,6 +22,7 @@ extension BrowserViewController {
         search.bar.onChange = { [weak self] criteria in self?.searchCriteriaChanged(criteria) }
         search.bar.onSubmit = { [weak self] _ in self?.focusSearchResults() }
         search.bar.onMoveDown = { [weak self] in self?.focusSearchResults() }
+        search.bar.onSave = { [weak self] in self?.saveSmartFolder() }
         search.bar.onClose = { [weak self] in self?.closeSearch() }
         search.onChange = { [weak self] reset in self?.searchResultsChanged(reset: reset) }
     }
@@ -137,13 +138,41 @@ extension BrowserViewController {
 
     // MARK: - 내부
 
-    private func searchCriteriaChanged(_ criteria: SearchBarView.Criteria) {
-        let request = PaneSearchRequest(
+    private func saveSmartFolder() {
+        let request = searchRequest(search.bar.criteria)
+        guard !request.isEmpty, let window = view.window else {
+            search.bar.statusText = "검색 조건을 입력하세요"
+            return
+        }
+        let suggestion = request.text.isEmpty ? request.tag?.name ?? "" : request.text
+        NamePrompt.show(in: window, title: "스마트 폴더로 저장", suggestion: suggestion) { name in
+            guard let folder = SmartFolder(name: name, request: request) else { return NSSound.beep() }
+            BrowserLibrary.shared.save(folder)
+        }
+    }
+
+    func openSmartFolder(_ smart: SmartFolder) {
+        if let folder = smart.folder, folder.path != currentURL.path { navigate(to: folder) }
+        search.bar.currentFolderName = FolderDisplayCache.shared.name(for: currentURL)
+        search.bar.filterTag = smart.tag
+        search.bar.criteria = .init(text: smart.text, scope: smart.folder == nil ? .thisMac : .currentFolder,
+                                    includesContent: smart.includesContent)
+        setSearchBarVisible(true, animated: false)
+        searchCriteriaChanged(search.bar.criteria)
+        focus()
+    }
+
+    private func searchRequest(_ criteria: SearchBarView.Criteria) -> PaneSearchRequest {
+        PaneSearchRequest(
             text: criteria.text,
             scope: criteria.scope == .thisMac ? .thisMac : .folder(currentURL),
             includesContent: criteria.includesContent,
             tag: search.bar.filterTag
         )
+    }
+
+    private func searchCriteriaChanged(_ criteria: SearchBarView.Criteria) {
+        let request = searchRequest(criteria)
         guard !request.isEmpty else {
             leaveSearchResults()
             return
