@@ -14,6 +14,8 @@ final class FileListColumns: NSObject, NSMenuDelegate {
     private let tableView: NSTableView
     /// 구성을 테이블에 반영하는 중에는 테이블이 보내는 알림을 무시한다.
     private var isApplying = false
+    private var fittedViewport: CGFloat?
+    private var fitScheduled = false
 
     init(tableView: NSTableView, layout: ColumnLayout) {
         self.tableView = tableView
@@ -28,6 +30,10 @@ final class FileListColumns: NSObject, NSMenuDelegate {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(columnDidMove), name: NSTableView.columnDidMoveNotification, object: tableView)
         center.addObserver(self, selector: #selector(columnDidResize), name: NSTableView.columnDidResizeNotification, object: tableView)
+        if let clip = tableView.enclosingScrollView?.contentView {
+            clip.postsFrameChangedNotifications = true
+            center.addObserver(self, selector: #selector(clipDidResize(_:)), name: NSView.frameDidChangeNotification, object: clip)
+        }
     }
 
     deinit {
@@ -62,7 +68,11 @@ final class FileListColumns: NSObject, NSMenuDelegate {
 
     private func rebuild() {
         isApplying = true
-        defer { isApplying = false }
+        defer {
+            isApplying = false
+            fittedViewport = nil
+            scheduleFit()
+        }
 
         let selection = tableView.selectedRowIndexes
         for column in tableView.tableColumns {
@@ -87,6 +97,45 @@ final class FileListColumns: NSObject, NSMenuDelegate {
 
     // MARK: - 순서와 너비
 
+    @objc private func clipDidResize(_ notification: Notification) {
+        scheduleFit()
+    }
+
+    /// 스크롤 막대가 나타나거나 사라지면 한 번에 여러 번 프레임이 바뀌므로 마지막 폭을 사용한다.
+    private func scheduleFit() {
+        guard !fitScheduled else { return }
+        fitScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            self?.fitScheduled = false
+            self?.fitColumns()
+        }
+    }
+
+    /// 스크롤 위치나 행 수가 아니라 실제 표시 폭이 달라졌을 때만 열 자체의 너비를 바꾼다.
+    /// 행을 다시 읽거나 헤더를 새로 만들지 않아 선택·이름 편집·스크롤을 유지한다.
+    private func fitColumns() {
+        guard !isApplying, let scroll = tableView.enclosingScrollView,
+              let header = tableView.headerView, header.resizedColumn < 0, header.draggedColumn < 0,
+              let first = tableView.tableColumns.first, tableView.numberOfColumns == layout.entries.count else { return }
+        // 폴더를 읽기 전에는 세로 막대가 숨어 있다. 목록이 채워질 때 열이 밀리지 않도록 자리를 남긴다.
+        let scroller = scroll.verticalScroller.map {
+            NSScroller.scrollerWidth(for: $0.controlSize, scrollerStyle: scroll.scrollerStyle)
+        } ?? 0
+        let viewport = min(scroll.contentView.bounds.width, scroll.bounds.width - scroller)
+        guard viewport > 0, fittedViewport != viewport else { return }
+        isApplying = true
+        defer { isApplying = false }
+        fittedViewport = viewport
+        // .inset 표의 양 끝에는 열 간격 이외에 AppKit이 더하는 여백이 있다.
+        let spacing = tableView.intercellSpacing.width
+        let firstRect = tableView.rect(ofColumn: 0)
+        let inset = firstRect.minX + max(0, firstRect.width - first.width - spacing)
+        let widths = layout.fittedWidths(viewport: viewport, inset: inset, spacing: spacing)
+        for (column, width) in zip(tableView.tableColumns, widths) where column.width != width {
+            column.width = width
+        }
+    }
+
     @objc private func columnDidMove(_ notification: Notification) {
         guard !isApplying else { return }
         let order = tableView.tableColumns.compactMap { listColumn(for: $0) }
@@ -96,6 +145,8 @@ final class FileListColumns: NSObject, NSMenuDelegate {
         for (index, column) in order.enumerated() {
             layout.move(column, to: index)
         }
+        fittedViewport = nil
+        scheduleFit()
         onUserChange?(layout)
     }
 
@@ -104,6 +155,7 @@ final class FileListColumns: NSObject, NSMenuDelegate {
         guard !isApplying,
               let header = tableView.headerView, header.resizedColumn >= 0,
               let tableColumn = notification.userInfo?["NSTableColumn"] as? NSTableColumn,
+              tableView.column(withIdentifier: tableColumn.identifier) == header.resizedColumn,
               let column = listColumn(for: tableColumn) else { return }
 
         let before = layout

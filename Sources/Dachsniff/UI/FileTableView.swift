@@ -80,6 +80,38 @@ final class FileTableView: NSTableView {
     }
 }
 
+/// 일부 macOS에서는 양방향 스크롤 시 표가 고정 스크롤 막대와 그 사이 모서리 밑까지 그려진다.
+/// 시스템이 정한 여백에만 표의 바탕을 깐다. 겹쳐서 나타나는 막대의 동작과 표의 크기는 그대로 둔다.
+final class FileTableScrollView: NSScrollView {
+    private let backdrop = ScrollerBackdrop()
+
+    override func tile() {
+        super.tile()
+        let insets = contentView.contentInsets
+        backdrop.isHidden = scrollerStyle != .legacy || (insets.right == 0 && insets.left == 0 && insets.bottom == 0)
+        guard !backdrop.isHidden else { return }
+        if backdrop.superview == nil { addSubview(backdrop, positioned: .above, relativeTo: contentView) }
+        backdrop.frame = contentView.frame
+        backdrop.insets = insets
+    }
+}
+
+private final class ScrollerBackdrop: NSView {
+    var insets = NSEdgeInsets() {
+        didSet { if !NSEdgeInsetsEqual(oldValue, insets) { needsDisplay = true } }
+    }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        Theme.content.setFill()
+        bounds.divided(atDistance: insets.bottom, from: .maxYEdge).slice.fill()
+        bounds.divided(atDistance: insets.right, from: .maxXEdge).slice.fill()
+        bounds.divided(atDistance: insets.left, from: .minXEdge).slice.fill()
+    }
+}
+
 /// 기본 머리글의 명암·정렬 화살표·열 이동은 그대로 두고 색조만 목록에 맞춘다.
 final class FileTableHeaderView: NSTableHeaderView {
     override func draw(_ dirtyRect: NSRect) {

@@ -24,6 +24,7 @@ final class TabItemView: NSView {
     private var isHovered = false {
         didSet {
             guard isHovered != oldValue else { return }
+            updateHover(animated: true)
             updateAppearance()
             onHoverChange?()
         }
@@ -38,7 +39,7 @@ final class TabItemView: NSView {
     }
     /// 파일을 끌고 이 탭 위를 지나는 중(놓으면 이 탭의 폴더로 들어간다).
     var isDropTarget = false {
-        didSet { selection?.isHidden = isDropTarget; needsDisplay = true }
+        didSet { updateHover(animated: false); needsDisplay = true }
     }
 
     var isSelectedTab: Bool { isSelected }
@@ -48,7 +49,7 @@ final class TabItemView: NSView {
     private let titleField = NSTextField(labelWithString: "")
     private let closeButton = ToolbarButton(symbol: "xmark", label: "탭 닫기", pointSize: 8, weight: .bold, size: NSSize(width: 16, height: 16))
     private let activeDot = ActivePaneDot()
-    private var selection: ChromeSurface?
+    private let hover = ChromeHoverView()
     /// 누른 위치(창 좌표). 조금 움직이면 끌기를 시작한다(`+Drag.swift`).
     var mouseDownPoint: NSPoint?
     private let displayCache = FolderDisplayCache.shared
@@ -79,7 +80,10 @@ final class TabItemView: NSView {
             toolTip = url.path
             showDisplayInfo()
         }
-        self.isSelected = isSelected
+        if self.isSelected != isSelected {
+            self.isSelected = isSelected
+            updateHover(animated: false)
+        }
         self.isActivePane = isActivePane
         setAccessibilityValue(isSelected ? 1 : 0)
         updateAppearance()
@@ -100,6 +104,8 @@ final class TabItemView: NSView {
     // MARK: - 뷰 구성
 
     private func configureSubviews() {
+        hover.shape = { [weak self] in self?.tabPath }
+        addSubview(hover)
         iconView.imageScaling = .scaleProportionallyUpOrDown
         titleField.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         titleField.lineBreakMode = .byTruncatingTail
@@ -115,16 +121,11 @@ final class TabItemView: NSView {
         }
     }
 
+    private func updateHover(animated: Bool) {
+        ChromeMotion.showHover(hover, visible: isHovered && !isSelected && !isDropTarget, animated: animated)
+    }
+
     private func updateAppearance() {
-        if isSelected, selection == nil {
-            let surface = ChromeSurface(style: .selection)
-            addSubview(surface, positioned: .below, relativeTo: nil)
-            surface.isHidden = isDropTarget
-            selection = surface
-        } else if !isSelected {
-            selection?.removeFromSuperview()
-            selection = nil
-        }
         // 칸이 여럿이면 비활성 칸의 선택된 탭은 한 단계 흐리게 둔다(어느 칸이 명령을 받는지 보이게).
         let isPrimary = isSelected && (isActivePane || !showsActivePaneIndicator)
         titleField.textColor = isPrimary || isHovered ? .labelColor : .secondaryLabelColor
@@ -138,13 +139,18 @@ final class TabItemView: NSView {
 
     override var isFlipped: Bool { true }
 
-    private var tabRect: NSRect {
-        NSRect(x: 2, y: Self.contentCenterY - 14, width: max(0, bounds.width - 4), height: 28)
+    static func selectionRect(in frame: NSRect) -> NSRect {
+        NSRect(x: frame.minX + 2, y: frame.minY + contentCenterY - 14, width: max(0, frame.width - 4), height: 28)
+    }
+
+    var tabPath: NSBezierPath {
+        let radius: CGFloat = ThemeManager.shared.usesGlassMaterial ? 14 : 10
+        return NSBezierPath(roundedRect: Self.selectionRect(in: bounds), xRadius: radius, yRadius: radius)
     }
 
     override func layout() {
         super.layout()
-        selection?.frame = tabRect
+        hover.frame = bounds
         let center = Self.contentCenterY
         let width = bounds.width
         let compact = width < 76
@@ -173,10 +179,9 @@ final class TabItemView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if isDropTarget || (!isSelected && isHovered) {
-            let radius: CGFloat = ThemeManager.shared.usesGlassMaterial ? 14 : 10
-            (isDropTarget ? Theme.accent.withAlphaComponent(0.24) : Theme.hover).setFill()
-            NSBezierPath(roundedRect: tabRect, xRadius: radius, yRadius: radius).fill()
+        if isDropTarget {
+            Theme.accent.withAlphaComponent(0.24).setFill()
+            tabPath.fill()
         }
         if showsTrailingSeparator {
             Theme.separator.setFill()
@@ -202,6 +207,12 @@ final class TabItemView: NSView {
         isHovered = false
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        isHovered = false
+        updateHover(animated: false)
+    }
+
     /// 탭은 제목 줄 자리에 있어도 누르면 선택·끌기다(창을 옮기지 않는다).
     override var mouseDownCanMoveWindow: Bool { false }
 
@@ -219,7 +230,7 @@ final class TabItemView: NSView {
 
 private final class ActivePaneDot: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        Theme.accent.setFill()
+        Theme.indicator.setFill()
         NSBezierPath(ovalIn: bounds).fill()
     }
 

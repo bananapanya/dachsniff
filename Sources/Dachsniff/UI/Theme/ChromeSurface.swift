@@ -10,6 +10,7 @@ final class ChromeSurface: NSView {
 
     private let style: Style
     private var effect: NSView?
+    private var tint: GlassTintView?
     private var observation: NotificationObservation?
 
     var cornerRadius: CGFloat {
@@ -41,12 +42,25 @@ final class ChromeSurface: NSView {
             view.setAccessibilityElement(false)
             addSubview(view)
             effect = view
+            let overlay = GlassTintView(base: style == .group ? Self.groupBase : Self.raisedBase)
+            addSubview(overlay)
+            tint = overlay
         } else if !liquid {
             effect?.removeFromSuperview()
             effect = nil
+            tint?.removeFromSuperview()
+            tint = nil
         }
         needsLayout = true
         needsDisplay = true
+    }
+
+    private static let groupBase = Theme.dynamic("theme.glassGroup") { dark, _ in
+        Theme.surface.blended(withFraction: dark ? 0.07 : 0.055, of: dark ? .white : .black) ?? Theme.surface
+    }
+
+    private static let raisedBase = Theme.dynamic("theme.glassRaised") { dark, _ in
+        dark ? Theme.surface.blended(withFraction: 0.12, of: .white) ?? Theme.surface : Theme.field
     }
 
     private func makeEffect() -> NSView {
@@ -68,6 +82,8 @@ final class ChromeSurface: NSView {
         layer?.cornerRadius = cornerRadius
         guard let effect else { return }
         effect.frame = bounds
+        tint?.frame = bounds
+        tint?.radius = cornerRadius
         #if compiler(>=6.2)
         if #available(macOS 26, *), let glass = effect as? NSGlassEffectView {
             glass.cornerRadius = cornerRadius
@@ -89,8 +105,8 @@ final class ChromeSurface: NSView {
         case .field: color = Theme.field
         case .selection: color = Theme.raised
         }
-        // 유리 뒤에도 옅게 색을 남겨 단색 바탕 위에서 단추 무리와 경로가 구분되게 한다.
-        layer.backgroundColor = (effect != nil && raised && !dark ? color.withAlphaComponent(0.55) : color).cgColor
+        // 유리 앞의 GlassTintView가 바탕을 조절한다. 뒤에 불투명한 입력란 색을 남기지 않는다.
+        layer.backgroundColor = effect == nil ? color.cgColor : nil
         layer.shadowOpacity = raised && effect == nil ? (dark ? 0.2 : 0.09) : 0
         layer.shadowRadius = 2
         layer.shadowOffset = CGSize(width: 0, height: -0.7)

@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ThemeManager.shared.appearanceMode = DebugSnapshot.appearanceMode
             if let theme = DebugSnapshot.theme { ThemeManager.shared.themeID = theme }
             if let material = DebugSnapshot.material { ThemeManager.shared.material = material }
+            ThemeManager.shared.glass = DebugSnapshot.glass
             if QuickSearchSnapshot.isRequested { QuickSearchSnapshot.run(to: snapshotURL); return }
             if VolumeSearchSnapshot.isRequested { VolumeSearchSnapshot.run(to: snapshotURL); return }
             // 스냅샷 모드: 저장된 작업 공간을 읽지도 쓰지도 않는다. 앱을 앞으로 가져오지 않고 찍은 뒤 종료한다.

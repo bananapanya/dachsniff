@@ -52,6 +52,8 @@ swift build && DACHSNIFF_SNAPSHOT=/tmp/dachsniff.png DACHSNIFF_START_PATH=/Appli
 - `DACHSNIFF_SNAPSHOT_APPEARANCE`를 `light` 또는 `dark`로 주면 그 외관으로 찍는다. 없으면 시스템 설정을 따른다.
 - `DACHSNIFF_SNAPSHOT_THEME`에 테마 id(`system`, `dachs`, `graphite`, `forest`, `frost`, `vintage`, `iris`, `glass`)를 주면 어느 시나리오든 그 테마로 찍는다. 없거나 모르는 이름이면 기본 테마다. 외관과 함께 쓴다(예: `DACHSNIFF_SNAPSHOT_THEME=dachs DACHSNIFF_SNAPSHOT_APPEARANCE=dark`). 저장된 테마 설정은 읽지도 쓰지도 않는다.
 - `DACHSNIFF_SNAPSHOT_MATERIAL`에 `automatic`, `solid`, `liquid`를 주면 지정한 테마에 그 재질을 적용한다. 생략하면 자동이다.
+- `DACHSNIFF_SNAPSHOT_TRANSPARENCY`와 `DACHSNIFF_SNAPSHOT_TINT`는 유리의 투명도와 색 농도(0~100, 기본 60과 30)를 지정한다. 유리 재질로 `system-app`을 실행하면 모양 설정의 두 조절기와 복원 단추도 검증한다(`-glass-controls.png`, `-glass-tinted.png`).
+- `DACHSNIFF_SNAPSHOT_MOTION=1`을 주면 스냅샷에서도 탭과 보기 방식 전환 효과를 사용한다. macOS의 동작 줄이기 설정을 따른다.
 - `DACHSNIFF_SNAPSHOT_SCENARIO`로 창 배치를 고른다(`App/DebugSnapshotScenario.swift`). `DACHSNIFF_START_PATH`는 첫 탭의 폴더다.
 
 | 시나리오 | 내용 |
@@ -84,7 +86,7 @@ swift build && DACHSNIFF_SNAPSHOT=/tmp/dachsniff.png DACHSNIFF_START_PATH=/Appli
 
 `views*` 시나리오는 `DACHSNIFF_START_PATH`를 무시하고 스스로 만든 임시 트리에서만 파일을 바꾸며, 종료할 때 트리와 휴지통에 보낸 항목을 지운다.
 로그의 경로는 트리 기준 상대 경로다. 보기 부품을 따로 찍는 개발용 스냅샷도 있다: `DACHSNIFF_SNAPSHOT_SCENARIO=stage5-views`
-(컬럼 보기·미리보기 패널·보기 옵션·자동완성, `App/DebugComponentSnapshot.swift`), `DACHSNIFF_VIEW_SNAPSHOT=icon|icon-large|icon-small|icon-grouped|gallery|keys|mouse|big`
+(컬럼 보기·미리보기 패널·보기 옵션·자동완성·복사 충돌 비교, `App/DebugComponentSnapshot.swift`), `DACHSNIFF_VIEW_SNAPSHOT=icon|icon-large|icon-small|icon-grouped|gallery|keys|mouse|big`
 (아이콘·갤러리 화면만, `App/ViewModeSnapshot.swift`).
 
 스냅샷 모드에서 퀵서치 색인은 `lean`·`browser-tools`·`search`·`quick-search`·`search-volume` 시나리오만 만들고, 그 임시 폴더(또는 시작 폴더)만 색인한다. 색인 스냅샷은 읽지도 쓰지도 않는다.

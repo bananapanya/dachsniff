@@ -121,11 +121,12 @@ final class FileListViewController: NSViewController, PaneContentView {
     // MARK: - 뷰 구성
 
     override func loadView() {
-        let scrollView = NSScrollView()
+        let scrollView = FileTableScrollView()
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
+        scrollView.backgroundColor = Theme.content
         view = scrollView
     }
 
@@ -141,17 +142,17 @@ final class FileListViewController: NSViewController, PaneContentView {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.headerView = FileTableHeaderView()
+        tableView.style = .inset
+        tableView.backgroundColor = Theme.content
+        tableView.intercellSpacing = NSSize(width: 8, height: tableView.intercellSpacing.height)
+        tableView.columnAutoresizingStyle = .noColumnAutoresizing
         columns.apply(viewSettings.listColumns, sort: (viewSettings.sortKey, viewSettings.sortAscending))
         columns.onUserChange = { [weak self] layout in
             self?.userChangedLayout(layout)
         }
-        tableView.style = .inset
-        tableView.backgroundColor = Theme.content
-        tableView.intercellSpacing = NSSize(width: 8, height: tableView.intercellSpacing.height)
         tableView.rowHeight = Self.rowHeight(forTextSize: viewSettings.textSize)
         tableView.allowsMultipleSelection = true
         tableView.usesAlternatingRowBackgroundColors = true
-        tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         tableView.target = self
         tableView.doubleAction = #selector(openClickedRow)
         tableView.onTreeKey = { [weak self] right in self?.handleTreeKey(right: right) ?? false }

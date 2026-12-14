@@ -88,6 +88,7 @@ protocol SearchSettingsControlling: AnyObject {
 protocol AppearanceSettingsControlling: AnyObject {
     var appearanceMode: AppearanceMode { get set }
     var material: ThemeMaterial { get set }
+    var glass: GlassAppearance { get set }
     var themeID: ThemeID { get set }
 }
 

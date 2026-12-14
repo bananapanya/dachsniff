@@ -2,7 +2,8 @@ import AppKit
 
 /// 정보 창들의 공통 틀: 고정 너비, 내용 높이에 맞춰 늘고 주는 창. 화면보다 길면 스크롤한다.
 class InfoWindowBase: NSWindowController, NSWindowDelegate {
-    static let contentWidth: CGFloat = InfoForm.labelWidth + InfoForm.valueWidth + 8 + 14 + 32
+    private static let margin: CGFloat = 14
+    static let contentWidth = InfoForm.width + 2 * (InfoSectionView.inset + margin)
 
     /// 창이 닫힌 뒤. 표시 관리자(`InfoWindowPresenter`)가 목록에서 지운다.
     var onClose: ((InfoWindowBase) -> Void)?
@@ -24,13 +25,13 @@ class InfoWindowBase: NSWindowController, NSWindowDelegate {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 16, right: 16)
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: Self.margin, bottom: 14, right: Self.margin)
 
         let document = TopAlignedDocumentView(content: stack)
         scrollView.documentView = document
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
+        scrollView.backgroundColor = Theme.surface
         // 고정 너비 창이라 스크롤 막대가 자리를 차지해 창이 넓어지지 않게 한다.
         scrollView.scrollerStyle = .overlay
         NSLayoutConstraint.activate([
@@ -52,7 +53,11 @@ class InfoWindowBase: NSWindowController, NSWindowDelegate {
         stack.setViews(views, in: .top)
         for view in views {
             view.translatesAutoresizingMaskIntoConstraints = false
-            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -2 * Self.margin).isActive = true
+            if let tags = view as? NSTokenField {
+                tags.bezelStyle = .roundedBezel
+                tags.backgroundColor = Theme.field
+            }
             (view as? InfoSectionView)?.onToggle = { [weak self] in self?.fitToContent() }
         }
     }

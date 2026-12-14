@@ -7,6 +7,7 @@ public final class ThemeSettingsStore {
     private static let appearanceKey = "appearance.mode"
     private static let themeKey = "appearance.theme"
     private static let materialKey = "appearance.material"
+    private static let glassKey = "appearance.glass"
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults) {
@@ -26,5 +27,17 @@ public final class ThemeSettingsStore {
     public var material: ThemeMaterial {
         get { defaults.string(forKey: Self.materialKey).flatMap(ThemeMaterial.init(rawValue:)) ?? .automatic }
         set { defaults.set(newValue.rawValue, forKey: Self.materialKey) }
+    }
+
+    public var glass: GlassAppearance {
+        get {
+            let values = defaults.dictionary(forKey: Self.glassKey)
+            return GlassAppearance(
+                transparency: values?["transparency"] as? Int ?? GlassAppearance.standard.transparency,
+                tint: values?["tint"] as? Int ?? GlassAppearance.standard.tint)
+        }
+        set {
+            defaults.set(["transparency": newValue.transparency, "tint": newValue.tint], forKey: Self.glassKey)
+        }
     }
 }

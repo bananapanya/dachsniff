@@ -17,7 +17,8 @@ final class TabDropIndicatorView: NSView {
     override var frame: NSRect {
         get { super.frame }
         set {
-            guard !isHidden, window != nil, super.frame.width > 0, newValue.size == super.frame.size, newValue != super.frame else {
+            guard ChromeMotion.isEnabled(in: self), super.frame.width > 0,
+                  newValue.size == super.frame.size, newValue != super.frame else {
                 super.frame = newValue
                 return
             }
@@ -33,7 +34,7 @@ final class TabDropIndicatorView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = Theme.accent.cgColor
+        layer?.backgroundColor = Theme.indicator.cgColor
         layer?.cornerRadius = min(bounds.width, bounds.height) / 2
     }
 

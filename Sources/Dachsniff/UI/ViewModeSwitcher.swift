@@ -63,8 +63,7 @@ final class ViewModeSwitcher: NSView {
 
     /// 고른 보기 방식을 보인다. 이미 보이던 상태에서 바뀌면 조각이 미끄러진다.
     func select(_ mode: ViewMode?) {
-        let animated = selectedMode != nil && mode != nil && window != nil && !isHidden
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let animated = selectedMode != nil
         selectedMode = mode
         for (index, button) in buttons.enumerated() {
             let isSelected = ViewModeSymbol.order[index] == mode
@@ -72,20 +71,22 @@ final class ViewModeSwitcher: NSView {
             button.setAccessibilityValue(isSelected ? 1 : 0)
         }
         guard let mode, let index = ViewModeSymbol.order.firstIndex(of: mode) else {
+            ChromeMotion.stop(pill)
             pill.isHidden = true
             return
         }
-        let target = buttonFrame(index)
         pill.isHidden = false
-        if animated, pill.frame != target {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.18
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                pill.animator().frame = target
-            }
-        } else {
-            pill.frame = target
-        }
+        ChromeMotion.place(pill, at: buttonFrame(index), animated: animated)
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        ChromeMotion.stop(pill)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        ChromeMotion.stop(pill)
     }
 
     private func buttonFrame(_ index: Int) -> NSRect {
@@ -97,9 +98,6 @@ final class ViewModeSwitcher: NSView {
         super.layout()
         for (index, button) in buttons.enumerated() {
             button.frame = buttonFrame(index)
-        }
-        if let mode = selectedMode, let index = ViewModeSymbol.order.firstIndex(of: mode) {
-            pill.frame = buttonFrame(index)
         }
     }
 

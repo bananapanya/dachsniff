@@ -17,7 +17,7 @@
 | `TearOffPlacement` | 창 밖으로 떼어 낸 창의 위치(잡은 탭이 커서 아래, 화면의 보이는 영역 안으로) |
 | `FavoritesStore` | 즐겨찾기 저장/복원 |
 | `VolumeLister`, `VolumeInfo` | 마운트된 볼륨 목록 |
-| `ColumnLayout` | 목록 컬럼 표시·순서·너비·정렬(보기 설정의 `listColumns`) |
+| `ColumnLayout` | 목록 컬럼 표시·순서·너비·정렬(보기 설정의 `listColumns`). `fittedWidths(viewport:inset:spacing:)`는 저장한 컬럼 구성을 바꾸지 않고 현재 표시할 너비를 계산한다 |
 | `ColumnLayoutStore` | 2단계의 전역 목록 컬럼 저장. 이제는 첫 실행 때 보기 기본값으로 한 번 옮겨 오는 데만 쓴다 |
 | `ViewSettings` (`ViewMode`, `Grouping`) | 폴더 하나의 보기 설정: 보기 방식, 정렬, 그룹, 아이콘·글자 크기, 미리보기, 목록 컬럼 |
 | `ViewModeStore` | 폴더별 보기 기억(`view-settings.json`): 폴더마다의 설정과 전역 기본값, 오래 쓰지 않은 기억부터 버림 |
@@ -50,7 +50,7 @@
 | `DefaultFileViewerManager` | 기본 파일 뷰어(`NSFileViewer`, 폴더 기본 앱) 등록·복원과 이전 값 기억 |
 | `SearchSettingsStore`, `IndexStatusText` | 퀵서치 제외 폴더(설정 창과 색인이 같이 쓰는 저장소 하나, 4단계 키에서 옮김), 색인 상태 문구 |
 | `WorkspaceState.lastClosedWindow` | 마지막으로 닫은 창(창이 없을 때 다시 열기, 다음 실행 때 복원) |
-| `Theme/` (`ThemeID`, `AppearanceMode`, `ThemeMaterial`, `ThemePalette`, `ThemeRole`, `RGBAColor`, `ThemeSettingsStore`) | 여덟 가지 테마와 외관(시스템·라이트·다크), 재질(자동·불투명·리퀴드 글라스), 역할별 라이트·다크 색, 대비 계산, 설정 저장(모르는 값은 기본) |
+| `Theme/` (`ThemeID`, `AppearanceMode`, `ThemeMaterial`, `GlassAppearance`, `ThemePalette`, `ThemeRole`, `RGBAColor`, `ThemeSettingsStore`) | 여덟 가지 테마와 외관, 재질, 유리의 투명도와 색 농도, 역할별 라이트·다크 색, 대비 계산, 설정 저장(모르는 값은 기본) |
 | `Sources/Dachsniff/App` | 앱 시작, 메인 메뉴 |
 | `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 마지막으로 닫은 창 다시 열기, 퀵서치·열기 요청·서버 연결의 폴더를 맨 앞 창에 열기, 해제된 볼륨을 보던 탭을 홈으로(`+Requests`), 창 사이 탭 옮기기·새 창으로 떼어 내기(`+TabTransfer`) |
 | `AppCommandRouter` | 앱 전체 명령: 열기 요청(폴더 열기·Finder에서 보기, 준비 전 요청은 모아 둠), 다시 열기(Dock·활성화·전역 단축키), 전역 단축키, 설정 창, 서버에 연결 |
@@ -86,7 +86,7 @@
 | `BrowserContentController` | 내용 영역: 지금 보기 방식의 화면 하나(옛 화면은 버림)와 오른쪽 미리보기 패널(접기·너비 조절) |
 | `FileBrowsingView`, `PaneContentView`, `ColumnNavigatingView` | 모든 보기 방식의 계약(열기·선택·Quick Look, 설정 적용, 상태를 지키는 갱신, 이름 변경), 컬럼 보기의 탐색 계약 |
 | `FileItemInteractions` | 모든 보기 방식이 같이 쓰는 끌기·놓기 판정(`FileDropPlanner`), 그 자리 이름 변경, 잘라내기 표시 |
-| `FileListViewController`, `FileListColumns` | 목록 보기: 컬럼 구성, 그룹 머리글 줄, 행 단위 갱신, 끌어 놓기(`+DragDrop`) |
+| `FileListViewController`, `FileListColumns`, `FileDateCellView` | 목록의 컬럼 구성과 가용 너비에 따른 날짜 표시, 그룹 머리글 줄, 행 단위 갱신, 끌어 놓기(`+DragDrop`) |
 | `FileCollectionController` (`IconViewController`, `GalleryViewController`) | 아이콘·갤러리 보기: 격자·필름 띠, 썸네일, 키보드, 이름 칸 위 입력란으로 이름 변경, 끌어 놓기 |
 | `ColumnViewController` (`BrowserColumn`) | 컬럼 보기: 컬럼 줄, 미리보기 컬럼, ←→, 컬럼마다 다시 읽기, 끌어 놓기·이름 변경 |
 | `PreviewPaneViewController` | 미리보기 패널: Quick Look·큰 썸네일, 정보, 폴더 크기 계산 |
@@ -105,7 +105,9 @@
 | `InfoWindowController`, `InfoSummaryWindowController`, `TagEditorPresenter`, `TagMenuSection`, `TagDotsView`, `CloudStatusBadgeView` | 정보 창·요약 창, 태그 편집, 메뉴의 태그 점 줄, 태그 점·iCloud 배지 그리기 |
 | `ConnectToServerPanelController` | 서버에 연결(⌘K) 대화상자, 최근 서버 |
 | `Settings/` (`SettingsWindowController`, `SettingsBindings.swift`의 `SearchSettingsBinding` 등) | 설정 창(⌘,): 일반(터미널, 로그인 시 실행, 기본 파일 뷰어), 모양(외관, 재질, 테마 견본 `ThemeSwatchCard`), 단축키(전역), 검색(색인 상태, 제외 폴더, 다시 만들기). `SetupAssistantWindowController`: 처음 실행 때 한 번 뜨는 "Finder 대신 쓰기" 안내 창 |
-| `Theme/` (`ThemeManager`, `Theme`, `ThemeMenu`, `ChromeSurface`, `ThemedTableRowView`, `SidebarBackgroundView`) | 앱에 하나인 테마: 외관 적용, 역할별 동적 색(`Theme.accent` 등), 바꾸면 열린 창을 모두 다시 그림, 보기 메뉴의 테마·모양·재질, 목록·컬럼·퀵서치의 선택 강조와 줄무늬, 사이드바와 단추·탭·입력란의 재질 |
+| `Theme/` (`ThemeManager`, `Theme`, `ThemeMenu`, `ChromeSurface`, `GlassTintView`, `ThemedTableRowView`, `SidebarBackgroundView`) | 테마 변경은 열린 창의 역할별 동적 색과 재질을 모두 갱신한다. `GlassSettingsControls`에서 바꾼 투명도와 색 농도는 `glassDidChangeNotification`으로 유리 바탕에만 반영한다 |
+| `ChromeMotion`, `ChromeHoverView` | 탭과 보기 방식의 선택 표시 이동, 단추와 탭의 호버 효과. 클릭 영역은 최종 위치를 따르며 동작 줄이기를 존중한다 |
+| `PanelBackground`, `PanelSection` | 설정, 정보, 보기 옵션, 파일 충돌 비교에서 공유하는 테마 바탕과 둥근 섹션 |
 
 모델이 유일한 원본이다. 사용자 동작은 `BrowserWindowController.update`로 `PaneLayout`을 바꾸고, 칸 영역은 바뀐 레이아웃과 지금 뷰를 id로 맞춰 바뀐 곳만 다시 그린다.
 

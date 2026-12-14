@@ -28,6 +28,15 @@ public struct ThemePalette: Equatable {
     public var separator: ThemeColorPair
     public var field: ThemeColorPair
 
+    /// 소형 기호는 선택 행 바탕보다 밝아야 어두운 막대 위에서도 읽힌다.
+    public var indicator: ThemeColorPair {
+        let dark = accent.dark
+        func lift(_ value: Double) -> Double { value + (1 - value) * 0.43 }
+        return ThemeColorPair(
+            light: accent.light,
+            dark: RGBAColor(red: lift(dark.red), green: lift(dark.green), blue: lift(dark.blue)))
+    }
+
     public init(
         chrome: ThemeColorPair, surface: ThemeColorPair, content: ThemeColorPair, sidebar: ThemeColorPair,
         accent: ThemeColorPair, separator: ThemeColorPair, field: ThemeColorPair

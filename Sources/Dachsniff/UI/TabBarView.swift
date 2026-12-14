@@ -27,6 +27,9 @@ final class TabBarView: NSView {
     var onDropFiles: ((_ urls: [URL], _ tabID: UUID, _ intent: TransferIntent) -> Void)?
 
     private(set) var itemViews: [TabItemView] = []
+    /// 바탕 하나만 이동한다. 글자·아이콘과 클릭 영역은 탭을 전환해도 제자리에 남는다.
+    private let selection = ChromeSurface(style: .selection)
+    private var lastSelectionID: UUID?
     private let addButton = ToolbarButton(symbol: "plus", label: "새 탭", pointSize: 11, weight: .medium, size: TabBarView.addButtonSize)
     private let layoutButton = TabMenuButton(symbol: "rectangle.split.2x1", label: "창 배치", makeMenu: TabMenuButton.layoutMenu)
     private let themeButton = TabMenuButton(symbol: "paintpalette", label: "테마와 재질", makeMenu: ThemeMenu.quickMenu)
@@ -42,6 +45,8 @@ final class TabBarView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        selection.isHidden = true
+        addSubview(selection)
         configureAddButton()
         addSubview(layoutButton)
         addSubview(themeButton)
@@ -156,8 +161,20 @@ final class TabBarView: NSView {
             width: Self.addButtonSize.width, height: Self.addButtonSize.height)
 
         // 창 크기를 바꾸는 중이거나 처음 배치할 때는 움직이지 않는다.
-        let animate = animatesNextLayout && lastLayoutSize == bounds.size && window != nil
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let canAnimate = lastLayoutSize == bounds.size && ChromeMotion.isEnabled(in: self)
+        let animate = animatesNextLayout && canAnimate
+        let selected = itemViews.firstIndex { $0.isSelectedTab }
+        let selectedFrame = selected.map { TabItemView.selectionRect(in: frames[$0]) } ?? .zero
+        let selectedID = selected.map { itemViews[$0].tabID }
+        let movesWithTab = animate && selectedID == lastSelectionID
+        selection.isHidden = selected == nil
+        if !canAnimate || animatesNextLayout { ChromeMotion.stop(selection) }
+        if !movesWithTab {
+            let slide = canAnimate && !animatesNextLayout && lastSelectionID != nil && selectedID != lastSelectionID
+                && fileDropTab == nil && TabItemView.draggingItem == nil
+            ChromeMotion.place(selection, at: selectedFrame, animated: slide)
+        }
+        lastSelectionID = selectedID
         let appearing = appearingViews
         animatesNextLayout = false
         appearingViews = []
@@ -178,7 +195,8 @@ final class TabBarView: NSView {
         }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Self.animationDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.75, 0.22, 1)
+            if movesWithTab { selection.animator().frame = selectedFrame }
             for (view, frame) in zip(itemViews, frames) {
                 view.animator().frame = frame
                 view.animator().alphaValue = 1
@@ -231,6 +249,7 @@ final class TabBarView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        ChromeMotion.stop(selection)
         needsLayout = true
     }
 }

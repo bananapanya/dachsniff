@@ -15,6 +15,10 @@ enum Theme {
     static var sidebar: NSColor { ThemeManager.shared.color(.sidebar) }
     /// 활성 탭, 놓기 표시, 선택 강조. 탭 끌어 놓기의 놓을 자리 표시도 이 색을 쓴다.
     static var accent: NSColor { ThemeManager.shared.color(.accent) }
+    /// 작은 아이콘, 포커스 표시, 활성 칸 표시에 쓴다.
+    static let indicator = dynamic("theme.indicator") { isDark, palette in
+        palette.map { NSColor($0.indicator.color(isDark: isDark)) } ?? .controlAccentColor
+    }
     /// 구분선.
     static var separator: NSColor { ThemeManager.shared.color(.separator) }
     /// 경로 바 같은 입력란 바탕.

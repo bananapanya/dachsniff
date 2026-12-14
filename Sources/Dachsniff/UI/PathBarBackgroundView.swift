@@ -26,7 +26,7 @@ final class PathBarBackgroundView: NSView {
     override func updateLayer() {
         layer?.cornerRadius = surface.cornerRadius
         layer?.borderWidth = isEditing ? 2 : 0
-        layer?.borderColor = isEditing ? Theme.accent.cgColor : nil
+        layer?.borderColor = isEditing ? Theme.indicator.cgColor : nil
     }
 
     override func mouseDown(with event: NSEvent) {

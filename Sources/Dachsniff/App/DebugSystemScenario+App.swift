@@ -71,11 +71,44 @@ extension DebugSystemScenario {
             self.after(0.4) {
                 DebugSnapshot.log("  설정 탭: \(window.window?.title ?? "")")
                 self.capture(names[tab], window: window.window)
+                if tab == 1, let panel = window.window, ThemeManager.shared.usesGlassMaterial {
+                    self.checkGlassControls(in: panel)
+                }
                 tab += 1
                 next()
             }
         }
         next()
+    }
+
+    /// 실제 조절기와 복원 단추를 거쳐 스냅샷 전용 설정과 미리보기가 함께 바뀌는지 확인한다.
+    private func checkGlassControls(in panel: NSWindow) {
+        func control(_ id: String, in view: NSView?) -> NSControl? {
+            guard let view else { return nil }
+            if view.identifier?.rawValue == id { return view as? NSControl }
+            for child in view.subviews {
+                if let found = control(id, in: child) { return found }
+            }
+            return nil
+        }
+        let manager = ThemeManager.shared
+        let original = manager.glass
+        defer { manager.glass = original }
+        guard let transparency = control("glass.transparency", in: panel.contentView) as? NSSlider,
+              let tint = control("glass.tint", in: panel.contentView) as? NSSlider,
+              let reset = control("glass.reset", in: panel.contentView) as? NSButton else {
+            return DebugSnapshot.log("  유리 조절기 없음")
+        }
+        for (slider, value) in [(transparency, 15), (tint, 85)] {
+            slider.integerValue = value
+            slider.sendAction(slider.action, to: slider.target)
+        }
+        let saved = ThemeSettingsStore(defaults: AppStorage.defaults).glass
+        DebugSnapshot.log("  유리 조절 저장: \(saved == GlassAppearance(transparency: 15, tint: 85))")
+        capture("glass-controls", window: panel)
+        capture("glass-tinted")
+        reset.performClick(nil)
+        DebugSnapshot.log("  유리 기본값 복원: \(manager.glass == .standard && !reset.isEnabled)")
     }
 
     /// 스냅샷 전용 저장소에서 색과 재질을 따로 바꾼 뒤 원래 조합으로 돌린다.

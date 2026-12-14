@@ -70,6 +70,7 @@ extension FileListViewController: NSTableViewDelegate {
         if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
             return reused
         }
+        if column == .modified || column == .created { return FileDateCellView(identifier: identifier) }
         return FileCellFactory.makeCell(
             identifier: identifier,
             hasIcon: column == .name,
@@ -79,8 +80,13 @@ extension FileListViewController: NSTableViewDelegate {
     }
 
     private func configure(_ cell: NSTableCellView, column: ListColumn, item: FileItem) {
-        cell.textField?.stringValue = formatter.text(for: column, item)
-        cell.textField?.font = listFont
+        if let dateCell = cell as? FileDateCellView {
+            let date = column == .modified ? item.modifiedAt : item.createdAt
+            dateCell.show(formatter.dateLabels(for: date), font: listFont)
+        } else {
+            cell.textField?.stringValue = formatter.text(for: column, item)
+            cell.textField?.font = listFont
+        }
         if column == .name {
             // 아이콘은 백그라운드에서 읽는다(멈추는 항목이 있다). 늦으면 종류 아이콘을 그리고 읽히면 `refreshDecorations`로 바꾼다.
             cell.imageView?.image = MetadataLookup.icons.icon(for: item)

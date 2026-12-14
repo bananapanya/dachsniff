@@ -11,6 +11,8 @@ final class ThemeManager: NSObject {
 
     /// 외관이나 테마가 바뀐 뒤 보낸다.
     static let didChangeNotification = Notification.Name("local.dachsniff.ThemeManager.didChange")
+    /// 슬라이더 조작은 유리 바탕에만 알린다. 파일 목록과 아이콘을 매번 다시 그리지 않는다.
+    static let glassDidChangeNotification = Notification.Name("local.dachsniff.ThemeManager.glassDidChange")
 
     private var accessibilityObservation: NotificationObservation?
     private let store: ThemeSettingsStore
@@ -21,6 +23,7 @@ final class ThemeManager: NSObject {
         self.store = store
         themeID = store.themeID
         material = store.material
+        glass = store.glass
         palette = themeID.palette
         super.init()
         accessibilityObservation = NotificationObservation(
@@ -65,6 +68,14 @@ final class ThemeManager: NSObject {
 
     var usesGlassMaterial: Bool {
         material.usesLiquid(for: themeID, reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+    }
+
+    var glass: GlassAppearance {
+        didSet {
+            guard glass != oldValue else { return }
+            store.glass = glass
+            NotificationCenter.default.post(name: Self.glassDidChangeNotification, object: self)
+        }
     }
 
     var usesTranslucentSidebar: Bool {

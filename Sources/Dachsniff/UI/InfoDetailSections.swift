@@ -12,7 +12,7 @@ final class InfoMoreSection: NSStackView {
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
-        grid = InfoForm.grid([("다운로드한 곳:", whereFromField), ("원본:", targetField)])
+        grid = InfoForm.grid([("다운로드한 곳", whereFromField), ("원본", targetField)])
         addArrangedSubview(grid)
     }
 
@@ -40,7 +40,7 @@ final class InfoMoreSection: NSStackView {
 final class InfoNameSection: NSStackView {
     var onExtensionHiddenChange: ((Bool) -> Void)?
 
-    private let nameField = NSTextField(string: "")
+    private let nameField = NSTextField(labelWithString: "")
     private lazy var hideExtensionBox = InfoForm.checkbox("확장자 가리기", target: self, action: #selector(toggled))
 
     init() {
@@ -84,14 +84,19 @@ final class InfoCommentSection: NSScrollView, NSTextViewDelegate {
 
     init() {
         super.init(frame: .zero)
-        borderType = .bezelBorder
+        borderType = .noBorder
+        Theme.roundContent(self)
+        layer?.cornerRadius = 8
+        backgroundColor = Theme.surface
+        textView.backgroundColor = Theme.surface
+        textView.textColor = .textColor
         hasVerticalScroller = true
         autohidesScrollers = true
         textView.font = InfoForm.font
         textView.isRichText = false
         textView.allowsUndo = true
         textView.delegate = self
-        textView.textContainerInset = NSSize(width: 2, height: 3)
+        textView.textContainerInset = NSSize(width: 4, height: 6)
         textView.isVerticallyResizable = true
         textView.autoresizingMask = [.width]
         textView.textContainer?.widthTracksTextView = true

@@ -12,6 +12,18 @@ struct FileItemFormatter {
         return formatter
     }()
 
+    private let compactDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        return formatter
+    }()
+
+    private let monthDay: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("Md")
+        return formatter
+    }()
+
     private let sizeFormatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
@@ -37,6 +49,11 @@ struct FileItemFormatter {
     func created(_ item: FileItem) -> String {
         guard let date = item.createdAt else { return Self.placeholder }
         return dateFormatter.string(from: date)
+    }
+
+    func dateLabels(for date: Date?) -> [String] {
+        guard let date else { return [Self.placeholder] }
+        return [dateFormatter, compactDate, monthDay].map { $0.string(from: date) }
     }
 
     func size(_ item: FileItem) -> String {

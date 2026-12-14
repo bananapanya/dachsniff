@@ -7,6 +7,7 @@ final class ViewOptionsControls: NSObject {
     var onUseAsDefaults: (() -> Void)?
     var onResetFolder: (() -> Void)?
 
+    private static let sectionWidth: CGFloat = 296
     private static let sortKeys: [(SortKey, String)] = [
         (.name, "이름"), (.kind, "종류"), (.modified, "수정일"), (.created, "생성일"), (.size, "크기"),
     ]
@@ -41,12 +42,19 @@ final class ViewOptionsControls: NSObject {
             textSizePopup.addItem(withTitle: "\(size)pt")
             textSizePopup.lastItem?.tag = size
         }
+        sortPopup.setAccessibilityLabel("정렬 기준")
+        orderPopup.setAccessibilityLabel("순서")
+        groupPopup.setAccessibilityLabel("그룹")
+        textSizePopup.setAccessibilityLabel("텍스트 크기")
+        iconSlider.setAccessibilityLabel("아이콘 크기")
         iconSlider.minValue = ViewSettings.iconSizeRange.lowerBound
         iconSlider.maxValue = ViewSettings.iconSizeRange.upperBound
         iconSlider.isContinuous = true
         iconSlider.widthAnchor.constraint(greaterThanOrEqualToConstant: 130).isActive = true
         iconValueLabel.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         iconValueLabel.textColor = .secondaryLabelColor
+        iconValueLabel.alignment = .right
+        iconValueLabel.widthAnchor.constraint(equalToConstant: 40).isActive = true
         columnChecks = ListColumn.allCases.filter { !$0.isRequired }.map { column in
             (column, NSButton(checkboxWithTitle: column.title, target: nil, action: nil))
         }
@@ -62,75 +70,85 @@ final class ViewOptionsControls: NSObject {
     /// 보기 방식에 맞는 내용 뷰를 새로 만든다. 조절기 객체는 재사용한다.
     func build(for mode: ViewMode) -> NSView {
         var rows: [[NSView]] = [
-            [label("정렬 기준:"), sortPopup],
-            [label("순서:"), orderPopup],
+            [label("정렬 기준"), sortPopup],
+            [label("순서"), orderPopup],
         ]
         if mode == .list || mode == .icon {
-            rows.append([label("그룹:"), groupPopup])
+            rows.append([label("그룹"), groupPopup])
         }
         // 갤러리의 필름 띠는 크기가 정해져 있어 아이콘 보기에서만 크기를 고른다.
         if mode == .icon {
             let sliderRow = NSStackView(views: [iconSlider, iconValueLabel])
             sliderRow.spacing = 6
-            rows.append([label("아이콘 크기:"), sliderRow])
+            rows.append([label("아이콘 크기"), sliderRow])
         }
         if mode != .gallery {
-            rows.append([label("텍스트 크기:"), textSizePopup])
+            rows.append([label("텍스트 크기"), textSizePopup])
         }
         let grid = NSGridView(views: rows)
-        grid.rowSpacing = 8
-        grid.columnSpacing = 8
-        grid.column(at: 0).xPlacement = .trailing
+        grid.rowSpacing = 9
+        grid.columnSpacing = 10
+        grid.column(at: 0).width = 82
+        grid.column(at: 1).xPlacement = .fill
         grid.rowAlignment = .firstBaseline
-
-        var sections: [NSView] = [title(for: mode), grid]
-        if mode == .list {
-            let header = label("표시할 컬럼:")
-            header.alignment = .left
-            let checks = NSStackView(views: columnChecks.map(\.1))
-            checks.orientation = .vertical
-            checks.alignment = .leading
-            checks.spacing = 4
-            checks.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 0)
-            sections += [separator(), header, checks]
-        }
+        grid.widthAnchor.constraint(equalToConstant: Self.sectionWidth - 24).isActive = true
         previewCheck.title = mode == .column ? "미리보기 컬럼 표시" : "미리보기 표시"
-        sections += [separator(), previewCheck, separator(), buttons()]
+        var sections: [NSView] = [title(for: mode), PanelSection.group([grid, previewCheck], spacing: 12)]
+        if mode == .list { sections.append(columnSection()) }
+        sections.append(buttons())
 
         let stack = NSStackView(views: sections)
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 18, bottom: 16, right: 18)
-        for section in sections where section is NSBox {
-            section.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36).isActive = true
+        stack.spacing = 12
+        for section in sections {
+            section.widthAnchor.constraint(equalToConstant: Self.sectionWidth).isActive = true
         }
-        stack.widthAnchor.constraint(greaterThanOrEqualToConstant: 280).isActive = true
-        return stack
+        let background = PanelBackground()
+        background.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 14),
+            stack.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -14),
+            stack.topAnchor.constraint(equalTo: background.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -14),
+        ])
+        return background
     }
 
-    private func title(for mode: ViewMode) -> NSTextField {
+    private func columnSection() -> NSView {
+        let header = NSTextField(labelWithString: "표시할 컬럼")
+        header.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+        let checks = columnChecks.map(\.1)
+        let rows = stride(from: 0, to: checks.count, by: 2).map { index in
+            Array(checks[index..<min(index + 2, checks.count)])
+        }
+        let grid = NSGridView(views: rows)
+        grid.rowSpacing = 8
+        grid.column(at: 0).width = 130
+        return PanelSection.group([header, grid])
+    }
+
+    private func title(for mode: ViewMode) -> NSView {
         let field = NSTextField(labelWithString: "\(mode.title) 보기")
-        field.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        return field
+        field.font = .systemFont(ofSize: 14, weight: .semibold)
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: ViewModeSymbol.name(mode), accessibilityDescription: nil)
+        icon.contentTintColor = Theme.indicator
+        icon.setAccessibilityElement(false)
+        let row = NSStackView(views: [icon, field])
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 0)
+        return row
     }
 
     private func label(_ text: String) -> NSTextField {
-        let field = NSTextField(labelWithString: text)
-        field.alignment = .right
-        return field
-    }
-
-    private func separator() -> NSBox {
-        let box = NSBox()
-        box.boxType = .separator
-        return box
+        NSTextField(labelWithString: text)
     }
 
     private func buttons() -> NSView {
         let useDefaults = NSButton(title: "기본값으로 사용", target: self, action: #selector(useAsDefaults))
         let reset = NSButton(title: "이 폴더 초기화", target: self, action: #selector(resetFolder))
         let row = NSStackView(views: [useDefaults, reset])
+        row.distribution = .fillEqually
         row.spacing = 8
         return row
     }

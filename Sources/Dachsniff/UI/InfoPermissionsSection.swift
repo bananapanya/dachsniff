@@ -34,15 +34,17 @@ final class InfoPermissionsSection: NSStackView {
             rows.append([name, popup])
         }
         let grid = NSGridView(views: rows)
-        grid.rowSpacing = 4
+        grid.rowSpacing = 6
         grid.columnSpacing = 8
         grid.rowAlignment = .firstBaseline
-        grid.column(at: 0).width = 110
+        grid.column(at: 0).width = 142
+        grid.column(at: 1).xPlacement = .fill
+        grid.widthAnchor.constraint(equalToConstant: InfoForm.width).isActive = true
         addArrangedSubview(grid)
 
         note.font = InfoForm.font
         note.textColor = .secondaryLabelColor
-        note.preferredMaxLayoutWidth = InfoForm.labelWidth + InfoForm.valueWidth
+        note.preferredMaxLayoutWidth = InfoForm.width
         addArrangedSubview(note)
     }
 

@@ -4,7 +4,7 @@ import DachsniffCore
 /// 5단계 보기 부품(컬럼 보기, 미리보기 패널, 보기 옵션, 경로 자동완성)을 탐색 창에 붙이기 전에 따로 찍는 스냅샷.
 ///
 /// `DACHSNIFF_SNAPSHOT=/tmp/s5.png DACHSNIFF_SNAPSHOT_SCENARIO=stage5-views`로 실행하면 임시 폴더 트리를 만들고
-/// `s5-columns.png`, `s5-preview.png`, `s5-options.png`, `s5-completion.png`를 저장한 뒤 트리를 지우고 종료한다.
+/// `s5-columns.png`, `s5-preview.png`, `s5-options.png`, `s5-completion.png`, `s5-conflict.png`를 저장한 뒤 트리를 지우고 종료한다.
 /// `DACHSNIFF_SNAPSHOT_APPEARANCE`, `DACHSNIFF_SNAPSHOT_DELAY`(기본 2.5초)를 따른다.
 ///
 /// 앱 시작 코드에서 스냅샷 분기 맨 앞에 `if DebugComponentSnapshot.runIfRequested() { return }`를 불러야 동작한다.
@@ -152,6 +152,21 @@ private final class Stage5SnapshotRunner {
         save(render([windows[1].contentView]), "preview")
         save(render(optionPanels.compactMap { $0.window?.contentView?.superview }), "options")
         save(renderCompletion(), "completion")
+        captureConflict()
+    }
+
+    /// 실제 충돌을 만들거나 응답을 받지 않고 비교 화면과 표준 단추의 배치를 확인한다.
+    private func captureConflict() {
+        let date = Date(timeIntervalSince1970: 1_797_200_000)
+        let model = ConflictPromptModel(
+            kind: .copy,
+            source: .init(url: fixture.cover, isDirectory: false, size: 850_000, modified: date),
+            existing: .init(url: fixture.project.appendingPathComponent(fixture.cover.lastPathComponent),
+                            isDirectory: false, size: 2_300_000, modified: date.addingTimeInterval(-86400)),
+            canMerge: false, canReplace: true)
+        let (alert, _) = ConflictDialogPresenter.makeAlert(for: model)
+        alert.layout()
+        save(render([alert.window.contentView?.superview]), "conflict")
     }
 
     /// 자동완성 키 동작을 실제 필드 편집기로 확인한다. 강조 후보에서 Tab, 새로 입력한 뒤 ↓ → Esc → ↓ → Return.
@@ -206,11 +221,11 @@ private final class Stage5SnapshotRunner {
             base.draw(in: contentRect.offsetBy(dx: -union.minX, dy: -union.minY))
             // 창 서버가 섞는 메뉴 배경(vibrancy)은 캐시에 그려지지 않아 비슷한 색을 먼저 깐다.
             let popupRect = popupWindow.frame.offsetBy(dx: -union.minX, dy: -union.minY)
-            resolved(.controlBackgroundColor).setFill()
-            NSBezierPath(roundedRect: popupRect, xRadius: 7, yRadius: 7).fill()
-            resolved(.separatorColor).setStroke()
-            NSBezierPath(roundedRect: popupRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7).stroke()
-            NSBezierPath(roundedRect: popupRect, xRadius: 7, yRadius: 7).addClip()
+            let radius = PathCompletionPopup.cornerRadius
+            let shape = NSBezierPath(roundedRect: popupRect, xRadius: radius, yRadius: radius)
+            resolved(Theme.surface).setFill()
+            shape.fill()
+            shape.addClip()
             popup.draw(in: popupRect)
         }
     }
@@ -227,7 +242,9 @@ private final class Stage5SnapshotRunner {
             NSRect(origin: .zero, size: size).fill()
             var x: CGFloat = 0
             for (rep, partSize) in parts {
-                rep.draw(in: NSRect(x: x, y: size.height - partSize.height, width: partSize.width, height: partSize.height))
+                let frame = NSRect(x: x, y: size.height - partSize.height, width: partSize.width, height: partSize.height)
+                rep.draw(in: frame, from: NSRect(origin: .zero, size: rep.size), operation: .sourceOver,
+                         fraction: 1, respectFlipped: false, hints: nil)
                 x += partSize.width + gap
             }
         }

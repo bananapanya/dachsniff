@@ -138,12 +138,6 @@ class SidebarItemCell: NSTableCellView {
         return symbols
     }()
 
-    private static let symbolColor = Theme.dynamic("theme.sidebarSymbol") { isDark, palette in
-        guard let palette else { return .controlAccentColor }
-        let color = NSColor(palette.accent.color(isDark: isDark))
-        return isDark ? color.blended(withFraction: 0.4, of: .white) ?? color : color
-    }
-
     func showIcon(for item: SidebarItem) {
         let symbol: String?
         switch item.kind {
@@ -161,7 +155,7 @@ class SidebarItemCell: NSTableCellView {
     }
 
     private func updateTint() {
-        let tint = backgroundStyle == .emphasized ? NSColor.alternateSelectedControlTextColor : Self.symbolColor
+        let tint = backgroundStyle == .emphasized ? NSColor.alternateSelectedControlTextColor : Theme.indicator
         imageView?.contentTintColor = imageView?.image?.isTemplate == true ? tint : nil
     }
 }

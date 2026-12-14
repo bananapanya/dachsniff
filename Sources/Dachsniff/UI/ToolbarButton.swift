@@ -13,23 +13,29 @@ class ToolbarButton: NSButton {
     static var groupedRadius: CGFloat { ThemeManager.shared.usesGlassMaterial ? 13 : 9 }
 
     var shape: Shape = .rounded(6) {
-        didSet { needsDisplay = true }
+        didSet { needsDisplay = true; hover.needsDisplay = true }
     }
     var showsAccentBackground = false {
         didSet { needsDisplay = true }
     }
     /// 바탕 없이 기호만 진하게 보일지(보기 방식 무리에서 고른 칸은 바탕을 무리가 그린다).
     var suppressesBackground = false {
-        didSet { needsDisplay = true }
+        didSet {
+            guard suppressesBackground != oldValue else { return }
+            updateHover(animated: false)
+            needsDisplay = true
+        }
     }
     /// 고정 크기. 자동 레이아웃과 직접 배치 모두 이 크기를 쓴다.
     var fixedSize: NSSize {
         didSet { invalidateIntrinsicContentSize() }
     }
 
+    private let hover = ChromeHoverView()
     private(set) var isHovered = false {
         didSet {
             guard isHovered != oldValue else { return }
+            updateHover(animated: !isHidden)
             needsDisplay = true
             onHoverChange?(isHovered)
         }
@@ -55,6 +61,9 @@ class ToolbarButton: NSButton {
         (cell as? NSButtonCell)?.showsStateBy = []
         toolTip = label
         setAccessibilityLabel(label)
+        hover.frame = bounds
+        hover.shape = { [weak self] in self?.backgroundPath }
+        addSubview(hover)
     }
 
     @available(*, unavailable)
@@ -70,11 +79,11 @@ class ToolbarButton: NSButton {
     override var intrinsicContentSize: NSSize { fixedSize }
 
     override var isEnabled: Bool {
-        didSet { if isEnabled != oldValue { needsDisplay = true } }
-    }
-
-    override var isHidden: Bool {
-        didSet { if isHidden { isHovered = false } }
+        didSet {
+            guard isEnabled != oldValue else { return }
+            updateHover(animated: false)
+            needsDisplay = true
+        }
     }
 
     var glyphOpacity: CGFloat {
@@ -83,6 +92,10 @@ class ToolbarButton: NSButton {
             return 1
         }
         return 0.74
+    }
+
+    private func updateHover(animated: Bool) {
+        ChromeMotion.showHover(hover, visible: isHovered && isEnabled && !suppressesBackground, animated: animated)
     }
 
     // MARK: - 그리기
@@ -99,8 +112,8 @@ class ToolbarButton: NSButton {
             Theme.selection.setFill()
             backgroundPath.fill()
         }
-        if !suppressesBackground, isEnabled, isHighlighted || isHovered {
-            (isHighlighted ? Theme.pressed : Theme.hover).setFill()
+        if !suppressesBackground, isEnabled, isHighlighted {
+            Theme.pressed.setFill()
             backgroundPath.fill()
         }
         // 반투명 팔레트 색은 기호 마스크에도 적용되므로 불투명 색을 쓰고 마지막에 한 번만 흐린다.
@@ -135,6 +148,7 @@ class ToolbarButton: NSButton {
 
     override func highlight(_ flag: Bool) {
         super.highlight(flag)
+        hover.isHidden = flag
         needsDisplay = true
     }
 
@@ -154,8 +168,15 @@ class ToolbarButton: NSButton {
         isHovered = false
     }
 
+    override func viewDidHide() {
+        super.viewDidHide()
+        isHovered = false
+        updateHover(animated: false)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         isHovered = false
+        updateHover(animated: false)
     }
 }

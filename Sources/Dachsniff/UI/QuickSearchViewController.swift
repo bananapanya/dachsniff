@@ -51,7 +51,7 @@ final class QuickSearchViewController: NSViewController {
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
         icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 18, weight: .medium)
-        icon.contentTintColor = Theme.accent
+        icon.contentTintColor = Theme.indicator
 
         field.font = .systemFont(ofSize: 21, weight: .regular)
         field.placeholderString = "파일 이름 검색"

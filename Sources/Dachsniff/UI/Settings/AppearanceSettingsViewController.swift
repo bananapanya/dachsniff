@@ -9,6 +9,7 @@ final class AppearanceSettingsViewController: NSViewController {
     private let materialControl = NSSegmentedControl(
         labels: ThemeMaterial.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
     private let materialNote = SettingsUI.note("")
+    private lazy var glass = GlassSettingsControls(appearance: appearance)
     private let cards = ThemeID.allCases.map(ThemeSwatchCard.init(themeID:))
     private var observation: NotificationObservation?
 
@@ -39,11 +40,13 @@ final class AppearanceSettingsViewController: NSViewController {
             row("재질", symbol: "square.3.layers.3d", control: materialControl),
         ])
         let heading = SettingsUI.heading("테마")
-        let stack = NSStackView(views: [modes, materialNote, heading, themeGrid()])
+        let glassSection = glass.makeSection()
+        let stack = NSStackView(views: [modes, materialNote, glassSection, heading, themeGrid()])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
-        stack.setCustomSpacing(20, after: materialNote)
+        stack.setCustomSpacing(14, after: materialNote)
+        stack.setCustomSpacing(18, after: glassSection)
 
         view = SettingsUI.container(stack, width: 520)
         refresh()
@@ -100,6 +103,7 @@ final class AppearanceSettingsViewController: NSViewController {
         modeControl.selectedSegment = AppearanceMode.allCases.firstIndex(of: appearance.appearanceMode) ?? 0
         materialControl.selectedSegment = ThemeMaterial.allCases.firstIndex(of: appearance.material) ?? 0
         materialNote.stringValue = materialDescription
+        glass.refresh()
         for card in cards {
             card.isChosen = card.themeID == appearance.themeID
         }
@@ -113,14 +117,14 @@ final class AppearanceSettingsViewController: NSViewController {
         }
         if liquid {
             if #available(macOS 26, *) {
-                return "도구 막대에 리퀴드 글라스를 적용하고 사이드바를 반투명하게 표시합니다."
+                return "탭, 도구 막대, 사이드바와 퀵서치에 바로 반영됩니다."
             }
             return "이 버전의 macOS에서는 반투명한 흐림 효과를 사용합니다."
         }
         if appearance.material == .automatic {
-            return "자동을 선택하면 각 테마의 기본 재질을 사용합니다."
+            return "테마의 기본 재질을 사용합니다. 유리 효과를 조절하려면 리퀴드 글라스를 선택하세요."
         }
-        return "창 뒤가 비치지 않도록 테마의 바탕색을 그대로 사용합니다."
+        return "테마의 바탕색을 사용합니다. 유리 효과를 조절하려면 리퀴드 글라스를 선택하세요."
     }
 
     @objc private func modeChanged(_ sender: NSSegmentedControl) {
