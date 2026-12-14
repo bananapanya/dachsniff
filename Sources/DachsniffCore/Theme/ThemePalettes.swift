@@ -47,13 +47,13 @@ extension ThemePalette {
 
     /// 빈티지 레트로. 빛바랜 종이와 청록색 패널, 벽돌색 강조.
     public static let vintage = ThemePalette(
-        chrome: ThemeColorPair(light: 0xE9D3A9, dark: 0x211B19),
-        surface: ThemeColorPair(light: 0xF6E8C8, dark: 0x332921),
-        content: ThemeColorPair(light: 0xFFF7E1, dark: 0x29231E),
-        sidebar: ThemeColorPair(light: 0xC7DDD1, dark: 0x1C302C),
-        accent: ThemeColorPair(light: 0x9E472E, dark: 0xB55E41),
-        separator: ThemeColorPair(light: 0xBDA67D, dark: 0x66523E),
-        field: ThemeColorPair(light: 0xFFFBEF, dark: 0x201B17))
+        chrome: ThemeColorPair(light: 0xECE0C9, dark: 0x211C1A),
+        surface: ThemeColorPair(light: 0xF8F0DF, dark: 0x302721),
+        content: ThemeColorPair(light: 0xFFFBF2, dark: 0x26211D),
+        sidebar: ThemeColorPair(light: 0xDCE9E0, dark: 0x1D2E2B),
+        accent: ThemeColorPair(light: 0xA24B32, dark: 0xB55E41),
+        separator: ThemeColorPair(light: 0xDECFB6, dark: 0x483E34),
+        field: ThemeColorPair(light: 0xFFFEFA, dark: 0x201B17))
 
     /// 아이리스. 연보라와 자두색 바탕에 보랏빛 강조.
     public static let iris = ThemePalette(
@@ -62,7 +62,7 @@ extension ThemePalette {
         content: ThemeColorPair(light: 0xFFFAFF, dark: 0x261C2E),
         sidebar: ThemeColorPair(light: 0xEDE0F3, dark: 0x302036),
         accent: ThemeColorPair(light: 0x7A488E, dark: 0x9662AB),
-        separator: ThemeColorPair(light: 0xC9B6D4, dark: 0x54405E),
+        separator: ThemeColorPair(light: 0xDBCAE4, dark: 0x4C3B57),
         field: ThemeColorPair(light: 0xFFFCFF, dark: 0x201727))
 
     /// 글라스. 유백색·남청색 팔레트는 투명도 감소 시에도 그대로 쓴다.
@@ -72,6 +72,6 @@ extension ThemePalette {
         content: ThemeColorPair(light: 0xF8FCFF, dark: 0x172433),
         sidebar: ThemeColorPair(light: 0xD7E9F8, dark: 0x1C2D42),
         accent: ThemeColorPair(light: 0x136CAC, dark: 0x367AB0),
-        separator: ThemeColorPair(light: 0xB0C9D6, dark: 0x445A70),
+        separator: ThemeColorPair(light: 0xC5D9E6, dark: 0x374A5F),
         field: ThemeColorPair(light: 0xFBFEFF, dark: 0x18293A))
 }

@@ -19,28 +19,28 @@ final class HotKeySettingsViewController: NSViewController {
 
     override func loadView() {
         let rows = HotKeyAction.allCases.map { row(for: $0) }
-        let intro = SettingsUI.note("어느 앱에서든 누르면 Dachsniff가 반응합니다. 칸을 누른 뒤 원하는 키 조합을 누르세요. ⌫는 지우기, Esc는 취소입니다.")
+        let intro = SettingsUI.note("다른 앱에서도 사용할 단축키를 지정합니다. 단추를 클릭하고 키 조합을 누르세요. ⌫로 지우고 Esc로 취소할 수 있습니다.")
         let footer = SettingsUI.note("다른 앱이나 시스템이 이미 쓰는 조합은 등록되지 않습니다.")
 
-        let stack = NSStackView(views: [intro] + rows + [footer])
+        let stack = NSStackView(views: [SettingsUI.heading("전역 단축키"), intro, SettingsUI.section(rows), footer])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 14
+        stack.spacing = 10
         view = SettingsUI.container(stack, width: 520)
         preferredContentSize = view.fittingSize
     }
 
     private func row(for action: HotKeyAction) -> NSView {
         let label = NSTextField(labelWithString: action.title)
-        label.alignment = .right
-        label.widthAnchor.constraint(equalToConstant: 120).isActive = true
 
         let recorder = KeyRecorderView()
+        recorder.setAccessibilityLabel("\(action.title) 단축키")
         recorder.combination = hotKeys.combination(for: action)
         recorder.onCommit = { [weak self] combination in self?.commit(combination, for: action) ?? false }
         recorders[action] = recorder
 
         let clear = NSButton(title: "지우기", target: self, action: #selector(clear(_:)))
+        clear.setAccessibilityLabel("\(action.title) 단축키 지우기")
         clear.bezelStyle = .rounded
         clear.identifier = NSUserInterfaceItemIdentifier(action.rawValue)
 
@@ -49,9 +49,7 @@ final class HotKeySettingsViewController: NSViewController {
         message.isHidden = true
         messageLabels[action] = message
 
-        let line = NSStackView(views: [label, recorder, clear])
-        line.spacing = 10
-        line.alignment = .firstBaseline
+        let line = SettingsUI.row(label, trailing: NSStackView(views: [recorder, clear]))
         let column = NSStackView(views: [line, message])
         column.orientation = .vertical
         column.alignment = .leading

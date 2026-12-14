@@ -24,8 +24,8 @@ extension FileCollectionController: NSCollectionViewDataSource {
         _ collectionView: NSCollectionView, viewForSupplementaryElementOfKind kind: NSCollectionView.SupplementaryElementKind,
         at indexPath: IndexPath
     ) -> NSView {
-        let view = collectionView.makeSupplementaryView(ofKind: kind, withIdentifier: IconSectionHeaderView.identifier, for: indexPath)
-        if let header = view as? IconSectionHeaderView, sections.indices.contains(indexPath.section) {
+        let view = collectionView.makeSupplementaryView(ofKind: kind, withIdentifier: FileSectionHeaderView.reuseID, for: indexPath)
+        if let header = view as? FileSectionHeaderView, sections.indices.contains(indexPath.section) {
             let section = sections[indexPath.section]
             header.configure(title: section.title, count: section.items.count)
         }

@@ -168,6 +168,7 @@ final class BrowserViewController: NSViewController {
         }
 
         let contentView = content.view
+        Theme.roundContent(contentView)
         for subview in [header, contentView, statusBar] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
@@ -178,8 +179,8 @@ final class BrowserViewController: NSViewController {
             header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
             contentView.topAnchor.constraint(equalTo: header.bottomAnchor),
-            contentView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            contentView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            contentView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            contentView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
 
             statusBar.topAnchor.constraint(equalTo: contentView.bottomAnchor),
             statusBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),

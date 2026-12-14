@@ -27,7 +27,7 @@ public enum ListColumn: String, Codable, CaseIterable {
 
     public var defaultWidth: Double {
         switch self {
-        case .name: return 420
+        case .name: return 392
         case .modified, .created: return 170
         case .size: return 90
         case .kind: return 160

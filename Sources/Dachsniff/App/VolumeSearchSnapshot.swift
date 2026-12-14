@@ -33,7 +33,6 @@ final class VolumeSearchSnapshot {
     let backup: VolumeInfo
 
     static func run(to output: URL) {
-        NSApp.appearance = DebugSnapshot.appearance
         let runner = VolumeSearchSnapshot(output: output)
         current = runner
         runner.start()

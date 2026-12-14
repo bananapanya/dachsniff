@@ -9,32 +9,52 @@ import Foundation
         let store = ThemeSettingsStore(defaults: scratch.defaults)
         #expect(store.appearanceMode == .system)
         #expect(store.themeID == .system)
+        #expect(store.material == .automatic)
     }
 
     @Test func roundTripsAcrossInstances() {
         let store = ThemeSettingsStore(defaults: scratch.defaults)
         store.appearanceMode = .dark
         store.themeID = .dachs
+        store.material = .liquid
 
         let reloaded = ThemeSettingsStore(defaults: scratch.defaults)
         #expect(reloaded.appearanceMode == .dark)
         #expect(reloaded.themeID == .dachs)
+        #expect(reloaded.material == .liquid)
 
         reloaded.themeID = .frost
         reloaded.appearanceMode = .light
         #expect(store.themeID == .frost)
         #expect(store.appearanceMode == .light)
+        #expect(store.material == .liquid)
+        reloaded.material = .solid
+        #expect(store.themeID == .frost)
+        #expect(store.material == .solid)
     }
 
     @Test func unknownStoredValuesFallBackToDefaults() {
         scratch.defaults.set("sepia", forKey: "appearance.theme")
         scratch.defaults.set("dim", forKey: "appearance.mode")
+        scratch.defaults.set("unknown", forKey: "appearance.material")
         let store = ThemeSettingsStore(defaults: scratch.defaults)
         #expect(store.themeID == .system)
         #expect(store.appearanceMode == .system)
+        #expect(store.material == .automatic)
 
         scratch.defaults.set(42, forKey: "appearance.theme")
         #expect(store.themeID == .system)
+    }
+
+    @Test func materialRespectsThemeDefaultsAndAccessibility() {
+        for id in ThemeID.allCases {
+            #expect(ThemeMaterial.automatic.usesLiquid(for: id, reduceTransparency: false) == (id == .glass))
+            #expect(ThemeMaterial.liquid.usesLiquid(for: id, reduceTransparency: false))
+            #expect(!ThemeMaterial.solid.usesLiquid(for: id, reduceTransparency: false))
+            for material in ThemeMaterial.allCases {
+                #expect(!material.usesLiquid(for: id, reduceTransparency: true))
+            }
+        }
     }
 }
 

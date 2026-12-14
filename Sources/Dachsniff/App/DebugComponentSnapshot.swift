@@ -18,7 +18,6 @@ enum DebugComponentSnapshot {
         guard let output = DebugSnapshot.outputURL, environment["DACHSNIFF_SNAPSHOT_SCENARIO"] == scenarioName else {
             return false
         }
-        NSApp.appearance = DebugSnapshot.appearance
         let delay = environment["DACHSNIFF_SNAPSHOT_DELAY"].flatMap(TimeInterval.init) ?? 2.5
         do {
             let runner = try Stage5SnapshotRunner(output: output, delay: delay)

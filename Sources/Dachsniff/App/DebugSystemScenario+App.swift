@@ -7,6 +7,7 @@ extension DebugSystemScenario {
     func appSteps() -> [Step] {
         [
             ("설정 창: 실제 연결의 상태(읽기만)", { done in self.settings(done) }),
+            ("열린 창에서 메뉴로 테마와 재질 전환", { done in self.switchMaterial(done) }),
             ("Finder 대신 쓰기 안내 창: 실제 연결(읽기만)과 가짜 연결(다 끝난 상태)", { done in self.setupAssistant(done) }),
             ("Dachsniff에 관하여", { done in
                 let before = Set(NSApp.windows.map(ObjectIdentifier.init))
@@ -55,7 +56,7 @@ extension DebugSystemScenario {
         }
         let search = environment.search
         DebugSnapshot.log("  검색: \(search.indexStatusText), 제외 폴더 \(search.excludedFolders.count)개")
-        DebugSnapshot.log("  모양: \(environment.appearance.appearanceMode.title), 테마 \(environment.appearance.themeID.title)")
+        DebugSnapshot.log("  모양: \(environment.appearance.appearanceMode.title), 테마 \(environment.appearance.themeID.title), 재질 \(environment.appearance.material.title)")
 
         let window = router.settingsController
         window.show()
@@ -77,7 +78,40 @@ extension DebugSystemScenario {
         next()
     }
 
-    /// 처음 실행 때만 뜨는지(두 번째는 뜨지 않음), 실제 상태로 그린 창, 단추를 누른 뒤의 가짜 상태로 그린 창.
+    /// 스냅샷 전용 저장소에서 색과 재질을 따로 바꾼 뒤 원래 조합으로 돌린다.
+    private func switchMaterial(_ done: @escaping () -> Void) {
+        let manager = ThemeManager.shared
+        let original = (manager.themeID, manager.material)
+        let quick = ThemeMenu.quickMenu()
+        let view = NSApp.mainMenu?.items.compactMap(\.submenu).first { $0.title == "보기" }
+        let material = view?.item(withTitle: "재질")?.submenu
+        let theme: ThemeID = original.0 == .vintage ? .iris : .vintage
+
+        func select(_ value: String, in menu: NSMenu?) {
+            guard let menu, let entry = menu.items.first(where: { $0.representedObject as? String == value }),
+                  let action = entry.action else {
+                DebugSnapshot.log("  메뉴 항목 없음: \(value)")
+                return
+            }
+            let sent = NSApp.sendAction(action, to: entry.target, from: entry)
+            menu.update()
+            DebugSnapshot.log("  \(entry.title) 선택: \(sent), 체크: \(entry.state == .on)")
+        }
+        select(theme.rawValue, in: quick)
+        select(ThemeMaterial.liquid.rawValue, in: material)
+        after(0.3) {
+            self.capture("liquid")
+            select(ThemeMaterial.solid.rawValue, in: material)
+            self.after(0.3) {
+                self.capture("solid")
+                select(original.0.rawValue, in: quick)
+                select(original.1.rawValue, in: material)
+                done()
+            }
+        }
+    }
+
+    /// 처음 실행 때만 뜨는지(두 번째는 뜨지 않음), 실제 상태로 그린 창, 단추를 누르기 전에 보이는 상태.
     /// 실제 연결의 단추는 누르지 않는다(시스템 설정을 바꾸거나 시스템 설정 앱을 열기 때문).
     private func setupAssistant(_ done: @escaping () -> Void) {
         guard let router = Self.router else { return done() }

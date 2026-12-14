@@ -58,46 +58,31 @@ final class GeneralSettingsViewController: NSViewController {
         setupButton.action = #selector(openSetupAssistant(_:))
         setupButton.isHidden = showSetupAssistant == nil
         [loginSettingsButton, registerButton, restoreButton, updateButton, setupButton].forEach { $0.bezelStyle = .rounded }
-        viewerStatus.preferredMaxLayoutWidth = 340
-        loginNote.preferredMaxLayoutWidth = 340
-        updateNote.preferredMaxLayoutWidth = 340
+        terminalPopUp.setAccessibilityLabel("터미널 앱")
+        terminalPopUp.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
 
-        let loginColumn = column([loginCheckbox, loginNote, loginSettingsButton])
+        let terminalRow = SettingsUI.row(SettingsUI.heading("터미널 앱"), trailing: terminalPopUp)
+        let startup = SettingsUI.section([terminalRow, loginCheckbox, loginNote, loginSettingsButton], spacing: 6)
+        startup.setCustomSpacing(12, after: terminalRow)
+
+        let viewerNote = SettingsUI.note("일부 앱의 ‘Finder에서 보기’와 데스크탑 아이콘은 계속 Finder가 담당합니다.")
+        for label in [viewerStatus, viewerNote, loginNote, updateNote] {
+            label.preferredMaxLayoutWidth = SettingsUI.sectionWidth
+        }
+        let viewerTitle = SettingsUI.row(SettingsUI.heading("기본 파일 뷰어"), trailing: setupButton)
         let viewerButtons = NSStackView(views: [registerButton, restoreButton])
-        viewerButtons.orientation = .vertical
-        viewerButtons.alignment = .leading
-        let viewerNote = SettingsUI.note("일부 앱의 \"Finder에서 보기\"는 Dachsniff로 넘어오지 않습니다. 데스크탑 아이콘은 계속 Finder가 담당합니다.")
-        viewerNote.preferredMaxLayoutWidth = 340
-        let viewerColumn = column([viewerStatus, viewerButtons, viewerNote])
+        let viewer = SettingsUI.section([viewerTitle, viewerStatus, viewerButtons, viewerNote], spacing: 9)
 
-        let grid = NSGridView(views: [
-            [label("터미널 앱:"), terminalPopUp],
-            [label("로그인 시 실행:"), loginColumn],
-            [label("기본 파일 뷰어:"), viewerColumn],
-            [label("업데이트:"), column([updateCheckbox, updateNote, updateButton])],
-            [NSGridCell.emptyContentView, setupButton],
-        ])
-        grid.rowSpacing = 20
-        grid.columnSpacing = 12
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 1).width = 340
-        for index in 0..<grid.numberOfRows { grid.row(at: index).rowAlignment = .firstBaseline }
-        grid.row(at: 3).isHidden = updates == nil
-
-        view = SettingsUI.container(grid, width: 520)
-        preferredContentSize = view.fittingSize
-    }
-
-    private func label(_ text: String) -> NSTextField {
-        NSTextField(labelWithString: text)
-    }
-
-    private func column(_ views: [NSView]) -> NSStackView {
-        let stack = NSStackView(views: views)
+        let stack = NSStackView(views: [startup, viewer])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 6
-        return stack
+        stack.spacing = 12
+        if updates != nil {
+            let title = SettingsUI.row(SettingsUI.heading("업데이트"), trailing: updateButton)
+            stack.addArrangedSubview(SettingsUI.section([title, updateCheckbox, updateNote], spacing: 7))
+        }
+        view = SettingsUI.container(stack, width: 520)
+        preferredContentSize = view.fittingSize
     }
 
     override func viewWillAppear() {

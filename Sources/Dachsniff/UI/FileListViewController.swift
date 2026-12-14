@@ -140,11 +140,14 @@ final class FileListViewController: NSViewController, PaneContentView {
     private func configureTable() {
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.headerView = FileTableHeaderView()
         columns.apply(viewSettings.listColumns, sort: (viewSettings.sortKey, viewSettings.sortAscending))
         columns.onUserChange = { [weak self] layout in
             self?.userChangedLayout(layout)
         }
-        tableView.style = .fullWidth
+        tableView.style = .inset
+        tableView.backgroundColor = Theme.content
+        tableView.intercellSpacing = NSSize(width: 8, height: tableView.intercellSpacing.height)
         tableView.rowHeight = Self.rowHeight(forTextSize: viewSettings.textSize)
         tableView.allowsMultipleSelection = true
         tableView.usesAlternatingRowBackgroundColors = true

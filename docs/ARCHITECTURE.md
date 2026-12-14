@@ -50,7 +50,7 @@
 | `DefaultFileViewerManager` | 기본 파일 뷰어(`NSFileViewer`, 폴더 기본 앱) 등록·복원과 이전 값 기억 |
 | `SearchSettingsStore`, `IndexStatusText` | 퀵서치 제외 폴더(설정 창과 색인이 같이 쓰는 저장소 하나, 4단계 키에서 옮김), 색인 상태 문구 |
 | `WorkspaceState.lastClosedWindow` | 마지막으로 닫은 창(창이 없을 때 다시 열기, 다음 실행 때 복원) |
-| `Theme/` (`ThemeID`, `AppearanceMode`, `ThemePalette`, `ThemeRole`, `RGBAColor`, `ThemeSettingsStore`) | 여덟 가지 테마와 외관(시스템·라이트·다크), 역할별 라이트·다크 색, 대비 계산, 설정 저장(모르는 값은 기본) |
+| `Theme/` (`ThemeID`, `AppearanceMode`, `ThemeMaterial`, `ThemePalette`, `ThemeRole`, `RGBAColor`, `ThemeSettingsStore`) | 여덟 가지 테마와 외관(시스템·라이트·다크), 재질(자동·불투명·리퀴드 글라스), 역할별 라이트·다크 색, 대비 계산, 설정 저장(모르는 값은 기본) |
 | `Sources/Dachsniff/App` | 앱 시작, 메인 메뉴 |
 | `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 마지막으로 닫은 창 다시 열기, 퀵서치·열기 요청·서버 연결의 폴더를 맨 앞 창에 열기, 해제된 볼륨을 보던 탭을 홈으로(`+Requests`), 창 사이 탭 옮기기·새 창으로 떼어 내기(`+TabTransfer`) |
 | `AppCommandRouter` | 앱 전체 명령: 열기 요청(폴더 열기·Finder에서 보기, 준비 전 요청은 모아 둠), 다시 열기(Dock·활성화·전역 단축키), 전역 단축키, 설정 창, 서버에 연결 |
@@ -77,7 +77,7 @@
 | `PaneSplitView` | 분할 노드 하나. 비율대로 배치, 구분선 끌기를 모델에 알림 |
 | `PaneViewController` | 칸 하나: 탭 막대 + 선택된 탭의 탐색 화면 |
 | `PaneContentDropView`, `PaneDropOverlayView` | 칸 내용 영역: 끌어 온 탭의 놓을 자리 표시(반투명 강조색, 흐려지며 나타나고 자리 사이를 미끄러짐)와 받기. 탭 형식만 받고 파일 끌기는 안쪽 화면이 받는다 |
-| `TabBarView`, `TabItemView` (`+Drag`), `TabShape`, `TabDropIndicatorView` | 탭 막대와 탭: 선택, 닫기, 문맥 메뉴, 끌어서 순서 바꾸기·다른 칸·다른 창으로 옮기기. 선택된 탭은 둥근 모양으로 아래 줄과 이어지고, 칸이 여럿이면 활성 칸에 강조색 띠, 탭 추가·닫기·순서 바꾸기와 놓을 자리 표시는 짧게 움직인다 |
+| `TabBarView`, `TabItemView` (`+Drag`), `TabMenuButton`, `TabDropIndicatorView` | 탭 막대와 탭: 선택, 닫기, 문맥 메뉴, 끌어서 순서 바꾸기·다른 칸·다른 창으로 옮기기. 탭 막대에서 창 배치와 테마를 바꾸고, 칸이 여럿이면 활성 칸의 탭에 점을 표시한다. 탭 추가·닫기·순서 바꾸기와 놓을 자리 표시는 짧게 움직인다 |
 | `TabDragSession` | 받는 곳 없이 끝난 탭 끌기: 탐색 창 밖이면 새 창으로 떼어 내기(Esc 취소는 무시) |
 | `BrowserViewController` | 탐색 화면 하나(경로 바 + 보기 방식 화면 + 상태). 탭 하나가 이 컨트롤러 하나. 화면과는 `PaneContentView`로만 이야기한다 |
 | `BrowserViewController+ViewMode`, `+ViewMenu`, `+Loading` | 보기 방식 전환·폴더별 보기 기억 적용, 보기 메뉴 명령과 검사, 폴더 읽기와 실시간 갱신 |
@@ -104,8 +104,8 @@
 | `SidebarViewController` (`+Menu`, `+Tags`) | 사이드바 문맥 메뉴와 꺼내기 단추, "태그" 묶음(색 태그 + 사용자 태그) |
 | `InfoWindowController`, `InfoSummaryWindowController`, `TagEditorPresenter`, `TagMenuSection`, `TagDotsView`, `CloudStatusBadgeView` | 정보 창·요약 창, 태그 편집, 메뉴의 태그 점 줄, 태그 점·iCloud 배지 그리기 |
 | `ConnectToServerPanelController` | 서버에 연결(⌘K) 대화상자, 최근 서버 |
-| `Settings/` (`SettingsWindowController`, `SettingsBindings.swift`의 `SearchSettingsBinding` 등) | 설정 창(⌘,): 일반(터미널, 로그인 시 실행, 기본 파일 뷰어), 모양(외관, 테마 견본 `ThemeSwatchCard`), 단축키(전역), 검색(색인 상태, 제외 폴더, 다시 만들기). `SetupAssistantWindowController`: 처음 실행 때 한 번 뜨는 "Finder 대신 쓰기" 안내 창 |
-| `Theme/` (`ThemeManager`, `Theme`, `ThemeMenu`, `ThemedTableRowView`, `SidebarBackgroundView`) | 앱에 하나인 테마: 외관 적용, 역할별 동적 색(`Theme.accent` 등), 바꾸면 열린 창을 모두 다시 그림, 보기 메뉴의 테마·모양, 목록·컬럼의 선택 강조와 줄무늬, 사이드바 재질과 바탕색 |
+| `Settings/` (`SettingsWindowController`, `SettingsBindings.swift`의 `SearchSettingsBinding` 등) | 설정 창(⌘,): 일반(터미널, 로그인 시 실행, 기본 파일 뷰어), 모양(외관, 재질, 테마 견본 `ThemeSwatchCard`), 단축키(전역), 검색(색인 상태, 제외 폴더, 다시 만들기). `SetupAssistantWindowController`: 처음 실행 때 한 번 뜨는 "Finder 대신 쓰기" 안내 창 |
+| `Theme/` (`ThemeManager`, `Theme`, `ThemeMenu`, `ChromeSurface`, `ThemedTableRowView`, `SidebarBackgroundView`) | 앱에 하나인 테마: 외관 적용, 역할별 동적 색(`Theme.accent` 등), 바꾸면 열린 창을 모두 다시 그림, 보기 메뉴의 테마·모양·재질, 목록·컬럼·퀵서치의 선택 강조와 줄무늬, 사이드바와 단추·탭·입력란의 재질 |
 
 모델이 유일한 원본이다. 사용자 동작은 `BrowserWindowController.update`로 `PaneLayout`을 바꾸고, 칸 영역은 바뀐 레이아웃과 지금 뷰를 id로 맞춰 바뀐 곳만 다시 그린다.
 

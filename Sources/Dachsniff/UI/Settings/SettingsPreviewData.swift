@@ -31,6 +31,7 @@ enum SettingsPreviewData {
 
     final class FakeAppearance: AppearanceSettingsControlling {
         var appearanceMode = AppearanceMode.system
+        var material = ThemeMaterial.automatic
         var themeID = ThemeID.dachs
     }
 

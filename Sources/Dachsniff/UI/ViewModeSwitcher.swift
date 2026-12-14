@@ -21,8 +21,7 @@ enum ViewModeSymbol {
 
 /// 위쪽 줄의 보기 방식 단추 넷. 옅은 홈 안에서 고른 칸이 떠 있는 조각으로 보이고, 바꾸면 조각이 미끄러진다.
 final class ViewModeSwitcher: NSView {
-    private static let segmentSize = NSSize(width: 28, height: 22)
-    private static let padding: CGFloat = 2
+    private static let segmentSize = NSSize(width: 30, height: 26)
 
     var onSelect: ((ViewMode) -> Void)?
 
@@ -32,8 +31,9 @@ final class ViewModeSwitcher: NSView {
 
     override init(frame frameRect: NSRect) {
         buttons = ViewModeSymbol.order.map { mode in
-            let button = ToolbarButton(symbol: ViewModeSymbol.name(mode), label: "\(mode.title) 보기", pointSize: 12, size: Self.segmentSize)
-            button.shape = .rounded(5)
+            let button = ToolbarButton(symbol: ViewModeSymbol.name(mode), label: "\(mode.title) 보기",
+                                       pointSize: 12, weight: .medium, size: Self.segmentSize)
+            button.shape = .grouped
             button.toolTip = ViewModeSymbol.tooltip(mode)
             button.setAccessibilityRole(.radioButton)
             return button
@@ -58,25 +58,24 @@ final class ViewModeSwitcher: NSView {
     }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: Self.segmentSize.width * CGFloat(buttons.count) + Self.padding * 2,
-               height: Self.segmentSize.height + Self.padding * 2)
+        NSSize(width: Self.segmentSize.width * CGFloat(buttons.count), height: Self.segmentSize.height)
     }
 
     /// 고른 보기 방식을 보인다. 이미 보이던 상태에서 바뀌면 조각이 미끄러진다.
     func select(_ mode: ViewMode?) {
-        let animated = selectedMode != nil && mode != nil && window != nil
+        let animated = selectedMode != nil && mode != nil && window != nil && !isHidden
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         selectedMode = mode
         for (index, button) in buttons.enumerated() {
             let isSelected = ViewModeSymbol.order[index] == mode
             button.suppressesBackground = isSelected
-            button.normalTint = isSelected ? .labelColor : .secondaryLabelColor
             button.setAccessibilityValue(isSelected ? 1 : 0)
         }
         guard let mode, let index = ViewModeSymbol.order.firstIndex(of: mode) else {
             pill.isHidden = true
             return
         }
-        let target = pillFrame(index)
+        let target = buttonFrame(index)
         pill.isHidden = false
         if animated, pill.frame != target {
             NSAnimationContext.runAnimationGroup { context in
@@ -89,12 +88,8 @@ final class ViewModeSwitcher: NSView {
         }
     }
 
-    private func pillFrame(_ index: Int) -> NSRect {
-        buttonFrame(index)
-    }
-
     private func buttonFrame(_ index: Int) -> NSRect {
-        NSRect(x: Self.padding + CGFloat(index) * Self.segmentSize.width, y: Self.padding,
+        NSRect(x: CGFloat(index) * Self.segmentSize.width, y: 0,
                width: Self.segmentSize.width, height: Self.segmentSize.height)
     }
 
@@ -104,13 +99,8 @@ final class ViewModeSwitcher: NSView {
             button.frame = buttonFrame(index)
         }
         if let mode = selectedMode, let index = ViewModeSymbol.order.firstIndex(of: mode) {
-            pill.frame = pillFrame(index)
+            pill.frame = buttonFrame(index)
         }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        Theme.track.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).fill()
     }
 
     @objc private func segmentClicked(_ sender: ToolbarButton) {
@@ -137,14 +127,18 @@ private final class RaisedPillView: NSView {
     override func updateLayer() {
         guard let layer else { return }
         let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        layer.cornerRadius = 5
-        layer.backgroundColor = Theme.raised.cgColor
+        layer.cornerRadius = ToolbarButton.groupedRadius
+        layer.cornerCurve = .continuous
+        if ThemeManager.shared.usesGlassMaterial {
+            // 유리 위에서는 밝은 바탕끼리 겹쳐 선택이 흐려지지 않게 강조색을 옅게 얹는다.
+            layer.backgroundColor = Theme.accent.withAlphaComponent(isDark ? 0.4 : 0.18).cgColor
+        } else {
+            layer.backgroundColor = Theme.raised.cgColor
+        }
         layer.shadowColor = NSColor.black.cgColor
-        layer.shadowOpacity = isDark ? 0 : 0.16
+        layer.shadowOpacity = isDark ? 0 : 0.12
         layer.shadowRadius = 1.5
         layer.shadowOffset = CGSize(width: 0, height: -0.5)
-        layer.borderWidth = isDark ? 0 : 0.5
-        layer.borderColor = NSColor.black.withAlphaComponent(0.06).cgColor
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -158,6 +152,7 @@ final class ViewModeMenuButton: ToolbarButton {
     init() {
         super.init(symbol: ViewModeSymbol.name(.list), label: "보기 방식", pointSize: 12, size: NSSize(width: 38, height: 26))
         imageOffset = -5
+        shape = .grouped
         target = self
         action = #selector(showMenu(_:))
         setAccessibilityRole(.popUpButton)
@@ -185,7 +180,7 @@ final class ViewModeMenuButton: ToolbarButton {
         chevron.lineWidth = 1.3
         chevron.lineCapStyle = .round
         chevron.lineJoinStyle = .round
-        (contentTintColor ?? .secondaryLabelColor).setStroke()
+        NSColor.textColor.withAlphaComponent(glyphOpacity).setStroke()
         chevron.stroke()
     }
 

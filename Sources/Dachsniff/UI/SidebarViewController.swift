@@ -120,6 +120,7 @@ final class SidebarViewController: NSViewController {
         outlineView.outlineTableColumn = column
         outlineView.headerView = nil
         outlineView.style = .sourceList
+        outlineView.selectionHighlightStyle = .none
         outlineView.rowSizeStyle = .default
         outlineView.floatsGroupRows = false
         outlineView.indentationPerLevel = 0
@@ -232,12 +233,23 @@ final class SidebarViewController: NSViewController {
 extension SidebarViewController: NSOutlineViewDelegate {
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let item = item as? SidebarItem else { return nil }
-        let cell = item.isGroup ? dequeueHeaderCell() : item.ejectableVolume != nil ? dequeueEjectableCell() : dequeueItemCell()
+        if item.isGroup {
+            let cell = outlineView.makeView(withIdentifier: SidebarCellFactory.headerIdentifier, owner: self) as? SidebarHeaderCell
+                ?? SidebarCellFactory.makeHeaderCell()
+            cell.heading.stringValue = item.title
+            return cell
+        }
+        let cell = item.ejectableVolume != nil ? dequeueEjectableCell() : dequeueItemCell()
         cell.textField?.stringValue = item.title
-        cell.imageView?.image = item.icon
+        cell.showIcon(for: item)
         cell.alphaValue = item.isMissing ? 0.45 : 1
         cell.toolTip = item.toolTip
         return cell
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+        guard let item = item as? SidebarItem, !item.isGroup else { return nil }
+        return SidebarRowView()
     }
 
     func outlineView(_ outlineView: NSOutlineView, isGroupItem item: Any) -> Bool {
@@ -271,12 +283,7 @@ extension SidebarViewController: NSOutlineViewDelegate {
 
     private static let mouseEvents: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .leftMouseDragged]
 
-    private func dequeueHeaderCell() -> NSTableCellView {
-        outlineView.makeView(withIdentifier: SidebarCellFactory.headerIdentifier, owner: self) as? NSTableCellView
-            ?? SidebarCellFactory.makeHeaderCell()
-    }
-
-    private func dequeueEjectableCell() -> NSTableCellView {
+    private func dequeueEjectableCell() -> SidebarEjectableCell {
         let cell = outlineView.makeView(withIdentifier: SidebarCellFactory.ejectableIdentifier, owner: self) as? SidebarEjectableCell
             ?? SidebarCellFactory.makeEjectableCell()
         cell.ejectButton.target = self
@@ -284,8 +291,8 @@ extension SidebarViewController: NSOutlineViewDelegate {
         return cell
     }
 
-    private func dequeueItemCell() -> NSTableCellView {
-        outlineView.makeView(withIdentifier: SidebarCellFactory.itemIdentifier, owner: self) as? NSTableCellView
+    private func dequeueItemCell() -> SidebarItemCell {
+        outlineView.makeView(withIdentifier: SidebarCellFactory.itemIdentifier, owner: self) as? SidebarItemCell
             ?? SidebarCellFactory.makeItemCell()
     }
 }

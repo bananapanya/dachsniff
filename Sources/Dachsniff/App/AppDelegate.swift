@@ -46,12 +46,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if let snapshotURL = DebugSnapshot.outputURL {
+            ThemeManager.shared.appearanceMode = DebugSnapshot.appearanceMode
+            if let theme = DebugSnapshot.theme { ThemeManager.shared.themeID = theme }
+            if let material = DebugSnapshot.material { ThemeManager.shared.material = material }
             if QuickSearchSnapshot.isRequested { QuickSearchSnapshot.run(to: snapshotURL); return }
             if VolumeSearchSnapshot.isRequested { VolumeSearchSnapshot.run(to: snapshotURL); return }
             // 스냅샷 모드: 저장된 작업 공간을 읽지도 쓰지도 않는다. 앱을 앞으로 가져오지 않고 찍은 뒤 종료한다.
             // 색인은 검색 시나리오만, 그 시나리오의 임시 폴더만 한다(사용자의 디스크를 색인하지 않는다).
-            NSApp.appearance = DebugSnapshot.appearance
-            if let theme = DebugSnapshot.theme { ThemeManager.shared.themeID = theme }
             // 보기 부품을 따로 찍는 개발용 스냅샷(창 하나에 부품만 띄운다).
             if DebugComponentSnapshot.runIfRequested() { return }
             if ViewModeSnapshot.runIfRequested(output: snapshotURL) { return }

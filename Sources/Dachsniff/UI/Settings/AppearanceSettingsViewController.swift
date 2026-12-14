@@ -1,12 +1,14 @@
 import AppKit
 import DachsniffCore
 
-/// "모양" 탭: 외관(시스템·라이트·다크)과 테마 견본. 고르면 열린 창이 모두 바로 바뀐다.
-/// 보기 메뉴의 "테마"·"모양"으로 바꿔도 이 탭이 따라간다(`ThemeManager.didChangeNotification`).
+/// 보기 메뉴에서 외관·재질·테마를 바꾸어도 선택 상태와 견본을 함께 갱신한다.
 final class AppearanceSettingsViewController: NSViewController {
     private let appearance: AppearanceSettingsControlling
     private let modeControl = NSSegmentedControl(
         labels: AppearanceMode.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
+    private let materialControl = NSSegmentedControl(
+        labels: ThemeMaterial.allCases.map(\.title), trackingMode: .selectOne, target: nil, action: nil)
+    private let materialNote = SettingsUI.note("")
     private let cards = ThemeID.allCases.map(ThemeSwatchCard.init(themeID:))
     private var observation: NotificationObservation?
 
@@ -25,16 +27,44 @@ final class AppearanceSettingsViewController: NSViewController {
     override func loadView() {
         modeControl.target = self
         modeControl.action = #selector(modeChanged(_:))
-        modeControl.setAccessibilityLabel("모양")
+        materialControl.target = self
+        materialControl.action = #selector(materialChanged(_:))
         for card in cards {
             card.target = self
             card.action = #selector(themeChosen(_:))
         }
 
-        let modeRow = NSStackView(views: [NSTextField(labelWithString: "모양:"), modeControl])
-        modeRow.spacing = 10
-        let modeNote = SettingsUI.note("시스템을 고르면 macOS의 라이트·다크 설정을 따릅니다.")
+        let modes = SettingsUI.section([
+            row("모양", symbol: "circle.lefthalf.filled", control: modeControl),
+            row("재질", symbol: "square.3.layers.3d", control: materialControl),
+        ])
+        let heading = SettingsUI.heading("테마")
+        let stack = NSStackView(views: [modes, materialNote, heading, themeGrid()])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.setCustomSpacing(20, after: materialNote)
 
+        view = SettingsUI.container(stack, width: 520)
+        refresh()
+        preferredContentSize = view.fittingSize
+    }
+
+    private func row(_ title: String, symbol: String, control: NSSegmentedControl) -> NSView {
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        icon.contentTintColor = .secondaryLabelColor
+        icon.setAccessibilityElement(false)
+        icon.widthAnchor.constraint(equalToConstant: 18).isActive = true
+        control.segmentDistribution = .fillEqually
+        control.widthAnchor.constraint(equalToConstant: 294).isActive = true
+        control.setAccessibilityLabel(title)
+
+        let label = NSStackView(views: [icon, NSTextField(labelWithString: title)])
+        return SettingsUI.row(label, trailing: control)
+    }
+
+    private func themeGrid() -> NSView {
         let grid = NSStackView()
         grid.orientation = .vertical
         grid.alignment = .leading
@@ -42,21 +72,13 @@ final class AppearanceSettingsViewController: NSViewController {
         let columns = 4
         for start in stride(from: 0, to: cards.count, by: columns) {
             let row = NSStackView(views: Array(cards[start..<min(start + columns, cards.count)]))
-            row.spacing = 12
+            row.spacing = 8
             grid.addArrangedSubview(row)
         }
         grid.setAccessibilityElement(true)
         grid.setAccessibilityRole(.radioGroup)
         grid.setAccessibilityLabel("테마")
-
-        let stack = NSStackView(views: [modeRow, modeNote, NSTextField(labelWithString: "테마"), grid])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
-        stack.setCustomSpacing(20, after: modeNote)
-
-        view = SettingsUI.container(stack, width: 520)
-        preferredContentSize = view.fittingSize
+        return grid
     }
 
     override func viewWillAppear() {
@@ -76,16 +98,40 @@ final class AppearanceSettingsViewController: NSViewController {
 
     private func refresh() {
         modeControl.selectedSegment = AppearanceMode.allCases.firstIndex(of: appearance.appearanceMode) ?? 0
+        materialControl.selectedSegment = ThemeMaterial.allCases.firstIndex(of: appearance.material) ?? 0
+        materialNote.stringValue = materialDescription
         for card in cards {
             card.isChosen = card.themeID == appearance.themeID
-            // 외관을 바꾸면 견본도 라이트·다크로 다시 그린다.
-            card.needsDisplay = true
         }
+    }
+
+    private var materialDescription: String {
+        let liquid = appearance.material.usesLiquid(for: appearance.themeID, reduceTransparency: false)
+        let systemSidebar = appearance.material == .automatic && appearance.themeID == .system
+        if (liquid || systemSidebar) && NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            return "macOS에서 ‘투명도 감소’가 켜져 있어 불투명하게 표시됩니다."
+        }
+        if liquid {
+            if #available(macOS 26, *) {
+                return "도구 막대에 리퀴드 글라스를 적용하고 사이드바를 반투명하게 표시합니다."
+            }
+            return "이 버전의 macOS에서는 반투명한 흐림 효과를 사용합니다."
+        }
+        if appearance.material == .automatic {
+            return "자동을 선택하면 각 테마의 기본 재질을 사용합니다."
+        }
+        return "창 뒤가 비치지 않도록 테마의 바탕색을 그대로 사용합니다."
     }
 
     @objc private func modeChanged(_ sender: NSSegmentedControl) {
         guard AppearanceMode.allCases.indices.contains(sender.selectedSegment) else { return }
         appearance.appearanceMode = AppearanceMode.allCases[sender.selectedSegment]
+        refresh()
+    }
+
+    @objc private func materialChanged(_ sender: NSSegmentedControl) {
+        guard ThemeMaterial.allCases.indices.contains(sender.selectedSegment) else { return }
+        appearance.material = ThemeMaterial.allCases[sender.selectedSegment]
         refresh()
     }
 

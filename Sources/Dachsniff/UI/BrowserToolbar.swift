@@ -56,8 +56,7 @@ final class BrowserToolbar: NSObject {
 
     /// 검색 막대가 떠 있는 동안 검색 단추를 강조색으로 그린다.
     func setSearchActive(_ active: Bool) {
-        searchButton.normalTint = active ? Theme.accent : .secondaryLabelColor
-        searchButton.hoverTint = active ? Theme.accent : .labelColor
+        searchButton.showsAccentBackground = active
         searchButton.setAccessibilityValue(active ? "열림" : nil)
     }
 
@@ -70,7 +69,9 @@ final class BrowserToolbar: NSObject {
     // MARK: - 내부
 
     private static func button(symbol: String, label: String, target: AnyObject, action: Selector) -> ToolbarButton {
-        let button = ToolbarButton(symbol: symbol, label: label, pointSize: 13, weight: .medium)
+        let button = ToolbarButton(symbol: symbol, label: label, pointSize: 13, weight: .medium,
+                                   size: NSSize(width: 30, height: 26))
+        button.shape = .grouped
         button.target = target
         button.action = action
         return button

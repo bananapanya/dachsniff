@@ -30,7 +30,6 @@ enum QuickSearchSnapshot {
     }
 
     static func run(to url: URL) {
-        NSApp.appearance = DebugSnapshot.appearance
         let service = SearchIndexService()
         let controller = QuickSearchWindowController(service: service)
         retained = (service, controller)

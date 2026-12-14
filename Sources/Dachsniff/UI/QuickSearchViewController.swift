@@ -50,11 +50,12 @@ final class QuickSearchViewController: NSViewController {
 
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
-        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 20, weight: .regular)
-        icon.contentTintColor = .secondaryLabelColor
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+        icon.contentTintColor = Theme.accent
 
-        field.font = .systemFont(ofSize: 24, weight: .light)
+        field.font = .systemFont(ofSize: 21, weight: .regular)
         field.placeholderString = "파일 이름 검색"
+        field.setAccessibilityLabel("파일 이름 검색")
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -67,20 +68,30 @@ final class QuickSearchViewController: NSViewController {
         let header = NSStackView(views: [icon, field])
         header.orientation = .horizontal
         header.spacing = 10
-        header.edgeInsets = NSEdgeInsets(top: 18, left: 18, bottom: 10, right: 18)
+        header.edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
+        let surface = ChromeSurface(style: .field)
+        surface.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(surface)
 
-        let stack = NSStackView(views: [header, filterBar, separator(), results, separator(), statusBar])
+        let stack = NSStackView(views: [header, filterBar, results, statusBar])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 0
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 10, bottom: 0, right: 10)
         stack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(stack)
         for view in stack.arrangedSubviews {
-            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -20).isActive = true
         }
+        Theme.roundContent(results)
         results.setContentHuggingPriority(.init(1), for: .vertical)
         results.setContentCompressionResistancePriority(.init(1), for: .vertical)
         NSLayoutConstraint.activate([
+            header.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            surface.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            surface.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            surface.topAnchor.constraint(equalTo: header.topAnchor),
+            surface.bottomAnchor.constraint(equalTo: header.bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             stack.topAnchor.constraint(equalTo: root.topAnchor),
@@ -96,12 +107,6 @@ final class QuickSearchViewController: NSViewController {
         results.onSelectionChange = { [weak self] in self?.previewService.refresh() }
         previewService.urlsProvider = { [weak self] in self?.results.selectedHits.map(\.url) ?? [] }
         previewService.keyHandler = { [weak self] event in self?.handlePreviewKey(event) ?? false }
-    }
-
-    private func separator() -> NSView {
-        let box = NSBox()
-        box.boxType = .separator
-        return box
     }
 
     /// 창을 띄울 때. 필드에 포커스를 주고 지난 검색어를 모두 선택해 바로 새로 칠 수 있게 하며, 결과를 새로 고친다.
@@ -224,7 +229,7 @@ private final class QuickSearchBackgroundView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        layer?.backgroundColor = Theme.surface.cgColor
     }
 }
 

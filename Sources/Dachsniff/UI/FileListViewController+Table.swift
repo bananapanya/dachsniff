@@ -73,7 +73,8 @@ extension FileListViewController: NSTableViewDelegate {
         return FileCellFactory.makeCell(
             identifier: identifier,
             hasIcon: column == .name,
-            alignment: column == .size ? .right : .left
+            alignment: column == .size ? .right : .left,
+            trailingInset: column == .size ? 10 : 2
         )
     }
 
@@ -111,12 +112,9 @@ extension FileListViewController: NSTableViewDelegate {
     }
 
     private func headerCell(for section: ItemSection) -> NSView {
-        let identifier = NSUserInterfaceItemIdentifier("groupHeader")
-        let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView
-            ?? FileCellFactory.makeCell(identifier: identifier, hasIcon: false, alignment: .left)
-        cell.textField?.font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize)
-        cell.textField?.textColor = .secondaryLabelColor
-        cell.textField?.stringValue = "\(section.title)  \(section.items.count)개"
-        return cell
+        let header = tableView.makeView(withIdentifier: FileSectionHeaderView.reuseID, owner: self) as? FileSectionHeaderView
+            ?? FileSectionHeaderView(frame: .zero)
+        header.configure(title: section.title, count: section.items.count)
+        return header
     }
 }

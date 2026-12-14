@@ -4,7 +4,7 @@ import Foundation
 public enum ThemeRole: String, CaseIterable {
     /// 탭 막대 바탕(선택되지 않은 탭 뒤).
     case chrome
-    /// 선택된 탭, 위쪽 줄, 상태 줄, 칸 바탕. 선택된 탭이 위쪽 줄과 이어 보이도록 같은 색이다.
+    /// 탭 막대 하단과 도구 막대, 상태 줄, 칸 바탕.
     case surface
     /// 목록·아이콘·컬럼·갤러리의 바탕.
     case content

@@ -6,20 +6,21 @@ class ToolbarButton: NSButton {
     enum Shape {
         case rounded(CGFloat)
         case circle
+        case grouped
     }
 
+    /// 무리의 바깥 모서리에서 안쪽 여백만큼 줄인 곡률.
+    static var groupedRadius: CGFloat { ThemeManager.shared.usesGlassMaterial ? 13 : 9 }
+
     var shape: Shape = .rounded(6) {
+        didSet { needsDisplay = true }
+    }
+    var showsAccentBackground = false {
         didSet { needsDisplay = true }
     }
     /// 바탕 없이 기호만 진하게 보일지(보기 방식 무리에서 고른 칸은 바탕을 무리가 그린다).
     var suppressesBackground = false {
         didSet { needsDisplay = true }
-    }
-    var normalTint: NSColor = .secondaryLabelColor {
-        didSet { updateTint() }
-    }
-    var hoverTint: NSColor = .labelColor {
-        didSet { updateTint() }
     }
     /// 고정 크기. 자동 레이아웃과 직접 배치 모두 이 크기를 쓴다.
     var fixedSize: NSSize {
@@ -29,7 +30,6 @@ class ToolbarButton: NSButton {
     private(set) var isHovered = false {
         didSet {
             guard isHovered != oldValue else { return }
-            updateTint()
             needsDisplay = true
             onHoverChange?(isHovered)
         }
@@ -55,7 +55,6 @@ class ToolbarButton: NSButton {
         (cell as? NSButtonCell)?.showsStateBy = []
         toolTip = label
         setAccessibilityLabel(label)
-        updateTint()
     }
 
     @available(*, unavailable)
@@ -71,15 +70,19 @@ class ToolbarButton: NSButton {
     override var intrinsicContentSize: NSSize { fixedSize }
 
     override var isEnabled: Bool {
-        didSet { updateTint() }
+        didSet { if isEnabled != oldValue { needsDisplay = true } }
     }
 
     override var isHidden: Bool {
         didSet { if isHidden { isHovered = false } }
     }
 
-    private func updateTint() {
-        contentTintColor = isHovered && isEnabled ? hoverTint : normalTint
+    var glyphOpacity: CGFloat {
+        guard isEnabled else { return 0.32 }
+        if isHovered || suppressesBackground || showsAccentBackground || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+            return 1
+        }
+        return 0.74
     }
 
     // MARK: - 그리기
@@ -89,27 +92,27 @@ class ToolbarButton: NSButton {
         didSet { needsDisplay = true }
     }
 
-    /// 기호는 직접 그린다: 픽셀에 맞춰 가운데 두고 `contentTintColor`로 칠한다
+    /// 기호는 직접 그린다. 픽셀에 맞춰 가운데 둔다
     /// (셀이 그리면 작은 단추에서 기호 위아래가 잘리고, 1배 화면에서 반 픽셀에 걸려 흐려진다).
     override func draw(_ dirtyRect: NSRect) {
+        if showsAccentBackground {
+            Theme.selection.setFill()
+            backgroundPath.fill()
+        }
         if !suppressesBackground, isEnabled, isHighlighted || isHovered {
             (isHighlighted ? Theme.pressed : Theme.hover).setFill()
             backgroundPath.fill()
         }
-        guard let image else { return }
-        let size = image.size
+        // 반투명 팔레트 색은 기호 마스크에도 적용되므로 불투명 색을 쓰고 마지막에 한 번만 흐린다.
+        let color = showsAccentBackground ? NSColor.white : .textColor
+        guard let image, let tinted = image.withSymbolConfiguration(
+            image.symbolConfiguration.applying(.init(paletteColors: [color]))) else { return }
+        let size = tinted.size
         let rect = backingAlignedRect(
             NSRect(x: (bounds.width - size.width) / 2 + imageOffset, y: (bounds.height - size.height) / 2,
                    width: size.width, height: size.height),
             options: .alignAllEdgesNearest)
-        let color = contentTintColor ?? .labelColor
-        let tinted = NSImage(size: size, flipped: false) { bounds in
-            image.draw(in: bounds)
-            color.set()
-            bounds.fill(using: .sourceAtop)
-            return true
-        }
-        tinted.draw(in: rect, from: .zero, operation: .sourceOver, fraction: isEnabled ? 1 : 0.35, respectFlipped: true, hints: nil)
+        tinted.draw(in: rect, from: .zero, operation: .sourceOver, fraction: glyphOpacity, respectFlipped: true, hints: nil)
     }
 
     override func drawFocusRingMask() {
@@ -120,6 +123,8 @@ class ToolbarButton: NSButton {
 
     var backgroundPath: NSBezierPath {
         switch shape {
+        case .grouped:
+            return NSBezierPath(roundedRect: bounds, xRadius: Self.groupedRadius, yRadius: Self.groupedRadius)
         case .rounded(let radius):
             return NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius)
         case .circle:

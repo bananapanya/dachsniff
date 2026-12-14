@@ -84,9 +84,10 @@ protocol SearchSettingsControlling: AnyObject {
     func rebuildIndex()
 }
 
-/// "모양" 탭: 외관(시스템·라이트·다크)과 테마. 실제 구현은 `ThemeManager`(바꾸면 열린 창이 모두 바로 바뀐다).
+/// "모양" 탭의 외관·재질·테마. 실제 구현은 `ThemeManager`다.
 protocol AppearanceSettingsControlling: AnyObject {
     var appearanceMode: AppearanceMode { get set }
+    var material: ThemeMaterial { get set }
     var themeID: ThemeID { get set }
 }
 

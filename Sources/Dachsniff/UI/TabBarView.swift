@@ -6,9 +6,9 @@ import DachsniffCore
 /// 탭 순서와 선택은 모델이 정하고 `update`로 받는다. 사용자의 동작은 콜백으로만 알린다.
 /// 끌어 놓기 받기는 `TabBarView+Drop.swift`(탭)와 `+FileDrop.swift`(파일)에 있다.
 final class TabBarView: NSView {
-    static let height: CGFloat = 28
-    private static let maximumTabWidth: CGFloat = 240
-    private static let addButtonSize = NSSize(width: 24, height: 22)
+    static let height: CGFloat = 36
+    private static let maximumTabWidth: CGFloat = 204
+    private static let addButtonSize = NSSize(width: 26, height: 26)
     /// 탭 무리 뒤와 새 탭 단추 사이.
     private static let addButtonGap: CGFloat = 4
     /// 탭 추가·닫기·순서 바꾸기 때 탭이 미끄러지는 시간.
@@ -28,6 +28,8 @@ final class TabBarView: NSView {
 
     private(set) var itemViews: [TabItemView] = []
     private let addButton = ToolbarButton(symbol: "plus", label: "새 탭", pointSize: 11, weight: .medium, size: TabBarView.addButtonSize)
+    private let layoutButton = TabMenuButton(symbol: "rectangle.split.2x1", label: "창 배치", makeMenu: TabMenuButton.layoutMenu)
+    private let themeButton = TabMenuButton(symbol: "paintpalette", label: "테마와 재질", makeMenu: ThemeMenu.quickMenu)
     let dropIndicator = TabDropIndicatorView()
     /// 다음 배치를 움직여 보일지(탭 목록이 바뀐 뒤). 첫 배치와 창 크기 변경은 움직이지 않는다.
     private var animatesNextLayout = false
@@ -41,6 +43,8 @@ final class TabBarView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         configureAddButton()
+        addSubview(layoutButton)
+        addSubview(themeButton)
         configureDropIndicator()
         registerForDraggedTypes([TabItemView.dragType, .fileURL])
         setAccessibilityRole(.tabGroup)
@@ -108,7 +112,8 @@ final class TabBarView: NSView {
     }
 
     private func configureAddButton() {
-        addButton.shape = .rounded(6)
+        addButton.shape = .circle
+        addButton.toolTip = "새 탭 (⌘T)"
         addButton.target = self
         addButton.action = #selector(addClicked)
         addSubview(addButton)
@@ -129,11 +134,21 @@ final class TabBarView: NSView {
 
     override func layout() {
         super.layout()
-        let inset = windowButtonInset
-        let available = max(bounds.width - inset - Self.addButtonGap - Self.addButtonSize.width - 4, 0)
+        let inset = max(8, windowButtonInset)
+        var available = max(bounds.width - inset - Self.addButtonGap - Self.addButtonSize.width - 10, 0)
         let count = CGFloat(max(itemViews.count, 1))
+        // 탭이 좁아지면 같은 명령이 있는 메인 메뉴를 남기고 바로 가기 단추부터 접는다.
+        var right = bounds.maxX - 10
+        for button in [layoutButton, themeButton] {
+            button.isHidden = available < count * 100 + 36 || (button === themeButton && !isSolePane)
+            guard !button.isHidden else { continue }
+            let size = button.intrinsicContentSize
+            right -= size.width
+            button.frame = NSRect(x: right, y: TabItemView.contentCenterY - size.height / 2, width: size.width, height: size.height)
+            right -= 4
+            available -= size.width + 4
+        }
         let width = min(Self.maximumTabWidth, (available / count).rounded(.down))
-        // 선택된 탭은 아래 경계선을 덮어 내용과 이어 보이게 한다.
         let frames = itemViews.indices.map { NSRect(x: inset + CGFloat($0) * width, y: 0, width: width, height: bounds.height) }
         let addX = inset + CGFloat(itemViews.count) * width + Self.addButtonGap
         let addFrame = NSRect(
@@ -142,6 +157,7 @@ final class TabBarView: NSView {
 
         // 창 크기를 바꾸는 중이거나 처음 배치할 때는 움직이지 않는다.
         let animate = animatesNextLayout && lastLayoutSize == bounds.size && window != nil
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let appearing = appearingViews
         animatesNextLayout = false
         appearingViews = []
@@ -192,8 +208,6 @@ final class TabBarView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let theme = ThemeManager.shared
         Theme.drawChrome(in: bounds, theme: theme.themeID, color: theme.color)
-        Theme.separator.setFill()
-        NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
     }
 
     override var intrinsicContentSize: NSSize {

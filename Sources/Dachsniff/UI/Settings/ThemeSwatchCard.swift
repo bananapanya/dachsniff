@@ -1,18 +1,18 @@
 import AppKit
 import DachsniffCore
 
-/// 설정 창의 테마 견본 하나: 작은 창 그림(탭 막대·사이드바·위쪽 줄·목록과 강조색으로 고른 줄)과 이름.
-/// 지금 외관(라이트·다크)으로 그린다. 고른 견본은 강조색 테두리로 감싼다.
+/// 같은 밝기에서 테마별 창과 목록 선택 색을 비교한다. 선택 표시는 색에만 의존하지 않는다.
 final class ThemeSwatchCard: NSButton {
-    static let size = NSSize(width: 105, height: 82)
-    private static let previewHeight: CGFloat = 56
-
+    private static let size = NSSize(width: 110, height: 90)
     let themeID: ThemeID
     var isChosen = false {
         didSet {
             needsDisplay = true
             setAccessibilityValue(isChosen ? 1 : 0)
         }
+    }
+    private var isHovered = false {
+        didSet { needsDisplay = true }
     }
 
     init(themeID: ThemeID) {
@@ -24,6 +24,8 @@ final class ThemeSwatchCard: NSButton {
         toolTip = "\(themeID.title) 테마"
         setAccessibilityLabel("\(themeID.title) 테마")
         setAccessibilityRole(.radioButton)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow], owner: self))
     }
 
     @available(*, unavailable)
@@ -33,89 +35,106 @@ final class ThemeSwatchCard: NSButton {
 
     override var intrinsicContentSize: NSSize { Self.size }
     override var isFlipped: Bool { true }
+    override func mouseEntered(with event: NSEvent) { isHovered = true }
+    override func mouseExited(with event: NSEvent) { isHovered = false }
+
+    override func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        needsDisplay = true
+    }
 
     // MARK: - 그리기
+
+    private var cardPath: NSBezierPath {
+        NSBezierPath(roundedRect: bounds, xRadius: 13, yRadius: 13)
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         func color(_ role: ThemeRole) -> NSColor { ThemeManager.color(role, of: themeID, isDark: isDark) }
 
-        let preview = NSRect(x: 3, y: 3, width: bounds.width - 6, height: Self.previewHeight)
         if isChosen {
-            // 테두리는 그 테마의 강조색(기본 테마는 시스템 강조색).
-            color(.accent).setStroke()
-            let ring = NSBezierPath(roundedRect: preview.insetBy(dx: -1.5, dy: -1.5), xRadius: 8.5, yRadius: 8.5)
-            ring.lineWidth = 2.5
-            ring.stroke()
+            color(.accent).withAlphaComponent(isDark ? 0.28 : 0.13).setFill()
+            cardPath.fill()
         }
+        if isHighlighted || isHovered {
+            (isHighlighted ? Theme.pressed : Theme.hover).setFill()
+            cardPath.fill()
+        }
+
+        let preview = NSRect(x: 6, y: 6, width: bounds.width - 12, height: 58)
         drawPreview(in: preview, color: color, isDark: isDark)
-        drawName(below: preview)
+        drawName(below: preview, accent: color(.accent))
     }
 
     private func drawPreview(in rect: NSRect, color: (ThemeRole) -> NSColor, isDark: Bool) {
-        let shape = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+        let outline = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
+        let ink = (isDark ? NSColor.white : NSColor.black).withAlphaComponent(0.24)
         NSGraphicsContext.saveGraphicsState()
-        shape.addClip()
+        outline.addClip()
+
+        func pill(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ fill: NSColor) {
+            let bar = NSRect(x: x, y: y, width: width, height: height)
+            fill.setFill()
+            NSBezierPath(roundedRect: bar, xRadius: height / 2, yRadius: height / 2).fill()
+        }
 
         color(.content).setFill()
         rect.fill()
-        let chrome = NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: 11)
-        Theme.drawChrome(in: chrome, theme: themeID, color: color)
-        // 사이드바: 기본 테마는 반투명 바탕 대신 창 바탕색으로 보인다.
-        let sidebar = NSRect(x: rect.minX, y: chrome.maxY, width: 22, height: rect.maxY - chrome.maxY)
+        let sidebar = NSRect(x: rect.minX, y: rect.minY, width: 24, height: rect.height)
         color(.sidebar).setFill()
         sidebar.fill()
-        // 선택된 탭과 그 아래 위쪽 줄은 같은 바탕색으로 이어진다.
-        let toolbar = NSRect(x: sidebar.maxX, y: chrome.maxY, width: rect.maxX - sidebar.maxX, height: 9)
+        for i in 0..<3 { pill(rect.minX + 5 + CGFloat(i * 5), rect.minY + 5, 3, 3, ink) }
+        for i in 0..<4 { pill(rect.minX + 5, rect.minY + 17 + CGFloat(i * 7), 14, 2, ink) }
+
+        let x = sidebar.maxX
+        let width = rect.maxX - x
+        let tabs = NSRect(x: x, y: rect.minY, width: width, height: 11)
+        Theme.drawChrome(in: tabs, theme: themeID, color: color)
+        pill(x + 4, tabs.minY + 2, 26, 7, isDark ? .white.withAlphaComponent(0.16) : color(.field))
+        pill(x + 9, tabs.minY + 4.5, 16, 2, ink)
+
+        let toolbar = NSRect(x: x, y: tabs.maxY, width: width, height: 10)
         color(.surface).setFill()
         toolbar.fill()
-        NSBezierPath(roundedRect: NSRect(x: sidebar.maxX + 4, y: chrome.minY + 3, width: 22, height: 10), xRadius: 2.5, yRadius: 2.5).fill()
-        color(.accent).setFill()
-        NSRect(x: sidebar.maxX + 6, y: chrome.minY + 3, width: 18, height: 1.5).fill()
-        color(.separator).setFill()
-        NSRect(x: sidebar.maxX, y: toolbar.maxY, width: toolbar.width, height: 1).fill()
-        NSRect(x: sidebar.maxX, y: chrome.maxY, width: 1, height: rect.maxY - chrome.maxY).fill()
+        pill(x + 4, toolbar.minY + 2, 10, 5, color(.field))
+        pill(x + 17, toolbar.minY + 2, width - 38, 5, color(.field))
+        pill(toolbar.maxX - 18, toolbar.minY + 2, 14, 5, color(.field))
 
-        // 목록 줄: 가운데 줄은 강조색으로 고른 줄.
-        let ink = (isDark ? NSColor.white : NSColor.black).withAlphaComponent(0.22)
-        for row in 0..<4 {
-            let y = toolbar.maxY + 4 + CGFloat(row) * 7
-            if row == 1 {
-                color(.accent).setFill()
-                NSRect(x: sidebar.maxX + 2, y: y - 2, width: toolbar.width - 4, height: 6).fill()
-                NSColor.white.withAlphaComponent(0.9).setFill()
-            } else {
-                ink.setFill()
-            }
-            NSBezierPath(roundedRect: NSRect(x: sidebar.maxX + 5, y: y, width: CGFloat(28 - row * 4), height: 2), xRadius: 1, yRadius: 1).fill()
-        }
-        for row in 0..<3 {
-            ink.setFill()
-            NSBezierPath(roundedRect: NSRect(x: rect.minX + 4, y: chrome.maxY + 5 + CGFloat(row) * 6, width: 13, height: 2), xRadius: 1, yRadius: 1).fill()
+        for i in 0..<4 {
+            let y = toolbar.maxY + 6 + CGFloat(i * 8)
+            if i == 1 { pill(x + 3, y - 2.5, width - 6, 7, color(.accent)) }
+            let text = i == 1 ? NSColor.white.withAlphaComponent(0.9) : ink
+            pill(x + 8, y, CGFloat(32 - i * 4), 2, text)
+            pill(rect.maxX - 18, y, 10, 2, text)
         }
         NSGraphicsContext.restoreGraphicsState()
 
-        (isDark ? NSColor.white : NSColor.black).withAlphaComponent(0.12).setStroke()
-        let border = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 6.5, yRadius: 6.5)
-        border.lineWidth = 1
-        border.stroke()
+        // 밝은 견본이 같은 톤의 설정 창에 묻히지 않도록 가장자리만 살짝 눌러 준다.
+        (isDark ? NSColor.white : NSColor.black).withAlphaComponent(0.10).setStroke()
+        outline.lineWidth = 1 / (window?.backingScaleFactor ?? 1)
+        outline.stroke()
     }
 
-    private func drawName(below preview: NSRect) {
-        let style = NSMutableParagraphStyle()
-        style.alignment = .center
+    private func drawName(below preview: NSRect, accent: NSColor) {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: isChosen ? .semibold : .regular),
-            .foregroundColor: isChosen ? NSColor.labelColor : NSColor.secondaryLabelColor,
-            .paragraphStyle: style,
+            .foregroundColor: isChosen || isHovered ? NSColor.labelColor : NSColor.secondaryLabelColor,
         ]
-        let rect = NSRect(x: 0, y: preview.maxY + 5, width: bounds.width, height: 16)
-        (themeID.title as NSString).draw(in: rect, withAttributes: attributes)
+        let name = themeID.title as NSString
+        let size = name.size(withAttributes: attributes)
+        let start = bounds.midX - (size.width + (isChosen ? 16 : 0)) / 2
+        let center = preview.maxY + 12
+        if isChosen {
+            let symbol = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [.white, accent]))
+            symbol?.draw(in: NSRect(x: start, y: center - 6, width: 12, height: 12),
+                         from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        let point = NSPoint(x: (start + (isChosen ? 16 : 0)).rounded(), y: (center - size.height / 2).rounded())
+        name.draw(at: point, withAttributes: attributes)
     }
 
-    override func drawFocusRingMask() {
-        NSBezierPath(roundedRect: NSRect(x: 3, y: 3, width: bounds.width - 6, height: Self.previewHeight), xRadius: 7, yRadius: 7).fill()
-    }
-
+    override func drawFocusRingMask() { cardPath.fill() }
     override var focusRingMaskBounds: NSRect { bounds }
 }
