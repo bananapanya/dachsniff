@@ -8,7 +8,7 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
     private let networkCheckbox = NSButton(checkboxWithTitle: "네트워크 볼륨 색인", target: nil, action: nil)
     private let volumesLabel = SettingsUI.note("")
     private let tableView = NSTableView()
-    private let removeButton = ToolbarButton(symbol: "minus", label: "선택한 폴더 제외 해제")
+    private let removeButton = ToolbarButton(symbol: "minus", label: "제외 목록에서 선택한 폴더 제거")
     private let emptyNote = SettingsUI.note("제외한 폴더가 없습니다.")
     private var folders: [URL] = []
 
@@ -41,7 +41,7 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
         let buttons = NSStackView(views: [add, removeButton])
         buttons.spacing = 2
         let heading = SettingsUI.row(SettingsUI.heading("색인에서 제외할 폴더"), trailing: buttons)
-        let note = SettingsUI.note("여기에 추가한 폴더와 그 안의 파일은 퀵서치 결과에 나오지 않습니다.")
+        let note = SettingsUI.note("빠른 검색에서 아래 폴더와 그 안의 항목을 제외합니다.")
         let excluded = SettingsUI.section([heading, note, makeFolderList()], spacing: 4)
         excluded.setCustomSpacing(10, after: note)
         let stack = NSStackView(views: [index, excluded])
@@ -100,9 +100,9 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
             checkbox.action = #selector(volumeToggleChanged(_:))
         }
         let externalNote = Self.indented(SettingsUI.note(
-            "USB·외장 디스크처럼 시동 디스크가 아닌 볼륨을 연결하면 색인합니다. Time Machine 백업 디스크는 색인하지 않습니다."))
+            "USB 드라이브와 외장 디스크를 연결할 때 색인을 만듭니다. Time Machine 백업 디스크는 제외합니다."))
         let networkNote = Self.indented(SettingsUI.note(
-            "다른 컴퓨터에서 바꾼 내용은 다시 연결할 때 반영됩니다. 연결이 느리면 색인도 오래 걸립니다."))
+            "다른 컴퓨터에서 변경한 내용은 다시 연결할 때 반영됩니다."))
         let stack = NSStackView(views: [externalCheckbox, externalNote, networkCheckbox, networkNote])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -207,7 +207,7 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
         panel.prompt = "제외"
-        panel.message = "색인에서 뺄 폴더를 고르세요."
+        panel.message = "빠른 검색에서 제외할 폴더를 선택하세요."
         guard let window = view.window else { return }
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let self else { return }

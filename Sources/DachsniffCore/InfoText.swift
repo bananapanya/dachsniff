@@ -2,7 +2,7 @@ import Foundation
 
 /// 정보 가져오기 창에 쓰는 문구. 날짜·크기 형식은 지역 설정을 따르므로 문구의 틀만 여기서 정한다.
 public enum InfoText {
-    /// 긴 크기 설명. 예: "12,345바이트(디스크 상의 16KB)", 폴더는 뒤에 ", 항목 3개".
+    /// 긴 크기 설명. 예: "12,345바이트(디스크 사용량 16KB)", 폴더는 뒤에 ", 항목 3개".
     public static func sizeDescription(
         logical: Int64,
         onDisk: Int64?,
@@ -14,7 +14,7 @@ public enum InfoText {
         numbers.numberStyle = .decimal
         var text = "\(numbers.string(from: NSNumber(value: logical)) ?? String(logical))바이트"
         if let onDisk {
-            text += "(디스크 상의 \(shortSize(onDisk)))"
+            text += "(디스크 사용량 \(shortSize(onDisk)))"
         }
         if let itemCount {
             text += ", 항목 \(numbers.string(from: NSNumber(value: itemCount)) ?? String(itemCount))개"
@@ -46,10 +46,10 @@ public enum InfoText {
         let base: String
         switch info.state {
         case .notInCloud: return nil
-        case .current: base = "iCloud Drive에 있음, 이 Mac에 다운로드됨"
+        case .current: base = "iCloud Drive · 이 Mac에 다운로드됨"
         case .downloading(let percent): base = "다운로드 중" + percentText(percent)
         case .uploading(let percent): base = "업로드 중" + percentText(percent)
-        case .notDownloaded: base = "iCloud Drive에만 있음(다운로드되지 않음)"
+        case .notDownloaded: base = "iCloud Drive에만 있음"
         case .error(let message):
             base = message.map { "동기화 오류: \($0)" } ?? "동기화 오류"
         }

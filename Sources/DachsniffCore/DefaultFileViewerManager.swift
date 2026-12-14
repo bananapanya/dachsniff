@@ -42,7 +42,7 @@ public struct DefaultFileViewerStatus: Equatable {
     public var isPartial: Bool { !isRegistered && (isFileViewer || isFolderHandler) }
 }
 
-/// 등록하기 전의 설정. "Finder로 되돌리기"가 이 값으로 되돌린다.
+/// 등록하기 전의 설정. "이전 설정 복원"가 이 값으로 되돌린다.
 public struct DefaultFileViewerBackup: Codable, Equatable {
     /// 등록 전 `NSFileViewer`. nil이면 설정이 없었다(되돌릴 때 지운다).
     public var fileViewerBundleID: String?

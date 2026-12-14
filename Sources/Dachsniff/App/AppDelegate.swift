@@ -102,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitGuard.choose(.keepWorking)
         let alert = NSAlert()
         alert.messageText = "파일 작업이 진행 중입니다."
-        alert.informativeText = "완료 후 종료를 선택하면 일시 정지한 작업도 재개합니다. 작업을 취소하면 이미 끝난 항목은 유지하고 임시 파일을 정리한 뒤 종료합니다."
+        alert.informativeText = "‘작업 완료 후 종료’를 선택하면 일시 정지한 작업도 재개합니다.\n‘작업 취소 후 종료’를 선택하면 완료된 항목은 유지하고 임시 파일을 삭제합니다."
         alert.addButton(withTitle: "계속 사용")
         alert.addButton(withTitle: "작업 완료 후 종료")
         alert.addButton(withTitle: "작업 취소 후 종료").hasDestructiveAction = true

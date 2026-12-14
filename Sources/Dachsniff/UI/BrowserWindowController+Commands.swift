@@ -110,7 +110,7 @@ extension BrowserWindowController: NSMenuItemValidation {
         case #selector(equalizePaneSizes(_:)):
             return layout.hasSplits
         case #selector(toggleSidebarVisibility(_:)):
-            menuItem.title = splitController.isSidebarVisible ? "사이드바 가리기" : "사이드바 보기"
+            menuItem.title = splitController.isSidebarVisible ? "사이드바 가리기" : "사이드바 표시"
             return true
         default:
             return true

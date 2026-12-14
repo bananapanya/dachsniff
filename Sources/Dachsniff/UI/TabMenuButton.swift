@@ -21,8 +21,8 @@ final class TabMenuButton: ToolbarButton {
 
     static func layoutMenu() -> NSMenu {
         let menu = NSMenu(title: "창 배치")
-        menu.addItem(MainMenuBuilder.commandItem("사이드바 보기", #selector(BrowserWindowController.toggleSidebarVisibility(_:)), "s", [.command, .control]))
-        menu.addItem(MainMenuBuilder.commandItem("미리보기 보기", #selector(BrowserViewController.togglePreviewPane(_:)), "p", [.command, .shift]))
+        menu.addItem(MainMenuBuilder.commandItem("사이드바 표시", #selector(BrowserWindowController.toggleSidebarVisibility(_:)), "s", [.command, .control]))
+        menu.addItem(MainMenuBuilder.commandItem("미리보기 표시", #selector(BrowserViewController.togglePreviewPane(_:)), "p", [.command, .shift]))
         menu.addItem(.separator())
         MainMenuBuilder.addPaneCommands(to: menu)
         return menu

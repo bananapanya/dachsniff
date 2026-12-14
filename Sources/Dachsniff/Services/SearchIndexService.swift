@@ -1,7 +1,7 @@
 import Foundation
 import DachsniffCore
 
-/// 앱 전체에서 하나만 두는 퀵서치 색인. `QuickSearchEngine` 하나를 갖고 설정·시작·저장·재색인을 맡는다.
+/// 앱 전체에서 하나만 두는 빠른 검색 색인. `QuickSearchEngine` 하나를 갖고 설정·시작·저장·재색인을 맡는다.
 ///
 /// - 루트는 기본 `/`다. 엔진은 볼륨을 건너가지 않으므로 외장·네트워크 볼륨은 볼륨 루트로 따로 더한다
 ///   (`SearchVolumeSync`, `SearchIndexService+Volumes.swift`). 엔진을 바꾸면 새 엔진에도 지금 목록을 준다.
@@ -89,7 +89,7 @@ final class SearchIndexService {
 
     // MARK: - 시작과 끝
 
-    /// 퀵서치를 처음 열거나 사용자가 직접 재색인할 때만 시작한다. 일반 탐색은 감시·크기 타이머도 쓰지 않는다.
+    /// 빠른 검색을 처음 열거나 사용자가 직접 재색인할 때만 시작한다. 일반 탐색은 감시·크기 타이머도 쓰지 않는다.
     func start() {
         guard !isStarted else { return }
         isStarted = true
@@ -148,7 +148,7 @@ final class SearchIndexService {
     }
 
     /// 다른 검색을 취소하지 않는 검색. 칸 안 검색처럼 여러 곳이 동시에 물을 때 쓴다
-    /// (`searchLatest`는 엔진 하나에 "마지막 검색"이 하나라 퀵서치 창과 칸들이 서로 취소한다).
+    /// (`searchLatest`는 엔진 하나에 "마지막 검색"이 하나라 빠른 검색 창과 칸들이 서로 취소한다).
     /// 결과는 메인 스레드에서 준다. 돌려준 취소 표시로 멈추면 완료는 불리지 않는다.
     @discardableResult
     func search(_ query: SearchQuery, completion: @escaping (SearchPage) -> Void) -> SearchCancellation {
@@ -250,7 +250,7 @@ final class SearchIndexService {
         guard holdsActivityWhileIndexing, indexingActivity == nil else { return }
         indexingActivity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiatedAllowingIdleSystemSleep],
-            reason: "퀵서치 색인"
+            reason: "빠른 검색 색인"
         )
     }
 

@@ -8,7 +8,7 @@ import Foundation
     @Test func sizeDescriptionGroupsDigitsAndAddsDiskSize() {
         let text = InfoText.sizeDescription(logical: 1_234_567, onDisk: 1_253_376, locale: korean)
 
-        #expect(text.hasPrefix("1,234,567바이트(디스크 상의 "))
+        #expect(text.hasPrefix("1,234,567바이트(디스크 사용량 "))
         #expect(text.hasSuffix(")"))
     }
 

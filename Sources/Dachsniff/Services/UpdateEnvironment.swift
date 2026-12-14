@@ -29,7 +29,7 @@ enum UpdateEnvironment {
         }
         let files = FileManager.default
         guard files.isWritableFile(atPath: url.path), files.isWritableFile(atPath: url.deletingLastPathComponent().path) else {
-            return "앱을 바꿀 권한이 없습니다. 관리자 계정으로 새 버전을 설치하세요."
+            return "앱을 업데이트할 권한이 없습니다. 관리자 계정으로 새 버전을 설치하세요."
         }
         return nil
     }()

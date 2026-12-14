@@ -93,8 +93,8 @@ extension BrowserCollectionPanel {
         guard !entries.isEmpty else { return }
         let alert = NSAlert()
         alert.alertStyle = .critical
-        let subject = entireList ? "목록에 있는 전체" : "선택한"
-        alert.messageText = "\(subject) \(entries.count)개 항목을 영구 삭제하시겠습니까?"
+        let subject = entireList ? "목록에 표시된" : "선택한"
+        alert.messageText = "\(subject) 항목 \(entries.count)개를 영구 삭제할까요?"
         let names = entries.prefix(5).map { $0.url.lastPathComponent }.joined(separator: ", ")
         alert.informativeText = "이 작업은 실행 취소할 수 없습니다.\n" + names + (entries.count > 5 ? " 외 \(entries.count - 5)개" : "")
         alert.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"

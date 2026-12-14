@@ -117,7 +117,7 @@ final class AppearanceSettingsViewController: NSViewController {
         }
         if liquid {
             if #available(macOS 26, *) {
-                return "탭, 도구 막대, 사이드바와 퀵서치에 바로 반영됩니다."
+                return "탭, 도구 막대, 사이드바, 빠른 검색 창에 적용됩니다."
             }
             return "이 버전의 macOS에서는 반투명한 흐림 효과를 사용합니다."
         }

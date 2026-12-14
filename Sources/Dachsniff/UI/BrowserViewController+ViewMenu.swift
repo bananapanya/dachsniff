@@ -73,14 +73,14 @@ extension BrowserViewController {
             // 컬럼·갤러리 보기는 묶지 않는다.
             return settings.mode == .list || settings.mode == .icon
         case #selector(togglePreviewPane(_:)):
-            menuItem.title = settings.showsPreview ? "미리보기 가리기" : "미리보기 보기"
+            menuItem.title = settings.showsPreview ? "미리보기 가리기" : "미리보기 표시"
             return true
         case #selector(increaseIconSize(_:)):
             return settings.mode == .icon && ViewModeSwitch.steppedIconSize(from: settings.iconSize, larger: true) != nil
         case #selector(decreaseIconSize(_:)):
             return settings.mode == .icon && ViewModeSwitch.steppedIconSize(from: settings.iconSize, larger: false) != nil
         case #selector(toggleViewOptions(_:)):
-            menuItem.title = ViewOptionsCoordinator.shared.isShown ? "보기 옵션 가리기" : "보기 옵션 보기"
+            menuItem.title = ViewOptionsCoordinator.shared.isShown ? "보기 옵션 가리기" : "보기 옵션 표시"
             return true
         default:
             return nil

@@ -117,11 +117,16 @@ struct IndexStatusTextTests {
         progress.entries = 51_111
         status.state = .building(progress)
         #expect(IndexStatusText.describe(status) == "색인 중… 51,111개")
-        status.state = .ready
+        status.state = .catchingUp
         status.entryCount = 1_234_567
-        #expect(IndexStatusText.describe(status) == "준비됨 · 1,234,567개 항목")
+        #expect(IndexStatusText.describe(status) == "변경 사항 반영 중 · 1,234,567개 항목")
+        status.state = .ready
+        #expect(IndexStatusText.describe(status) == "색인 완료 · 1,234,567개 항목")
         status.permissionDeniedCount = 3
-        #expect(IndexStatusText.describe(status) == "준비됨 · 1,234,567개 항목 · 읽지 못한 폴더 3개")
+        #expect(IndexStatusText.describe(status) == "색인 완료 · 1,234,567개 항목 · 읽지 못한 폴더 3개")
+        #expect(IndexStatusText.progressText(status) == "색인 완료 · 1,234,567개 항목")
+        status.state = .stopped
+        #expect(IndexStatusText.progressText(status) == "색인 중지됨")
     }
 
     @Test func groupsDigits() {

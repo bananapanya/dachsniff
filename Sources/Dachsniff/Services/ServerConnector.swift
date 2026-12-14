@@ -112,7 +112,7 @@ final class ServerConnector {
         }
         timer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.finish(.failed("\"\(address.host)\" 서버에 연결하지 못했습니다. \(Int((self?.timeout ?? 0).rounded(.up)))초 안에 볼륨이 마운트되지 않았습니다. 주소와 네트워크, 계정 정보를 확인하세요."))
+                self?.finish(.failed("‘\(address.host)’ 서버 연결 시간이 초과되었습니다(\(Int((self?.timeout ?? 0).rounded(.up)))초). 서버 주소와 네트워크 연결, 계정 정보를 확인하세요."))
             }
         }
         environment.open(url) { [weak self] error in

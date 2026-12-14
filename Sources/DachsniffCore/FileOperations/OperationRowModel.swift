@@ -63,9 +63,9 @@ public struct OperationRowModel: Equatable {
         case .pending:
             return "대기 중"
         case .waitingForConflict:
-            return "충돌 확인 대기 중"
+            return "사용자 확인 대기 중"
         case .cancelling:
-            return "취소하는 중"
+            return "취소 중"
         case .paused:
             if heldBeforeStart { return "시작 전 일시 정지됨" }
             return amounts.isEmpty ? "일시 정지됨" : "일시 정지됨 · \(amounts)"
@@ -73,7 +73,7 @@ public struct OperationRowModel: Equatable {
             var parts = amounts.isEmpty ? [] : [amounts]
             if isTransfer, let bytesPerSecond { parts.append(OperationProgressFormatter.byteString(bytesPerSecond) + "/s") }
             if let remainingSeconds { parts.append(OperationProgressFormatter.remainingText(remainingSeconds)) }
-            return parts.isEmpty ? "준비하는 중" : parts.joined(separator: " · ")
+            return parts.isEmpty ? "준비 중" : parts.joined(separator: " · ")
         }
     }
 

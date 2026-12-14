@@ -51,7 +51,7 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         add("열기", #selector(BrowserViewController.openSelection(_:)))
         menu.addItem(Self.disabledUnless(plan.enablesItemCommands, OpenWithMenu.menuItem(for: targets, window: window)))
         add("새 탭에서 열기", #selector(BrowserViewController.openSelectionInNewTab(_:)))
-        add("오른쪽 분할에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:)))
+        add("오른쪽 패널에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:)))
         if targets.count == 1, let item = browser.activeView.actionItems.first {
             if item.isPackage { add("패키지 내용 보기", #selector(BrowserViewController.showPackageContents(_:))) }
             if item.isLink { add("원본 보기", #selector(BrowserViewController.revealOriginal(_:))) }
@@ -74,8 +74,8 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         add("붙여넣기", #selector(BrowserViewController.paste(_:)))
         if !targets.isEmpty, let owner = window?.windowController as? BrowserWindowController,
            owner.layout.paneCount > 1, owner.activeBrowser === browser {
-            menu.addItem(withTitle: "다른 칸에 복사", action: #selector(BrowserWindowController.copyToOtherPane(_:)), keyEquivalent: "").target = owner
-            menu.addItem(withTitle: "다른 칸으로 이동", action: #selector(BrowserWindowController.moveToOtherPane(_:)), keyEquivalent: "").target = owner
+            menu.addItem(withTitle: "다른 패널에 복사", action: #selector(BrowserWindowController.copyToOtherPane(_:)), keyEquivalent: "").target = owner
+            menu.addItem(withTitle: "다른 패널로 이동", action: #selector(BrowserWindowController.moveToOtherPane(_:)), keyEquivalent: "").target = owner
         }
         menu.addItem(.separator())
         menu.addItem(Self.disabledUnless(plan.enablesItemCommands, ShareMenu.submenuItem(for: targets)))

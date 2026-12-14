@@ -1,7 +1,7 @@
 import AppKit
 import DachsniffCore
 
-/// "Finder 대신 쓰기" 안내 창. 처음 실행할 때 한 번 뜨고, 설정 > 일반에서 다시 연다.
+/// 초기 설정 창. 처음 실행할 때 한 번 뜨고, 설정 > 일반에서 다시 연다.
 ///
 /// 세 가지를 차례로 보인다. 각 줄은 지금 상태를 읽어 보이고, 바꾸는 것은 사용자가 누른 단추뿐이다.
 /// 1. 기본 파일 뷰어: 앱이 직접 등록한다(시스템 설정에 해당 화면이 없다). 폴더 기본 앱은 macOS가 바꾸지 못하게 막을 수 있고,
@@ -19,13 +19,13 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
 
     private let viewerRow = SetupStepRow(
         number: 1, title: "기본 파일 뷰어로 등록",
-        detail: "다른 앱의 \"Finder에서 보기\"가 Dachsniff로 옵니다.")
+        detail: "다른 앱에서 ‘Finder에서 보기’를 선택하면 Dachsniff에서 파일 위치를 표시합니다.")
     private let loginRow = SetupStepRow(
-        number: 2, title: "로그인할 때 열기",
-        detail: "Mac에 로그인하면 Dachsniff가 함께 열려 늘 준비되어 있습니다.")
+        number: 2, title: "로그인 시 실행",
+        detail: "Mac에 로그인하면 Dachsniff가 자동으로 열립니다.")
     private let diskRow = SetupStepRow(
         number: 3, title: "전체 디스크 접근 권한",
-        detail: "퀵서치가 보호된 폴더(메일, 사진 보관함 등)까지 찾습니다. 시스템 설정 목록에서 Dachsniff를 켜세요.")
+        detail: "빠른 검색에서 메일 등 보호된 폴더도 검색할 수 있습니다.")
     private var openedDiskSettings = false
     private var isChangingViewer = false
     private var activeObserver: NSObjectProtocol?
@@ -37,7 +37,7 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 560, height: 400),
             styleMask: [.titled, .closable], backing: .buffered, defer: true)
-        window.title = "Finder 대신 쓰기"
+        window.title = "초기 설정"
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
@@ -84,9 +84,9 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
         icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
 
-        let heading = NSTextField(labelWithString: "Dachsniff를 Finder 대신 쓰기")
+        let heading = NSTextField(labelWithString: "Dachsniff 설정")
         heading.font = .systemFont(ofSize: 18, weight: .semibold)
-        let intro = SettingsUI.note("세 가지를 켜 두면 다른 앱의 \"Finder에서 보기\"가 Dachsniff로 오고, 로그인하면 바로 준비되어 있습니다. 나중에 설정 > 일반에서 이 창을 다시 열 수 있습니다.")
+        let intro = SettingsUI.note("필요한 항목만 선택하세요. 이 창은 설정 > 일반 > 초기 설정에서 다시 열 수 있습니다.")
         intro.preferredMaxLayoutWidth = 400
         let headerText = NSStackView(views: [heading, intro])
         headerText.orientation = .vertical
@@ -96,7 +96,7 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
         header.alignment = .centerY
         header.spacing = 14
 
-        let footnote = SettingsUI.note("데스크탑 아이콘, Dock의 Finder 아이콘, Finder를 직접 부르는 일부 앱은 macOS 제약으로 계속 Finder가 맡습니다. Finder는 끌 수 없습니다.")
+        let footnote = SettingsUI.note("데스크탑 아이콘은 Finder가 관리합니다. 일부 앱에서는 계속 Finder가 열립니다.")
         footnote.preferredMaxLayoutWidth = 500
 
         let closeButton = NSButton(title: "완료", target: self, action: #selector(finish(_:)))
@@ -129,13 +129,13 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
     private func refreshViewer() {
         let status = defaultViewer.status
         if status.isRegistered && !status.isFolderHandler {
-            viewerRow.show(done: true, status: "등록됨. \"Finder에서 보기\"가 Dachsniff로 옵니다. 폴더의 기본 앱은 macOS가 바꾸지 못하게 막아 두어, 다른 앱이 폴더를 열면 계속 Finder가 엽니다.", button: nil)
+            viewerRow.show(done: true, status: "등록됨 · 폴더를 여는 기본 앱은 그대로 유지됩니다.", button: nil)
         } else if status.isRegistered {
-            viewerRow.show(done: true, status: "등록됨. 폴더 열기와 \"Finder에서 보기\"가 Dachsniff로 옵니다.", button: nil)
+            viewerRow.show(done: true, status: "등록됨 · 폴더도 Dachsniff에서 열립니다.", button: nil)
         } else {
             let viewer = status.fileViewerBundleID.map(SettingsUI.appName(forBundleID:)) ?? "Finder"
-            let note = status.isPartial ? "일부만 등록되어 있습니다." : "지금은 \(viewer)이(가) \"Finder에서 보기\"를 받습니다."
-            viewerRow.show(done: false, status: note + " 누르면 바로 바뀝니다.",
+            let note = status.isPartial ? "일부 설정만 적용되었습니다." : "현재 파일 뷰어 · \(viewer)"
+            viewerRow.show(done: false, status: note,
                            button: status.isPartial ? "다시 등록" : "등록")
             viewerRow.button.isEnabled = !isChangingViewer
         }
@@ -146,23 +146,23 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
         let problem = launchAtLogin.environmentProblem
         switch status {
         case .enabled:
-            loginRow.show(done: true, status: "켜져 있습니다.", button: nil)
+            loginRow.show(done: true, status: "켬", button: nil)
         case .requiresApproval:
-            loginRow.show(done: false, status: "시스템 설정 > 일반 > 로그인 항목에서 Dachsniff를 허용해야 합니다.", button: "로그인 항목 열기")
+            loginRow.show(done: false, status: "시스템 설정 > 일반 > 로그인 항목에서 Dachsniff를 허용하세요.", button: "로그인 항목 열기")
         case .disabled, .unavailable:
-            loginRow.show(done: false, status: problem ?? "꺼져 있습니다.", button: "켜기")
+            loginRow.show(done: false, status: problem ?? "끔", button: "켜기")
             loginRow.button.isEnabled = status != .unavailable || problem == nil
         }
     }
 
     private func refreshDisk() {
         if fullDiskAccess.isGranted {
-            diskRow.show(done: true, status: "허용되어 있습니다.", button: nil)
+            diskRow.show(done: true, status: "허용됨", button: nil)
         } else if openedDiskSettings {
-            diskRow.show(done: false, status: "목록에서 Dachsniff를 켠 뒤 돌아오세요. 켰는데도 그대로면 Dachsniff를 종료(⌘Q)하고 다시 여세요. 목록에 없으면 + 단추로 응용 프로그램 폴더의 Dachsniff를 추가합니다.",
+            diskRow.show(done: false, status: "목록에 Dachsniff가 없으면 + 버튼으로 추가하세요. 권한을 허용한 뒤에도 상태가 바뀌지 않으면 앱을 다시 여세요.",
                          button: "시스템 설정 다시 열기")
         } else {
-            diskRow.show(done: false, status: "허용되어 있지 않습니다. 앱이 켤 수 없어 시스템 설정의 그 화면을 엽니다.", button: "시스템 설정 열기")
+            diskRow.show(done: false, status: "시스템 설정에서 Dachsniff를 허용하세요.", button: "시스템 설정 열기")
         }
     }
 

@@ -110,7 +110,7 @@ public enum FileOperationKind: Equatable {
         case .move: return "이동"
         case .duplicate: return "복제"
         case .rename: return "이름 변경"
-        case .newFolder: return "새로운 폴더"
+        case .newFolder: return "새 폴더"
         case .makeAlias: return "가상본 만들기"
         case .compress: return "압축"
         case .moveToTrash: return "휴지통으로 이동"

@@ -2,11 +2,11 @@ import Foundation
 
 /// 칸 안 검색 중 상태 줄에 보일 문장.
 public enum PaneSearchStatusText {
-    /// 찾은 수와 진행 상태. 예: "검색 중… 12개", "12개 찾음", "5000개 찾음 · 더 있을 수 있음".
+    /// 찾은 수와 진행 상태. 예: "검색 중… 12개", "12개 찾음", "검색 결과 중 처음 5000개만 표시".
     public static func summary(count: Int, isSearching: Bool, isCapped: Bool) -> String {
         if isSearching { return "검색 중… \(count)개" }
-        if count == 0 { return "찾은 항목 없음" }
-        if isCapped { return "\(count)개 찾음 · 더 있을 수 있음(처음 \(count)개만 표시)" }
+        if count == 0 { return "검색 결과 없음" }
+        if isCapped { return "검색 결과 중 처음 \(count)개만 표시" }
         return "\(count)개 찾음"
     }
 

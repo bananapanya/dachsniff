@@ -33,7 +33,7 @@ extension FileListViewController {
         button.font = listFont
         let running = sizeRequest?.item.url == item.url
         button.title = running ? "계산 중…" : "--"
-        button.toolTip = running ? "클릭하거나 Esc를 눌러 계산 취소" : "이 폴더의 크기만 계산"
+        button.toolTip = running ? "다시 클릭하거나 Esc 키를 눌러 계산 취소" : "이 폴더의 크기만 계산"
         button.setAccessibilityLabel("\(item.name) \(running ? "크기 계산 취소" : "크기 계산")")
         return button
     }

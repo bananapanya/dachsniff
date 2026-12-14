@@ -24,7 +24,7 @@ extension MainMenuBuilder {
         menu.addItem(fileMenuController.packageItem)
         menu.addItem(fileMenuController.originalItem)
         menu.addItem(item("새 탭에서 열기", #selector(BrowserViewController.openSelectionInNewTab(_:))))
-        menu.addItem(item("오른쪽 분할에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:))))
+        menu.addItem(item("오른쪽 패널에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:))))
         menu.addItem(item("훑어보기", #selector(BrowserViewController.togglePreview(_:)), "y"))
         menu.addItem(.separator())
         menu.addItem(item("정보 가져오기", #selector(BrowserViewController.getInfo(_:)), "i"))

@@ -78,7 +78,7 @@ final class SearchBarView: NSView {
     /// "현재 폴더" 범위에 보일 폴더 이름(도움말용).
     var currentFolderName: String? {
         didSet {
-            scopeControl.setToolTip(currentFolderName.map { "\"\($0)\" 폴더와 그 아래" }, forSegment: Scope.currentFolder.rawValue)
+            scopeControl.setToolTip(currentFolderName.map { "‘\($0)’ 폴더와 하위 폴더" }, forSegment: Scope.currentFolder.rawValue)
         }
     }
 
@@ -108,7 +108,7 @@ final class SearchBarView: NSView {
         contentToggle.controlSize = .small
         contentToggle.target = self
         contentToggle.action = #selector(optionChanged(_:))
-        contentToggle.toolTip = "파일 이름뿐 아니라 내용에 낱말이 있는 파일도 찾습니다."
+        contentToggle.toolTip = "파일 내용에서도 검색어를 찾습니다."
 
         tagLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
         tagLabel.textColor = .secondaryLabelColor

@@ -38,7 +38,7 @@ public struct FileAttributeEditor {
                 try ExtendedAttributes.writePropertyList(comment, name: ExtendedAttributes.finderComment, at: url)
             }
         } catch {
-            throw FileAttributeError.make(error, action: "코멘트 변경", url: url)
+            throw FileAttributeError.make(error, action: "설명 변경", url: url)
         }
     }
 

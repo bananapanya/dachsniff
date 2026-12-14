@@ -19,7 +19,7 @@ enum SettingsPreviewData {
         var isAutomatic = true
         var problem: String?
         var buttonTitle = "지금 확인"
-        var statusText = "지금 버전 0.3.0"
+        var statusText = "현재 버전 0.3.0"
         var onChange: (() -> Void)?
         func checkNow() {}
     }
@@ -47,7 +47,7 @@ enum SettingsPreviewData {
 
     final class FakeLaunchAtLogin: LaunchAtLoginControlling {
         var status = LaunchAtLoginStatus.disabled
-        var environmentProblem: String? = "앱 번들(Dachsniff.app)로 실행해야 합니다. 지금은 개발용 실행 파일입니다."
+        var environmentProblem: String? = "로그인 시 실행하려면 Dachsniff.app을 여세요."
         func enable() throws { status = .enabled }
         func disable() throws { status = .disabled }
         func openSystemSettings() {}
@@ -78,7 +78,7 @@ enum SettingsPreviewData {
     }
 
     final class FakeSearchSettings: SearchSettingsControlling {
-        var indexStatusText = "색인됨: 1,284,310개 · 3분 전 갱신"
+        var indexStatusText = "색인 완료 · 1,284,310개 항목"
         var onIndexStatusChange: (() -> Void)?
         var indexesExternalVolumes = true
         var indexesNetworkVolumes = false

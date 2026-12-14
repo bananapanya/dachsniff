@@ -4,7 +4,7 @@ import DachsniffCore
 /// 설치를 잘못한 채(DMG에서 바로, 다운로드 폴더에서, 격리된 사본으로) 실행하면 응용 프로그램 폴더로 옮기기를 권한다.
 ///
 /// 그대로 두면 자동 업데이트가 안 되고, 이미 설치된 Dachsniff와 둘이 함께 떠서 같은 작업 공간·색인 파일을 쓴다.
-/// 그래서 실행 중인 사본이 있으면 "옮기지 않고 실행" 대신 "실행 중인 앱 쓰기"를 준다. 개발용 빌드 폴더 등(`.other`)은 묻지 않는다.
+/// 그래서 실행 중인 사본이 있으면 "옮기지 않고 실행" 대신 "실행 중인 앱 열기"를 준다. 개발용 빌드 폴더 등(`.other`)은 묻지 않는다.
 enum LaunchLocationCheck {
     /// `applicationDidFinishLaunching` 맨 앞에서 부른다. 계속 실행하면 true. false면 앱이 곧 종료되니 아무것도 만들지 않는다.
     /// - Parameter openedURLs: 이 실행과 함께 온 열기 요청(Dock에 놓은 폴더 등). 다른 사본으로 넘길 때 함께 넘긴다.
@@ -26,10 +26,10 @@ enum LaunchLocationCheck {
         if let installed, let current, installed >= current {
             let alert = NSAlert()
             alert.messageText = installed == current
-                ? "Dachsniff가 이미 설치되어 있습니다" : "더 새 버전의 Dachsniff가 이미 설치되어 있습니다"
+                ? "Dachsniff가 이미 설치되어 있습니다" : "설치된 Dachsniff의 버전이 더 높습니다"
             alert.informativeText = installed == current
-                ? "응용 프로그램 폴더의 Dachsniff \(installed)를 엽니다."
-                : "응용 프로그램 폴더에 \(installed)이 있습니다. 지금 연 것은 \(current)입니다."
+                ? "응용 프로그램 폴더에 같은 버전(\(installed))이 있습니다."
+                : "설치된 버전 \(installed) · 지금 연 버전 \(current)"
             alert.addButton(withTitle: "설치된 앱 열기")
             alert.addButton(withTitle: "이 버전 실행")
             guard alert.runModal() == .alertFirstButtonReturn else { return true }
@@ -39,14 +39,14 @@ enum LaunchLocationCheck {
 
         let alert = NSAlert()
         alert.messageText = "Dachsniff를 응용 프로그램 폴더로 옮길까요?"
-        var lines = ["응용 프로그램 폴더에서 실행해야 새 버전이 나올 때 자동으로 업데이트됩니다."]
+        var lines = ["자동 업데이트를 사용하려면 응용 프로그램 폴더에 설치하세요."]
         if let installed {
-            lines.append("설치된 \(installed)을 이 버전\(current.map { "(\($0))" } ?? "")으로 바꿉니다.")
+            lines.append("기존 버전(\(installed))을 새 버전\(current.map { "(\($0))" } ?? "")으로 교체합니다.")
         }
-        if running != nil { lines.append("실행 중인 Dachsniff는 종료됩니다. 창 배치는 저장됩니다.") }
+        if running != nil { lines.append("창 배치를 저장한 뒤 실행 중인 Dachsniff를 종료합니다.") }
         alert.informativeText = lines.joined(separator: "\n")
         alert.addButton(withTitle: "응용 프로그램 폴더로 옮기기")
-        alert.addButton(withTitle: running == nil ? "옮기지 않고 실행" : "실행 중인 앱 쓰기")
+        alert.addButton(withTitle: running == nil ? "옮기지 않고 실행" : "실행 중인 앱 열기")
         guard alert.runModal() == .alertFirstButtonReturn else {
             guard let running, let app = running.bundleURL else { return true }
             handOff(to: app, urls: openedURLs)
@@ -59,7 +59,7 @@ enum LaunchLocationCheck {
             let failure = NSAlert()
             failure.alertStyle = .warning
             failure.messageText = "응용 프로그램 폴더로 옮기지 못했습니다"
-            failure.informativeText = "\(error.localizedDescription)\n\nFinder에서 Dachsniff를 응용 프로그램 폴더로 끌어 놓아 설치할 수 있습니다."
+            failure.informativeText = "\(error.localizedDescription)\n\nFinder에서 Dachsniff를 응용 프로그램 폴더로 드래그하세요."
             failure.runModal()
             return true
         }

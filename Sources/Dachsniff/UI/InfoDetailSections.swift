@@ -1,7 +1,7 @@
 import AppKit
 import DachsniffCore
 
-/// "추가 정보": 다운로드한 곳과 별칭·링크의 원본. 보여줄 것이 없으면 `hasContent`가 false다.
+/// "추가 정보": 다운로드 위치과 별칭·링크의 원본. 보여줄 것이 없으면 `hasContent`가 false다.
 final class InfoMoreSection: NSStackView {
     private let whereFromField = InfoForm.value()
     private let targetField = InfoForm.value()
@@ -12,7 +12,7 @@ final class InfoMoreSection: NSStackView {
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
-        grid = InfoForm.grid([("다운로드한 곳", whereFromField), ("원본", targetField)])
+        grid = InfoForm.grid([("다운로드 위치", whereFromField), ("원본", targetField)])
         addArrangedSubview(grid)
     }
 

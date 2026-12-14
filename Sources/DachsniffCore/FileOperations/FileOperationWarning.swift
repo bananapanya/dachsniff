@@ -17,7 +17,7 @@ public enum FileOperationWarning: Equatable {
     public var details: String {
         switch self {
         case .permanentDeletion(let url):
-            return "이 위치에서는 휴지통을 사용할 수 없습니다. 기존 항목과 그 안의 내용은 삭제하면 복원할 수 없습니다.\n\n\(url.path)"
+            return "이 위치에서는 휴지통을 사용할 수 없습니다. 기존 항목과 그 안의 내용이 영구 삭제되며 복원할 수 없습니다.\n\n\(url.path)"
         case .insufficientSpace(let folder, let required, let available):
             func size(_ bytes: Int64) -> String {
                 ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
@@ -28,7 +28,7 @@ public enum FileOperationWarning: Equatable {
             사용 가능 공간 \(size(available))
             부족한 공간 \(size(required - available))
 
-            원본 크기 기준 추정치입니다. 복제 방식이나 압축률에 따라 실제 사용량은 달라질 수 있습니다.
+            원본 크기를 기준으로 계산했습니다. 실제 사용량은 복제 방식이나 압축률에 따라 달라질 수 있습니다.
             """
         }
     }

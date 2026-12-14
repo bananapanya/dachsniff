@@ -7,7 +7,7 @@ import DachsniffCore
 /// - 탐색(뒤로, 상위 폴더, 경로 입력 등): 활성 칸의 `BrowserViewController`.
 ///   포커스가 사이드바에 있어도 창이 활성 칸으로 넘긴다.
 /// - 탭·분할·사이드바: 창의 `BrowserWindowController`(창의 delegate).
-/// - 새 윈도우, 퀵서치, 색인 다시 만들기, 설정, 서버에 연결: `AppDelegate`(창이 없어도 동작한다. 실제 일은 `AppCommandRouter`).
+/// - 새 윈도우, 빠른 검색, 색인 다시 만들기, 설정, 서버에 연결: `AppDelegate`(창이 없어도 동작한다. 실제 일은 `AppCommandRouter`).
 /// - 정보 가져오기, 꺼내기, 이동 메뉴의 목적지: 활성 칸의 `BrowserViewController`(사이드바에 포커스가 있으면
 ///   꺼내기는 고른 볼륨 행). 다음으로 열기·공유·태그 하위 메뉴는 파일 메뉴가 열릴 때 `FileMenuController`가 채운다.
 /// - 찾기(⌘F)와 상위 폴더에서 보기: 활성 칸의 `BrowserViewController`(칸 안 검색).
@@ -82,8 +82,8 @@ struct MainMenuBuilder {
         menu.addItem(moveHere)
         menu.addItem(item("경로 복사", #selector(BrowserViewController.copyPath(_:)), "c", [.command, .option]))
         menu.addItem(.separator())
-        menu.addItem(item("다른 칸에 복사", #selector(BrowserWindowController.copyToOtherPane(_:)), "c", [.control, .command]))
-        menu.addItem(item("다른 칸으로 이동", #selector(BrowserWindowController.moveToOtherPane(_:)), "m", [.control, .command]))
+        menu.addItem(item("다른 패널에 복사", #selector(BrowserWindowController.copyToOtherPane(_:)), "c", [.control, .command]))
+        menu.addItem(item("다른 패널로 이동", #selector(BrowserWindowController.moveToOtherPane(_:)), "m", [.control, .command]))
         menu.addItem(.separator())
         menu.addItem(item("전체 선택", #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(item("선택 반전", #selector(BrowserViewController.invertSelection(_:)), "a", [.option, .command]))
@@ -92,13 +92,13 @@ struct MainMenuBuilder {
 
     private func searchMenu() -> NSMenu {
         let menu = NSMenu(title: "검색")
-        menu.addItem(item("현재 폴더 필터링", #selector(BrowserViewController.filterCurrentFolder(_:)), "/", []))
+        menu.addItem(item("현재 폴더 필터", #selector(BrowserViewController.filterCurrentFolder(_:)), "/", []))
         menu.addItem(item("찾기", #selector(BrowserViewController.findInPane(_:)), "f"))
         menu.addItem(item("상위 폴더에서 보기", #selector(BrowserViewController.revealInEnclosingFolder(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
-        menu.addItem(item("퀵서치", #selector(AppDelegate.toggleQuickSearch(_:)), "f", [.command, .option]))
+        menu.addItem(item("빠른 검색", #selector(AppDelegate.toggleQuickSearch(_:)), "f", [.command, .option]))
         menu.addItem(item("검색 설정…", #selector(AppDelegate.showSearchSettings(_:))))
-        menu.addItem(item("퀵서치 색인 다시 만들기", #selector(AppDelegate.rebuildSearchIndex(_:))))
+        menu.addItem(item("검색 색인 다시 만들기", #selector(AppDelegate.rebuildSearchIndex(_:))))
         return menu
     }
 
@@ -116,17 +116,17 @@ struct MainMenuBuilder {
         menu.addItem(groupMenuItem())
         menu.addItem(.separator())
         menu.addItem(item("사이드바 가리기", #selector(BrowserWindowController.toggleSidebarVisibility(_:)), "s", [.command, .control]))
-        menu.addItem(item("미리보기 보기", #selector(BrowserViewController.togglePreviewPane(_:)), "p", [.command, .shift]))
+        menu.addItem(item("미리보기 표시", #selector(BrowserViewController.togglePreviewPane(_:)), "p", [.command, .shift]))
         menu.addItem(item("숨김 파일 보기", #selector(BrowserViewController.toggleHiddenFiles(_:)), ".", [.command, .shift]))
         menu.addItem(.separator())
-        menu.addItem(item("크게", #selector(BrowserViewController.increaseIconSize(_:)), "+"))
+        menu.addItem(item("아이콘 크게", #selector(BrowserViewController.increaseIconSize(_:)), "+"))
         // 미국 자판에서 ⌘+는 ⌘=로 눌린다. 보이지 않는 항목이 그 키를 받는다.
-        let zoomIn = item("크게", #selector(BrowserViewController.increaseIconSize(_:)), "=")
+        let zoomIn = item("아이콘 크게", #selector(BrowserViewController.increaseIconSize(_:)), "=")
         zoomIn.isHidden = true
         zoomIn.allowsKeyEquivalentWhenHidden = true
         menu.addItem(zoomIn)
-        menu.addItem(item("작게", #selector(BrowserViewController.decreaseIconSize(_:)), "-"))
-        menu.addItem(item("보기 옵션 보기", #selector(BrowserViewController.toggleViewOptions(_:)), "j"))
+        menu.addItem(item("아이콘 작게", #selector(BrowserViewController.decreaseIconSize(_:)), "-"))
+        menu.addItem(item("보기 옵션 표시", #selector(BrowserViewController.toggleViewOptions(_:)), "j"))
         menu.addItem(.separator())
         menu.addItem(ThemeMenu.appearanceItem())
         menu.addItem(ThemeMenu.themeItem())
@@ -190,11 +190,11 @@ struct MainMenuBuilder {
     static func addPaneCommands(to menu: NSMenu) {
         menu.addItem(commandItem("오른쪽으로 분할", #selector(BrowserWindowController.splitPaneRight(_:)), "\\"))
         menu.addItem(commandItem("아래로 분할", #selector(BrowserWindowController.splitPaneDown(_:)), "\\", [.command, .option]))
-        menu.addItem(commandItem("칸 크기 균등하게", #selector(BrowserWindowController.equalizePaneSizes(_:)), "=", [.command, .option]))
+        menu.addItem(commandItem("패널 크기 맞추기", #selector(BrowserWindowController.equalizePaneSizes(_:)), "=", [.command, .option]))
         menu.addItem(.separator())
-        menu.addItem(commandItem("다음 칸", #selector(BrowserWindowController.focusNextPane(_:)), Key.right, [.command, .option]))
-        menu.addItem(commandItem("이전 칸", #selector(BrowserWindowController.focusPreviousPane(_:)), Key.left, [.command, .option]))
-        menu.addItem(commandItem("칸 닫기", #selector(BrowserWindowController.closeActivePane(_:)), "w", [.command, .control]))
+        menu.addItem(commandItem("다음 패널", #selector(BrowserWindowController.focusNextPane(_:)), Key.right, [.command, .option]))
+        menu.addItem(commandItem("이전 패널", #selector(BrowserWindowController.focusPreviousPane(_:)), Key.left, [.command, .option]))
+        menu.addItem(commandItem("패널 닫기", #selector(BrowserWindowController.closeActivePane(_:)), "w", [.command, .control]))
     }
 
     /// ⌥⌘1–⌥⌘8은 그 순서의 탭, ⌥⌘9는 마지막 탭. 번호는 `tag`로 넘긴다.
