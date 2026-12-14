@@ -28,9 +28,14 @@ final class FileListViewController: NSViewController, PaneContentView {
     /// 표의 줄(그룹이면 머리글 줄 포함).
     var rows = SectionedRows()
     var expandedContents: [URL: [FileItem]] = [:]
+    var expandedSizePaths: [URL: String] = [:]
     var childRequests: [URL: UUID] = [:]
+    var restorationAttempts: Set<URL> = []
     var folderSizeTable: (() -> FolderSizeTable?)?
     var onTreeChange: (() -> Void)?
+    var sizeRequest: (id: UUID, item: FileItem, task: FolderSizeTask)?
+    var onMeasuredSize: ((FileItem, Int64) -> Void)?
+    var onSizeFailure: ((String) -> Void)?
     var onTreeError: ((Error) -> Void)?
     var deferredTreeRefresh = false
     /// 받은 항목(정렬 전). 정렬·그룹이 바뀌면 이것으로 줄을 다시 만든다.
@@ -55,6 +60,8 @@ final class FileListViewController: NSViewController, PaneContentView {
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
     }
+
+    deinit { sizeRequest?.task.cancel() }
 
     // MARK: - 조회
 
@@ -185,7 +192,7 @@ final class FileListViewController: NSViewController, PaneContentView {
             if !items.isEmpty { onOpen?(items) }
         case .preview: previewService.toggle()
         case .back: onBack?()
-        case .cancel: return onCancel?() ?? false
+        case .cancel: return cancelSizeRequest() || (onCancel?() ?? false)
         }
         return true
     }

@@ -24,6 +24,7 @@ extension FileListViewController: NSTableViewDelegate {
         guard let item = item(at: row),
               let column = columns.listColumn(for: tableColumn) else { return nil }
 
+        if column == .size, canMeasure(item) { return sizeButton(for: item) }
         let cell = dequeueCell(for: column)
         configure(cell, column: column, item: item)
         return cell

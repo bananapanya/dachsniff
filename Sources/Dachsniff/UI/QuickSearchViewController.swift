@@ -28,6 +28,7 @@ final class QuickSearchViewController: NSViewController {
     /// 진행 중인 검색. 검색어를 지우면 취소한다.
     private var currentSearch: SearchCancellation?
     private var statusObservation: Observation?
+    private var lastSelection: String?
     private var lastEntryCount = 0
     private let refreshDebouncer = Debouncer(delay: 0.7)
     private static let lastQueryKey = "quickSearchLastQuery"
@@ -95,7 +96,6 @@ final class QuickSearchViewController: NSViewController {
         results.onSelectionChange = { [weak self] in self?.previewService.refresh() }
         previewService.urlsProvider = { [weak self] in self?.results.selectedHits.map(\.url) ?? [] }
         previewService.keyHandler = { [weak self] event in self?.handlePreviewKey(event) ?? false }
-        statusObservation = service.observeStatus { [weak self] status in self?.statusChanged(status) }
     }
 
     private func separator() -> NSView {
@@ -106,9 +106,26 @@ final class QuickSearchViewController: NSViewController {
 
     /// 창을 띄울 때. 필드에 포커스를 주고 지난 검색어를 모두 선택해 바로 새로 칠 수 있게 하며, 결과를 새로 고친다.
     func prepareForShow() {
+        if statusObservation == nil {
+            statusObservation = service.observeStatus { [weak self] status in self?.statusChanged(status) }
+        }
         view.window?.makeFirstResponder(field)
         field.currentEditor()?.selectAll(nil)
         runSearch(keepingSelection: true)
+    }
+
+    /// 색인은 트리에서도 쓰므로 유지한다. 닫힌 창의 검색·알림과 누적된 결과 페이지만 정리한다.
+    func prepareForClose() {
+        guard statusObservation != nil else { return }
+        statusObservation = nil
+        refreshDebouncer.cancel()
+        currentSearch?.cancel()
+        currentSearch = nil
+        lastSelection = results.selectedHit?.path
+        totalCount = 0
+        nextOffset = 0
+        isLoadingMore = false
+        results.show([], highlighting: "")
     }
 
     /// 검색어를 바꾸고 검색한다(통합·스냅샷용).
@@ -149,7 +166,8 @@ final class QuickSearchViewController: NSViewController {
             statusBar.show(totalCount: nil, elapsed: nil)
             return
         }
-        let keep = keepingSelection ? results.selectedHit?.path : nil
+        let keep = keepingSelection ? (results.selectedHit?.path ?? lastSelection) : nil
+        lastSelection = nil
         currentSearch = service.searchLatest(query(offset: 0)) { [weak self] page in
             guard let self else { return }
             self.totalCount = page.totalCount

@@ -158,6 +158,7 @@ extension DebugSearchScenario {
                     if let hit = quickSearch.resultHits.first { quickSearch.onReveal?(hit.url) }
                     quickSearch.close()
                     self.after(0.5) {
+                        if !quickSearch.resultHits.isEmpty { DebugSnapshot.log("확인 실패 · 닫힌 퀵서치 결과 보관") }
                         self.logList()
                         next()
                     }
@@ -170,6 +171,7 @@ extension DebugSearchScenario {
                     if let hit = quickSearch.resultHits.first(where: \.isDirectory) { quickSearch.onOpenFolder?(hit.url) }
                     quickSearch.close()
                     self.after(0.5) {
+                        if !quickSearch.resultHits.isEmpty { DebugSnapshot.log("확인 실패 · 닫힌 퀵서치 결과 보관") }
                         self.logList()
                         next()
                     }

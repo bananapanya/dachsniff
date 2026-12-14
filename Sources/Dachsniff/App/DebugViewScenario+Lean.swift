@@ -95,6 +95,7 @@ extension DebugViewScenario {
                 }
             }
         }))
+        steps.append(contentsOf: self.treeQualitySteps())
         steps.append(("퀵서치 전 수동 재색인 확인", { next in
             guard let service = self.browser.searchIndex else { return next() }
             self.check(!service.isStarted && service.status.state == .idle, "탐색하는 동안 색인 없음")
@@ -117,21 +118,22 @@ extension DebugViewScenario {
                 }
             }
         }))
+        steps.append(("비활성 탭은 돌아올 때만 크기 갱신", { next in self.checkHiddenTab(next) }))
         return steps
     }
 
-    private func treeItem(_ path: String) -> FileItem? {
+    func treeItem(_ path: String) -> FileItem? {
         guard let list = browser.activeView as? FileListViewController,
               let row = list.row(of: folder(path)) else { return nil }
         return list.item(at: row)
     }
 
-    private func expand(_ path: String) {
+    func expand(_ path: String) {
         guard let list = browser.activeView as? FileListViewController else { return check(false, "목록 보기") }
         check(list.select([folder(path)]) && list.handleTreeKey(right: true), "\(path) 펼치기")
     }
 
-    private func hasIndexedSize(_ path: String) -> Bool {
+    func hasIndexedSize(_ path: String) -> Bool {
         guard let size = treeItem(path)?.size, size > 0 else { return false }
         return size == browser.searchIndex?.folderSizes.table?.size(ofFolderAt: SearchIndexService.canonicalPath(folder(path)))
     }

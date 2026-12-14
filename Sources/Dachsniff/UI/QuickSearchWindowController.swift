@@ -76,6 +76,10 @@ final class QuickSearchWindowController: NSWindowController, NSWindowDelegate {
         super.close()
     }
 
+    func windowWillClose(_ notification: Notification) {
+        content.prepareForClose()
+    }
+
     /// 상태 줄에 보이는 문장(스냅샷 확인용).
     var statusSummary: String { content.statusBar.summary }
 

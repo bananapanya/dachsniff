@@ -55,6 +55,7 @@ final class PaneViewController: NSViewController {
     private func show(_ browser: BrowserViewController) {
         guard shownBrowser !== browser || browser.view.superview !== contentView else { return }
         if let shownBrowser, shownBrowser.view.superview === contentView {
+            (shownBrowser.activeView as? FileListViewController)?.cancelSizeRequest()
             shownBrowser.view.removeFromSuperview()
         }
         let browserView = browser.view
@@ -64,6 +65,7 @@ final class PaneViewController: NSViewController {
         browserView.frame = contentView.bounds
         contentView.addContent(browserView)
         shownBrowser = browser
+        if browser.deferredFolderSizes { browser.refreshFolderSizes() }
     }
 }
 

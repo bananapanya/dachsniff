@@ -225,10 +225,13 @@ final class SearchIndexService {
     private func bindStatus() {
         engineObservation = engine.observeStatus(on: .main) { [weak self] status in
             guard let self else { return }
+            let previous = self.status.state
             self.status = status
             self.updateIndexingActivity(for: status.state)
             // 준비되자마자 폴더 크기를 알린다(다음 확인 주기까지 기다리지 않게).
-            if status.state == .ready || status.state == .catchingUp { self.folderSizes.checkSoon() }
+            if previous != status.state, status.state == .ready || status.state == .catchingUp {
+                self.folderSizes.checkSoon()
+            }
             self.observers.notify(status)
         }
     }

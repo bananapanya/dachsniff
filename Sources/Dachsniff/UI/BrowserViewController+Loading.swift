@@ -25,7 +25,7 @@ extension BrowserViewController {
         let url = history.current
         let includeHidden = settings.showHiddenFiles
         let loader = self.loader
-        let sizes = searchIndex?.folderSizes.table
+        let sizes = visibleSizeTable()
 
         loadGeneration += 1
         let generation = loadGeneration
@@ -37,9 +37,10 @@ extension BrowserViewController {
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
                 self.isLoadingFolder = false
+                self.displayedSizePath = (try? loaded.get())?.path
                 self.statusBar.folderBytes = (try? loaded.get())?.folderBytes
                 self.apply(loaded.map(\.items), for: url)
-                if (try? loaded.get())?.isComplete == false || sizes !== self.searchIndex?.folderSizes.table {
+                if self.deferredFolderSizes || (try? loaded.get())?.isComplete == false || sizes !== self.searchIndex?.folderSizes.table {
                     self.refreshFolderSizes()
                 }
             }
@@ -113,7 +114,7 @@ extension BrowserViewController {
         let url = currentURL
         let includeHidden = settings.showHiddenFiles
         let loader = self.loader
-        let sizes = searchIndex?.folderSizes.table
+        let sizes = visibleSizeTable()
         let generation = loadGeneration
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var found: [String: FileItem] = [:]
@@ -134,38 +135,63 @@ extension BrowserViewController {
 
     // MARK: - 폴더 크기
 
+    /// 화면에서 빠진 탭은 파일 변경을 받아도 색인 조회를 탭 복귀 때까지 미룬다.
+    func visibleSizeTable() -> FolderSizeTable? {
+        guard let table = searchIndex?.folderSizes.table else { return nil }
+        guard isViewLoaded, view.superview != nil else {
+            deferredFolderSizes = true
+            return nil
+        }
+        return table
+    }
+
     /// 색인으로 센 크기를 폴더 항목에 채우고, 폴더 전체의 크기(상태 줄)도 센다. 백그라운드에서 부른다(경로 풀기와 색인 잠금).
     /// `waiting`이 false면 색인을 고치는 중일 때 기다리지 않고 크기 없이 돌려준다(`isComplete`가 false).
     /// 그러면 부른 쪽이 목록을 먼저 보인 뒤 `refreshFolderSizes`로 다시 채운다.
     static func fillingFolderSizes(
         _ items: [FileItem], in folder: URL, from table: FolderSizeTable?, waiting: Bool = true
-    ) -> (items: [FileItem], folderBytes: Int64?, isComplete: Bool) {
-        guard let table else { return (items, nil, true) }
+    ) -> (items: [FileItem], folderBytes: Int64?, isComplete: Bool, path: String?) {
+        guard let table else { return (items, nil, true, nil) }
         let path = SearchIndexService.canonicalPath(folder)
-        guard let filled = table.filling(items, inFolderAt: path, waiting: waiting) else { return (items, nil, false) }
-        return (filled.items, filled.folderBytes, true)
+        guard let filled = table.filling(items, inFolderAt: path, waiting: waiting) else { return (items, nil, false, path) }
+        return (filled.items, filled.folderBytes, true, path)
     }
 
     /// 새로 센 폴더 크기를 보이는 목록과 상태 줄에 채운다. 목록은 바뀐 크기가 있을 때만 다시 그린다(선택·스크롤은 그대로).
     /// 색인이 바뀌었다는 것은 디스크가 바뀌었다는 뜻이라 남은 공간도 다시 읽는다.
-    func refreshFolderSizes() {
-        guard !isShowingSearchResults, columnView == nil, !isLoadingFolder, let shown = shownFolder,
-              let table = searchIndex?.folderSizes.table else { return }
-        (activeView as? FileListViewController)?.refreshExpandedSizes()
+    func refreshFolderSizes(changed: Set<String>? = nil) {
+        guard !isShowingSearchResults, columnView == nil, let table = searchIndex?.folderSizes.table else { return }
+        guard isViewLoaded, view.superview != nil, !isLoadingFolder, let shown = shownFolder else {
+            deferredFolderSizes = true
+            return
+        }
+        let paths = deferredFolderSizes ? nil : changed
+        deferredFolderSizes = false
+        (activeView as? FileListViewController)?.refreshExpandedSizes(changed: paths)
+        if let paths, let displayedSizePath, !paths.contains(displayedSizePath) { return }
         statusBar.loadVolume(for: shown.url)
         let generation = loadGeneration
+        let cachedPath = displayedSizePath
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let filled = Self.fillingFolderSizes(shown.items, in: shown.url, from: table)
+            let path = cachedPath ?? SearchIndexService.canonicalPath(shown.url)
+            guard let filled = table.filling(shown.items, inFolderAt: path, waiting: true) else { return }
+            let updates = zip(shown.items, filled.items).compactMap { $0.size == $1.size ? nil : $1 }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation, !self.isLoadingFolder,
                       self.searchIndex?.folderSizes.table === table, let current = self.shownFolder,
                       current.url == shown.url, current.items == shown.items else { return }
+                self.displayedSizePath = path
                 self.statusBar.folderBytes = filled.folderBytes
-                if filled.items != shown.items {
-                    self.apply(.success(filled.items), for: shown.url)
-                } else {
-                    self.updateStatus()
+                if !updates.isEmpty {
+                    if let list = self.activeView as? FileListViewController, list.sourceItems == shown.items,
+                       list.updateSizeCells(updates, source: filled.items) {
+                        self.shownFolder = (shown.url, filled.items)
+                    } else {
+                        self.apply(.success(filled.items), for: shown.url)
+                        return
+                    }
                 }
+                self.updateStatus()
             }
         }
     }

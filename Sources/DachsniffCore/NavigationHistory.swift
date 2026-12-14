@@ -9,13 +9,19 @@ public struct NavigationHistory {
         public let horizontal: Double
         public let vertical: Double
         public let selection: [URL]
+        /// 폴더의 내용은 붙잡지 않고, 복귀 때 열 경로만 보관한다.
+        public static let expansionLimit = 64
+        public let expandedFolders: [URL]
 
-        public init(mode: ViewMode, horizontal: Double, vertical: Double, selection: [URL]) {
+        public init(
+            mode: ViewMode, horizontal: Double, vertical: Double, selection: [URL], expandedFolders: [URL] = []
+        ) {
             self.mode = mode
             self.horizontal = horizontal
             self.vertical = vertical
             // 일부만 선택해 복원하면 사용자가 전체를 대상으로 착각할 수 있다.
             self.selection = selection.count <= Self.selectionLimit ? selection : []
+            self.expandedFolders = mode == .list ? Array(expandedFolders.prefix(Self.expansionLimit)) : []
         }
     }
 

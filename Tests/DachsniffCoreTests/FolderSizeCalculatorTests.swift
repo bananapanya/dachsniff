@@ -33,6 +33,18 @@ import Foundation
         #expect(totals.unreadableCount == 0)
     }
 
+    @Test func listingMatchesIndexedAllocationWithoutFollowingLinks() throws {
+        try tree.file("sub/hello", bytes: 16_384)
+        try tree.file(".hidden", bytes: 1)
+        let root = CanonicalPath.resolve(tree.root.path)
+        try FileManager.default.createSymbolicLink(atPath: root + "/loop", withDestinationPath: root)
+        let index = FileIndex()
+        IndexBuilder(index: index, exclusions: .none).build(roots: [root])
+        let totals = try finished(FolderSizeCalculator.calculate(tree.root, forListing: true))
+        #expect(totals.unreadableCount == 0)
+        #expect(totals.bytesOnDisk == index.folderSizes().size(ofFolderAt: root))
+    }
+
     @Test func emptyFolderIsZero() throws {
         let totals = try finished(FolderSizeCalculator.calculate(tree.root))
 

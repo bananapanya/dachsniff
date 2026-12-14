@@ -10,6 +10,8 @@ import DachsniffCore
 
 extension FileListViewController {
     func show(_ newItems: [FileItem], keepingState: Bool) {
+        if !keepingState { cancelSizeRequest() }
+        defer { cancelStaleSizeRequest() }
         if interactions.isRenaming {
             deferredShow = (newItems, keepingState || deferredShow?.keepingState == true)
             return
@@ -23,7 +25,9 @@ extension FileListViewController {
         }
         guard keepingState else {
             expandedContents.removeAll()
+            expandedSizePaths.removeAll()
             childRequests.removeAll()
+            restorationAttempts.removeAll()
             deferredTreeRefresh = false
             sourceItems = newItems
             rows = makeRows(newItems)

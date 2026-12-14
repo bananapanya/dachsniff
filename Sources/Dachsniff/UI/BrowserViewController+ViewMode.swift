@@ -56,6 +56,7 @@ extension BrowserViewController {
             return
         }
         let old = activeView
+        (old as? FileListViewController)?.cancelSizeRequest()
         let hadFocus = isFocusInContent
         let selection = old.selectedItems.map(\.url)
         let carried: [FileItem]? = old is ColumnNavigatingView ? nil : ((old as? FileListViewController)?.sourceItems ?? old.items)
@@ -96,12 +97,21 @@ extension BrowserViewController {
     /// 새 화면에 칸의 콜백을 단다(보기 방식을 바꿀 때마다).
     func bindContentView(_ view: PaneContentView) {
         if let list = view as? FileListViewController {
-            list.folderSizeTable = { [weak self] in self?.searchIndex?.folderSizes.table }
+            list.folderSizeTable = { [weak self] in self?.visibleSizeTable() }
             list.onTreeChange = { [weak self] in
                 self?.updateWatchedFolders()
+                self?.restorePositionIfReady()
                 self?.applyPendingSelection()
                 self?.updateStatus()
             }
+            list.onMeasuredSize = { [weak self] item, bytes in
+                guard let self, let shown = self.shownFolder, shown.url == self.currentURL,
+                      let offset = shown.items.firstIndex(of: item) else { return }
+                var updated = shown.items
+                updated[offset] = item.with(size: bytes)
+                self.apply(.success(updated), for: shown.url)
+            }
+            list.onSizeFailure = { [weak self] in self?.statusLabel.stringValue = $0 }
             list.onTreeError = { [weak self] in self?.statusLabel.stringValue = $0.localizedDescription }
         }
         view.onOpen = { [weak self] items in self?.open(items) }

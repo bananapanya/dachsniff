@@ -8,7 +8,8 @@ extension BrowserViewController {
               hasCurrentListing, let scroll = activeView.positionScrollView else { return }
         let origin = scroll.contentView.bounds.origin
         history.position = .init(mode: content.mode, horizontal: origin.x, vertical: origin.y,
-                                 selection: activeView.selectionForHistory)
+                                 selection: activeView.selectionForHistory,
+                                 expandedFolders: (activeView as? FileListViewController)?.expansionForHistory ?? [])
     }
 
     func visitDirectory(_ url: URL) {
@@ -36,6 +37,10 @@ extension BrowserViewController {
     /// 마지막 컬럼까지 읽은 뒤 한 번만 적용한다. 없어진 항목은 다시 생겨도 선택하지 않는다.
     func restorePositionIfReady() {
         guard let position = pendingPosition, !isShowingSearchResults, hasCurrentListing else { return }
+        if pendingSelection == nil, folderFilter == nil, position.mode == .list,
+           let list = activeView as? FileListViewController {
+            guard !isLoadingFolder, list.restoreTreeIfReady(position.expandedFolders) else { return }
+        }
         pendingPosition = nil
         guard pendingSelection == nil, folderFilter == nil else { return }
         if !activeView.select(position.selection) { activeView.clearSelection() }

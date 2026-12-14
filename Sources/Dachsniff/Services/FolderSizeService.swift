@@ -20,7 +20,7 @@ final class FolderSizeService {
     /// `latest`가 읽는 색인과 마지막으로 알린 때의 변경 횟수. 작업 큐에서만 쓴다.
     private var latestIndex: ObjectIdentifier?
     private var notifiedChangeCount: Int?
-    private let observers = ObserverList<Void>()
+    private let observers = ObserverList<Set<String>?>()
     private let queue = DispatchQueue(label: "Dachsniff.FolderSizeService", qos: .utility)
     private var timer: Timer?
     private let currentIndex: () -> FileIndex?
@@ -42,8 +42,8 @@ final class FolderSizeService {
     }
 
     /// 새 표가 생기거나 색인이 바뀌면 메인 스레드에서 불린다. 반환값을 들고 있는 동안만 불린다.
-    func observe(_ handler: @escaping () -> Void) -> Observation {
-        observers.add { handler() }
+    func observe(_ handler: @escaping (Set<String>?) -> Void) -> Observation {
+        observers.add(handler)
     }
 
     /// 확인을 시작한다(곧바로 한 번, 그 뒤 `checkInterval`마다).
@@ -79,7 +79,9 @@ final class FolderSizeService {
                 self.lock.unlock()
             }
             self.notifiedChangeCount = changeCount
-            DispatchQueue.main.async { [weak self] in self?.observers.notify(()) }
+            let paths = index.takeFolderSizeChanges()
+            if sameIndex, paths?.isEmpty == true { return }
+            DispatchQueue.main.async { [weak self] in self?.observers.notify(sameIndex ? paths : nil) }
         }
     }
 }

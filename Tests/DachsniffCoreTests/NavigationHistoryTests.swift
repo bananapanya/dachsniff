@@ -7,6 +7,19 @@ import Foundation
     private let b = URL(fileURLWithPath: "/b", isDirectory: true)
     private let c = URL(fileURLWithPath: "/c", isDirectory: true)
 
+    @Test func restoresOnlyBoundedListExpansion() {
+        var history = NavigationHistory(start: a)
+        let paths = (0..<100).map { a.appendingPathComponent(String($0), isDirectory: true) }
+        history.position = .init(mode: .list, horizontal: 0, vertical: 30, selection: [paths[0]], expandedFolders: paths)
+        history.visit(b)
+        history.position = .init(mode: .icon, horizontal: 0, vertical: 0, selection: [], expandedFolders: paths)
+        history.goBack()
+        #expect(history.position?.expandedFolders == Array(paths.prefix(NavigationHistory.Position.expansionLimit)))
+        #expect(history.position?.selection == [paths[0]])
+        history.goForward()
+        #expect(history.position?.expandedFolders == [])
+    }
+
     @Test func backAndForward() {
         var history = NavigationHistory(start: a)
         history.visit(b)

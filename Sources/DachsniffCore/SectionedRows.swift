@@ -58,6 +58,21 @@ public struct SectionedRows {
         rowByKey[ItemListDiff.key(for: url)]
     }
 
+    /// 그룹 머리글이 없고 정렬 순서가 그대로일 때만 쓴다. 항목 위치와 트리 깊이는 바꾸지 않는다.
+    public mutating func updateFolderSizes(_ updates: [FileItem]) -> IndexSet? {
+        guard items.count == rows.count else { return nil }
+        var indices = IndexSet()
+        for item in updates where item.isDirectory {
+            guard let index = row(of: item.url), items[index].isDirectory,
+                  items[index].size != item.size else { continue }
+            let updated = items[index].with(size: item.size)
+            items[index] = updated
+            rows[index] = .item(updated)
+            indices.insert(index)
+        }
+        return indices
+    }
+
     /// 줄마다의 비교용 키(머리글은 구간 id). `RowChanges`로 줄 단위 갱신을 계산하는 데 쓴다.
     public var rowKeys: [String] {
         rows.map { row in

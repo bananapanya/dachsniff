@@ -39,6 +39,8 @@ final class BrowserViewController: NSViewController {
     let loader = DirectoryLoader()
     /// 색인으로 센 폴더 크기가 새로 나오면 보이는 폴더의 크기를 다시 채운다(`+Loading`).
     var folderSizeObservation: Observation?
+    var displayedSizePath: String?
+    var deferredFolderSizes = false
     private let resolver = PathResolver()
     let launcher = ExternalLauncher()
     let settings = BrowserSettings()
@@ -67,7 +69,7 @@ final class BrowserViewController: NSViewController {
         get { search.searchIndex }
         set {
             search.searchIndex = newValue
-            folderSizeObservation = newValue?.folderSizes.observe { [weak self] in self?.refreshFolderSizes() }
+            folderSizeObservation = newValue?.folderSizes.observe { [weak self] in self?.refreshFolderSizes(changed: $0) }
         }
     }
     /// 다음에 목록을 읽은 뒤 선택할 항목(작업 결과, 상위로 올라간 뒤의 원래 폴더 등).
@@ -232,6 +234,7 @@ final class BrowserViewController: NSViewController {
     /// 그 폴더에 기억한 보기 설정(없으면 기본)을 적용한다. 컬럼 보기 안에서의 이동(보이는 컬럼이나 가장 깊은 컬럼의
     /// 하위 폴더로: 폴더 열기, 위로, 뒤로)은 컬럼 줄만 맞추고 설정은 그대로 둔다.
     func showCurrentDirectory(selecting child: URL? = nil, restoring position: NavigationHistory.Position? = nil) {
+        (activeView as? FileListViewController)?.cancelSizeRequest()
         let url = history.current
         let staysInColumns = isWithinColumns(url)
         endSearchForNavigation()
