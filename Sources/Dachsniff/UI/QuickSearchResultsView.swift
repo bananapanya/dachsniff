@@ -40,7 +40,7 @@ final class QuickSearchResultsView: NSView {
     /// 결과의 아이콘. 스크롤 중에 행마다 디스크를 읽으면 멈출 수 있어 백그라운드에서 읽고, 늦으면 종류 아이콘을 쓴다.
     private static func icon(for hit: SearchHit) -> NSImage {
         let url = URL(fileURLWithPath: hit.path, isDirectory: hit.isDirectory)
-        return MetadataLookup.icons.value(forPath: hit.path) {
+        return MetadataLookup.icons.value(forPath: hit.path, waitForResult: false) {
             BoundedLookup<NSImage>.typeIcon(for: url, isDirectory: hit.isDirectory, isBrowsable: hit.isDirectory && url.pathExtension.isEmpty)
         }
     }
@@ -51,7 +51,7 @@ final class QuickSearchResultsView: NSView {
         let visible = tableView.rows(in: tableView.visibleRect)
         for row in visible.lowerBound..<visible.upperBound where hits.indices.contains(row) {
             let hit = hits[row]
-            guard keys.contains(ItemListDiff.key(for: URL(fileURLWithPath: hit.path))),
+            guard keys.contains(ItemListDiff.key(for: URL(fileURLWithPath: hit.path, isDirectory: hit.isDirectory))),
                   let cell = tableView.view(atColumn: column, row: row, makeIfNecessary: false) as? QuickSearchNameCellView else { continue }
             cell.show(name: hit.name, highlighting: highlightText, icon: Self.icon(for: hit))
         }

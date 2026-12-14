@@ -110,12 +110,10 @@ final class FileListViewController: NSViewController, PaneContentView {
         previewService.toggle()
     }
 
-    /// 잘라낸 항목 표시가 바뀌었을 때 보이는 행을 다시 그린다(선택은 그대로).
     func refreshCutState() {
-        guard rows.count > 0 else { return }
-        let rowIndexes = IndexSet(integersIn: 0..<rows.count)
-        let columnIndexes = IndexSet(integersIn: 0..<tableView.numberOfColumns)
-        tableView.reloadData(forRowIndexes: rowIndexes, columnIndexes: columnIndexes)
+        tableView.updateFileDimming { row in
+            self.item(at: row).map { $0.isHidden || self.interactions.isCut($0.url) }
+        }
     }
 
     // MARK: - 뷰 구성

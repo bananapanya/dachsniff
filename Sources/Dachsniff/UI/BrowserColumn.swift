@@ -38,7 +38,7 @@ final class BrowserColumn: NSObject {
         didSet { resort() }
     }
     var cutKeys: Set<String> = [] {
-        didSet { if cutKeys != oldValue { reloadKeepingSelection() } }
+        didSet { if cutKeys != oldValue { refreshCutState() } }
     }
     var font: NSFont = .systemFont(ofSize: NSFont.systemFontSize) {
         didSet {

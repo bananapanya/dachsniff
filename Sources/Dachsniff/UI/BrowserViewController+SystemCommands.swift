@@ -34,28 +34,29 @@ extension BrowserViewController {
 
     /// 자리 표시자만 있는 iCloud 항목을 내려받기 시작한다.
     @objc func downloadCloudItems(_ sender: Any?) {
-        performCloud(itemTargets) { try CloudSyncReader().requestDownload(of: $0) }
+        performCloud(.download)
     }
 
     /// 이 Mac에서 내려받은 내용을 지운다(iCloud에는 남는다).
     @objc func evictCloudItems(_ sender: Any?) {
-        performCloud(itemTargets) { try CloudSyncReader().evict($0) }
+        performCloud(.evict)
     }
 
     /// 백그라운드에서 항목마다 요청하고, 실패는 한국어 메시지로 알린다. 끝나면 장식을 다시 읽는다.
-    private func performCloud(_ urls: [URL], _ request: @escaping (URL) throws -> Void) {
-        let states = interactions.decorations.cloudStates(for: urls)
-        let applicable = zip(urls, states).filter { $0.1.state != .notInCloud }.map(\.0)
-        guard !applicable.isEmpty else { return }
+    private func performCloud(_ action: CloudSyncReader.Action) {
+        let urls = itemTargets
+        guard !urls.isEmpty else { return }
         let window = view.window
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let reader = CloudSyncReader()
             var errors: [Error] = []
-            for url in applicable {
-                do { try request(url) } catch { errors.append(error) }
+            for url in urls {
+                do { _ = try reader.performIfApplicable(action, on: url) } catch { errors.append(error) }
             }
+            let failures = errors
             DispatchQueue.main.async {
-                ErrorPresenter.present(errors, in: window)
-                self?.interactions.decorations.invalidate(applicable)
+                ErrorPresenter.present(failures, in: window)
+                self?.interactions.decorations.invalidate(urls)
             }
         }
     }
@@ -107,10 +108,9 @@ extension BrowserViewController {
         switch menuItem.action {
         case #selector(getInfo(_:)), #selector(getSummaryInfo(_:)):
             return !isEditingText
-        case #selector(downloadCloudItems(_:)):
-            return interactions.decorations.cloudStates(for: itemTargets).contains(where: \.canDownload)
-        case #selector(evictCloudItems(_:)):
-            return interactions.decorations.cloudStates(for: itemTargets).contains(where: \.canEvict)
+        case #selector(downloadCloudItems(_:)), #selector(evictCloudItems(_:)):
+            // 문맥 메뉴가 캐시와 비동기 조회 결과에 맞춰 해당 명령만 보인다.
+            return !menuItem.isHidden && activeView.actionItemCount > 0
         case #selector(ejectVolumes(_:)):
             let isContext = menuItem.menu === activeView.contextMenu
             let volumes = ejectTargets(forContextMenu: isContext)

@@ -24,9 +24,15 @@ extension FileListViewController: NSTableViewDelegate {
         guard let item = item(at: row),
               let column = columns.listColumn(for: tableColumn) else { return nil }
 
-        if column == .size, canMeasure(item) { return sizeButton(for: item) }
-        let cell = dequeueCell(for: column)
-        configure(cell, column: column, item: item)
+        let cell: NSView
+        if column == .size, canMeasure(item) {
+            cell = sizeButton(for: item)
+        } else {
+            let field = dequeueCell(for: column)
+            configure(field, column: column, item: item)
+            cell = field
+        }
+        cell.alphaValue = item.isHidden || interactions.isCut(item.url) ? 0.5 : 1
         return cell
     }
 
@@ -99,9 +105,6 @@ extension FileListViewController: NSTableViewDelegate {
             }
         }
         cell.textField?.textColor = column == .name ? .labelColor : .secondaryLabelColor
-        // 숨김 항목과 잘라낸(⌘X) 항목은 흐리게 그린다(Finder와 같다).
-        let isDimmed = item.isHidden || interactions.isCut(item.url)
-        cell.alphaValue = isDimmed ? 0.5 : 1
     }
 
     /// 장식(태그 점·iCloud 상태, 늦게 읽힌 아이콘)이 바뀐 항목의 보이는 이름 칸만 고친다(행을 다시 읽지 않으므로 선택·이름 편집이 그대로다).

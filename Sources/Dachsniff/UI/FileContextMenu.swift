@@ -24,15 +24,28 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         rebuild()
     }
 
+    func menuDidClose(_ menu: NSMenu) {
+        browser?.interactions.decorations.cancelCloudMenu()
+    }
+
     /// 지금 대상으로 항목을 다시 만든다. 스냅샷 시나리오도 이것을 부른 뒤 `menu.update()`로 검사한다.
     func rebuild() {
         menu.removeAllItems()
         guard let browser else { return }
         let targets = browser.itemTargets
-        let plan = FileMenuPlan(
-            itemCount: targets.count,
-            cloud: browser.interactions.decorations.cloudStates(for: targets),
-            ejectVolumes: browser.ejectTargets(forContextMenu: true))
+        let volumes = browser.ejectTargets(forContextMenu: true)
+        let cloudSeparator = NSMenuItem.separator()
+        let download = NSMenuItem(title: "지금 다운로드", action: #selector(BrowserViewController.downloadCloudItems(_:)), keyEquivalent: "")
+        let evict = NSMenuItem(title: "다운로드 항목 제거", action: #selector(BrowserViewController.evictCloudItems(_:)), keyEquivalent: "")
+        download.target = browser
+        evict.target = browser
+        // 메뉴를 다시 만들면 포인터 아래의 항목과 태그 점의 상태를 잃으므로 해당 줄만 보인다.
+        let known = browser.interactions.decorations.menuCloudStates(for: targets) { states in
+            if states.contains(where: \.canDownload) { download.isHidden = false; download.isEnabled = true }
+            if states.contains(where: \.canEvict) { evict.isHidden = false; evict.isEnabled = true }
+            if !download.isHidden || !evict.isHidden { cloudSeparator.isHidden = false }
+        }
+        let plan = FileMenuPlan(itemCount: targets.count, cloud: known, ejectVolumes: volumes)
         let window = browser.view.window
 
         add("열기", #selector(BrowserViewController.openSelection(_:)))
@@ -66,12 +79,13 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(Self.disabledUnless(plan.enablesItemCommands, ShareMenu.submenuItem(for: targets)))
-        if plan.showsCloudSection || plan.ejectTitle != nil {
-            menu.addItem(.separator())
-            if plan.showsDownload { add("지금 다운로드", #selector(BrowserViewController.downloadCloudItems(_:))) }
-            if plan.showsEvict { add("다운로드 항목 제거", #selector(BrowserViewController.evictCloudItems(_:))) }
-            if let title = plan.ejectTitle { add(title, #selector(BrowserViewController.ejectVolumes(_:))) }
-        }
+        cloudSeparator.isHidden = !plan.showsCloudSection && plan.ejectTitle == nil
+        download.isHidden = !plan.showsDownload
+        evict.isHidden = !plan.showsEvict
+        menu.addItem(cloudSeparator)
+        menu.addItem(download)
+        menu.addItem(evict)
+        if let title = plan.ejectTitle { add(title, #selector(BrowserViewController.ejectVolumes(_:))) }
         let tagItems = TagMenuSection.makeItems(for: targets, decorations: browser.interactions.decorations)
         if !tagItems.isEmpty {
             menu.addItem(.separator())

@@ -69,21 +69,21 @@ final class TagCenter {
         customTags.remember(added)
         let service = service
         queue.async {
-            var changed: [URL] = []
-            var errors: [FileAttributeError] = []
             let results = added.map { service.addTag($0, to: urls) } + removed.map { service.removeTag($0, from: urls) }
-            for result in results {
-                changed.append(contentsOf: result.succeeded.filter { !changed.contains($0) })
-                errors.append(contentsOf: result.failed.map(\.error))
+            var seen = Set<URL>()
+            let changed = results.flatMap { result in
+                result.succeeded.filter { seen.insert($0).inserted }
             }
-            let selection = TagSelection(urls.map { service.tags(of: $0) })
+            let errors = results.flatMap { $0.failed.map(\.error) }
+            // 메뉴의 색 점처럼 결과를 받을 화면이 없으면 모든 항목의 태그를 다시 읽을 필요가 없다.
+            let selection = completion.map { _ in TagSelection(urls.map { service.tags(of: $0) }) }
             DispatchQueue.main.async {
                 if !changed.isEmpty {
                     NotificationCenter.default.post(
                         name: Self.didChangeNotification, object: self, userInfo: [Self.changedURLsKey: changed])
                 }
                 ErrorPresenter.present(Self.uniqueByFile(errors), in: errorWindow)
-                completion?(selection)
+                if let selection { completion?(selection) }
             }
         }
     }

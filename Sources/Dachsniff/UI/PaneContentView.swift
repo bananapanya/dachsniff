@@ -43,6 +43,20 @@ extension PaneContentView {
     }
 }
 
+extension NSTableView {
+    /// 편집기와 선택을 그대로 두고, 이미 만들어진 칸만 행마다 한 번 판정해 흐리게 한다.
+    func updateFileDimming(_ isDimmed: (Int) -> Bool?) {
+        enumerateAvailableRowViews { view, row in
+            guard let dimmed = isDimmed(row) else { return }
+            let alpha: CGFloat = dimmed ? 0.5 : 1
+            for column in 0..<view.numberOfColumns {
+                guard let cell = view.view(atColumn: column) as? NSView, cell.alphaValue != alpha else { continue }
+                cell.alphaValue = alpha
+            }
+        }
+    }
+}
+
 /// 컬럼 보기만의 탐색 계약(자세한 규칙은 `ColumnViewController`). 컬럼은 스스로 폴더를 읽는다.
 protocol ColumnNavigatingView: PaneContentView {
     /// 사용자가 선택으로 가장 깊은 폴더를 바꿨을 때.

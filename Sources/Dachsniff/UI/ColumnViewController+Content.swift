@@ -57,11 +57,14 @@ extension ColumnViewController {
 
     /// 잘라낸 항목 표시가 바뀌었을 때 컬럼을 다시 그린다(선택은 그대로).
     func refreshCutState() {
-        columns.forEach { $0.reloadKeepingSelection() }
+        columns.forEach { $0.refreshCutState() }
     }
 
     func refreshDecorations(_ keys: Set<String>) {
         columns.forEach { $0.refreshDecorations(keys) }
+        if let previewColumn, keys.contains(ItemListDiff.key(for: previewColumn.item.url)) {
+            previewColumn.refreshIcon()
+        }
     }
 
     // MARK: - 이름 변경

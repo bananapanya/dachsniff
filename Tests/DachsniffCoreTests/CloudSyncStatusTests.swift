@@ -108,6 +108,23 @@ import Foundation
         tree = try SystemTempTree()
     }
 
+    @Test func mixedSelectionOnlyActsOnEligibleFiles() {
+        let states: [CloudState] = [
+            .notInCloud, .uploading(percent: 42), .current, .downloading(percent: nil),
+            .error("연결 실패"), .notDownloaded,
+        ]
+        let selection = states.map { CloudSyncInfo(state: $0) }
+        #expect(selection.filter(CloudSyncReader.Action.download.applies).map(\.state) == [.notDownloaded])
+        #expect(selection.filter(CloudSyncReader.Action.evict.applies).map(\.state) == [.current])
+    }
+
+    @Test func mixedSelectionSkipsLocalFilesWithoutAnError() throws {
+        let file = try tree.file("로컬.txt")
+        #expect(try !reader.performIfApplicable(.download, on: file))
+        #expect(try !reader.performIfApplicable(.evict, on: file))
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
     @Test func plainFileIsNotInCloud() throws {
         let url = try tree.file("a.txt")
 

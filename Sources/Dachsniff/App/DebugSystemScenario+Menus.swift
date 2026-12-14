@@ -25,6 +25,10 @@ extension DebugSystemScenario {
                 self.select(["보고서.txt", "메모.md", "클라우드.pdf", "받은 파일.txt"])
                 self.logContextMenu("여러 항목", then: done)
             }),
+            ("장식 캐시가 비었을 때의 문맥 메뉴", { done in self.checkColdMenu(done) }),
+            ("폴더 전환 중 같은 항목을 다시 요청", { done in self.checkDecorationReset(done) }),
+            ("응답이 늦은 아이콘 조회", { done in self.checkSlowIcon(done) }),
+            ("이전 볼륨 응답이 늦게 오는 동안 연속 탐색", { done in self.checkSlowVolume(done) }),
             ("문맥 메뉴: 빈 곳", { done in
                 self.select([])
                 self.logContextMenu("빈 곳", then: done)
@@ -121,6 +125,7 @@ extension DebugSystemScenario {
                 DebugSnapshot.log("  검색 닫음: 결과 모드 \(self.browser.isShowingSearchResults), 막대 태그 \(search.bar.filterTag?.name ?? "없음")")
                 done()
             }),
+            ("다중 태그 편집과 변경 알림", { done in self.checkBatchTags(done) }),
             ("꺼내기(가로챔) → 해제 알림 → 볼륨을 보던 탭은 홈으로", { done in self.eject(done) }),
         ]
     }

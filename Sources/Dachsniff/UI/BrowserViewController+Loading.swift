@@ -88,7 +88,7 @@ extension BrowserViewController {
         if change.directoryChanged {
             interactions.decorations.invalidateAll(in: folder)
         } else {
-            interactions.decorations.invalidate(change.changedNames.map { folder.appendingPathComponent($0) })
+            interactions.decorations.invalidate(change.changedNames.map { folder.appendingPathComponent($0, isDirectory: false) })
         }
         if let columns = columnView {
             columns.reloadColumn(folder)

@@ -9,8 +9,17 @@ final class BrowserStatusBar: NSView {
     private let volumeLabel = NSTextField(labelWithString: "")
     /// 지금 폴더 전체의 크기(색인으로 센 값). 모르거나 목록 보기가 아니면 nil.
     var folderBytes: Int64?
-    /// 볼륨 읽기 요청 번호. 늦게 온 옛 폴더의 결과를 버린다.
-    private var volumeGeneration = 0
+    private let volumeDebouncer = Debouncer(delay: 0.12)
+    private var volumeFolder: URL?
+    private var reading: Set<URL> = []
+    private var needsRefresh = false
+    /// 백그라운드에서 실행한다. 스냅샷에서는 응답이 늦은 볼륨을 흉내 낸다.
+    var volumeReader: (URL) -> String = { url in
+        let fresh = URL(fileURLWithPath: url.path, isDirectory: true)
+        let values = try? fresh.resourceValues(forKeys: [.volumeLocalizedNameKey, .volumeAvailableCapacityForImportantUsageKey])
+        return BrowserStatusText.volume(
+            name: values?.volumeLocalizedName, availableBytes: values?.volumeAvailableCapacityForImportantUsage)
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -46,15 +55,34 @@ final class BrowserStatusBar: NSView {
 
     /// `url`이 있는 볼륨의 이름과 남은 공간을 백그라운드에서 읽어 오른쪽에 쓴다(볼륨 속성 읽기는 멈출 수 있다).
     func loadVolume(for url: URL) {
-        volumeGeneration += 1
-        let generation = volumeGeneration
+        if volumeFolder != url {
+            volumeFolder = url
+            volumeLabel.stringValue = ""
+            needsRefresh = false
+        }
+        // 폴더를 연 직후의 색인·파일 변경 알림과 연속 탐색은 마지막 위치만 읽는다.
+        volumeDebouncer.schedule { [weak self] in self?.readVolume(url) }
+    }
+
+    private func readVolume(_ url: URL) {
+        guard volumeFolder == url else { return }
+        // 응답이 늦은 폴더에는 작업을 쌓지 않고, 읽는 동안 바뀐 용량은 마지막에 한 번 더 읽는다.
+        guard reading.insert(url).inserted else {
+            needsRefresh = true
+            return
+        }
+        let reader = volumeReader
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let values = try? url.resourceValues(forKeys: [.volumeLocalizedNameKey, .volumeAvailableCapacityForImportantUsageKey])
-            let text = BrowserStatusText.volume(
-                name: values?.volumeLocalizedName, availableBytes: values?.volumeAvailableCapacityForImportantUsage)
+            let text = reader(url)
             DispatchQueue.main.async {
-                guard let self, self.volumeGeneration == generation else { return }
+                guard let self else { return }
+                self.reading.remove(url)
+                guard self.volumeFolder == url else { return }
                 self.volumeLabel.stringValue = text
+                if self.needsRefresh {
+                    self.needsRefresh = false
+                    self.loadVolume(for: url)
+                }
             }
         }
     }

@@ -157,6 +157,38 @@ struct SearchSettingsMigrationTests {
 
 @Suite("장식 읽기 예약")
 struct DecorationRequestQueueTests {
+    @Test func longScrollKeepsOrderThroughCompactionAndRequeues() {
+        var queue = DecorationRequestQueue<Int>(batchSize: 64)
+        queue.request(Array(0..<10_000))
+        var result: [Int] = []
+        while queue.waitingCount > 0 {
+            let batch = queue.nextBatch()
+            if result.count == 6_400 {
+                queue.request(Array(9_900..<11_000))
+                queue.invalidate([6_400, 6_410, 6_400])
+            }
+            result.append(contentsOf: batch)
+            queue.finish(batch)
+        }
+        #expect(result == Array(0..<11_000) + [6_400, 6_410])
+        #expect(queue.isIdle)
+        queue.request([0, 1])
+        #expect(queue.nextBatch() == [0, 1])
+    }
+
+    @Test func cancellingAfterPartialDrainAllowsReusingTheQueue() {
+        var queue = DecorationRequestQueue<Int>(batchSize: 2)
+        queue.request(Array(0..<30))
+        let batch = queue.nextBatch()
+        queue.invalidate([0])
+        queue.cancelWaiting()
+        queue.request([0, 7, 5])
+        #expect(queue.finish(batch).isEmpty)
+        #expect(queue.nextBatch() == [7, 5])
+        queue.finish([7, 5])
+        #expect(queue.isIdle)
+    }
+
     @Test func tagMenuWaitsUntilTheLatestReadFinishes() {
         var queue = DecorationRequestQueue<String>()
         #expect(!queue.isPending("문서"))
