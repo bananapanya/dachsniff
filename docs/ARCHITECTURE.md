@@ -32,6 +32,9 @@
 | `TransferIntent`, `FileDropPlanner` | 끌어 놓기·붙여넣기가 복사인지 이동인지(같은 볼륨 이동, ⌥ 복사, ⌘ 이동), 놓을 수 없는 곳 |
 | `CutMarker`, `PastePlanner` | 잘라내기 표시(클립보드 변경 번호에 묶임)와 붙여넣기 판정 |
 | `FileOperationResult+Summary` | 작업이 바꾼 폴더(목록 다시 읽기), 실패 요약 문구 |
+| `FileOperationRecord`, `FileOperationRetry` | 효과별 파일 식별자, 재시도할 원본과 병합 하위 항목 |
+| `FilePreflight`, `FileOperationWarning` | 볼륨별 여유 공간 사전 검사, 공간 부족·영구 삭제 개별 확인 |
+| `FileOperationQuitGuard` | 완료 콜백이 끝난 뒤 종료, 오류 발생 시 종료 예약 취소 |
 | `QuickSearchEngine` (`FileIndex`, `IndexBuilder`, `IndexUpdater`, `IndexSnapshot`, `IndexSearcher`, `FileEventStream`) | 퀵서치 파일명 색인: 병렬 최초 색인, FSEvents 반영, 스냅샷 저장·재생, 멀티스레드 검색(`SearchQuery`) |
 | `BrowserStatusText` | 상태 줄 문구: 항목 수·선택과 크기(폴더 전체 또는 고른 항목의 합), 볼륨 이름과 남은 공간 |
 | `FolderSizeTable` | 색인으로 센 폴더 크기: 색인이 들고 있는 폴더별 디스크 사용량(할당 크기) 합(`IndexStore.subtreeAllocated`, 변경마다 상위 폴더에 차이만 더함)을 읽어 목록 항목에 채우기. 폴더를 열 때는 색인 잠금을 기다리지 않음 |
@@ -92,7 +95,7 @@
 | `FileRenameController` | 그 자리 이름 변경(확장자 뺀 선택, 검사, 확인, Esc 취소). 모든 보기 방식이 같이 쓴다 |
 | `BrowserViewController+FileCommands` | 파일·편집·문맥 메뉴의 파일 작업 명령과 메뉴 검사 |
 | `FileDragSupport` | 목록·탭·사이드바가 같이 쓰는 파일 끌어 놓기 판정과 커서 표시 |
-| `FileOperationErrorPresenter` | 작업 실패를 시트로 알림(엔진의 한국어 메시지) |
+| `FileOperationErrorPresenter` | 오류별 경로·사유 전체 표시와 실패 항목 재시도 |
 | `QuickSearchWindowController` (`QuickSearchViewController`, `QuickSearchResultsView`, `QuickSearchFilterBar`, `QuickSearchStatusBar`) | 퀵서치 창: 입력할 때마다 색인 검색, 종류·정렬, 색인 상태와 권한 안내, 열기·탐색 창에서 보기 |
 | `SearchBarView`, `PaneSearchController`, `BrowserViewController+Search` | 칸 안 검색(⌘F): 막대, Spotlight와 색인 결과 합치기, 결과 모드의 목록·상태 줄·명령, 사이드바 태그로 찾기 |
 | `FileContextMenu` | 항목 문맥 메뉴(모든 보기 방식): 열릴 때마다 대상에 맞춰 다음으로 열기·공유·태그·iCloud·꺼내기를 채운다 |

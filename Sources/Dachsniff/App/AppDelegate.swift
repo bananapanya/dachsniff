@@ -7,6 +7,7 @@ import DachsniffCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var coordinator: WorkspaceCoordinator?
     private var progressWindow: OperationProgressWindowController?
+    private var quitGuard: FileOperationQuitGuard?
     /// 앱에 하나인 퀵서치 색인과 창. 스냅샷 모드에서는 검색 시나리오만 만든다.
     private var searchIndex: SearchIndexService?
     private var quickSearch: QuickSearchWindowController?
@@ -74,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         progressWindow = OperationProgressWindowController(queue: fileOperations.queue)
+        quitGuard = FileOperationQuitGuard(queue: fileOperations.queue) { NSApp.terminate(nil) }
 
         let store = PaneLayoutStore(fileURL: AppStorage.fileURL("workspace.json"))
         let coordinator = WorkspaceCoordinator(store: store, favorites: favorites, volumes: volumes, fileOperations: fileOperations)
@@ -88,8 +90,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.showSetupAssistantOnFirstLaunch()
         // 창이 뜬 뒤 백그라운드에서 색인한다(스냅샷이 있으면 읽고 변경분만 재생).
         searchIndex?.start(after: 2)
-        router.updates.isBusy = { [weak fileOperations] in fileOperations?.queue.snapshots.isEmpty == false }
+        router.updates.isBusy = { [weak fileOperations] in fileOperations?.queue.hasUnfinishedOperations == true }
         router.updates.start()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let quitGuard, quitGuard.needsConfirmation else { return .terminateNow }
+        // 다시 ⌘Q를 눌러 예약을 취소할 수도 있다. 응답 중에는 자동 종료하지 않는다.
+        quitGuard.choose(.keepWorking)
+        let alert = NSAlert()
+        alert.messageText = "파일 작업이 진행 중입니다."
+        alert.informativeText = "완료 후 종료를 선택하면 일시 정지한 작업도 재개합니다. 작업을 취소하면 이미 끝난 항목은 유지하고 임시 파일을 정리한 뒤 종료합니다."
+        alert.addButton(withTitle: "계속 사용")
+        alert.addButton(withTitle: "작업 완료 후 종료")
+        alert.addButton(withTitle: "작업 취소 후 종료").hasDestructiveAction = true
+        switch alert.runModal() {
+        case .alertSecondButtonReturn: quitGuard.choose(.finishThenQuit)
+        case .alertThirdButtonReturn: quitGuard.choose(.cancelThenQuit)
+        default: return .terminateCancel
+        }
+        // 대기 중에도 충돌 질문에 답하고 작업 창을 조작할 수 있게 종료를 다시 요청한다.
+        progressWindow?.showWindow()
+        return .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {

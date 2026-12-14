@@ -6,7 +6,7 @@ struct FileOperationCancelled: Error {}
 struct FileOperationStopped: Error {}
 
 /// 작업 하나가 실행되는 동안의 공유 상태: 취소·일시 정지, 진행률, 충돌 질문.
-/// 작업 스레드, 미리 세기 스레드, 큐(취소 요청)가 함께 쓰므로 모든 상태를 잠금으로 보호한다.
+/// 작업 스레드와 큐(취소 요청, 사용자 응답)가 함께 쓰는 상태를 잠금으로 보호한다.
 final class FileOperationContext {
     /// 테스트에서 경로를 강제하기 위한 설정. 앱에서는 기본값을 쓴다.
     struct Tuning {
@@ -16,9 +16,12 @@ final class FileOperationContext {
         var forcesCrossVolumeMoves = false
         /// 데이터 조각을 복사할 때마다 불린다(작업 스레드).
         var onDataChunk: (() -> Void)?
+        var trashUnavailable = false
+        var availableCapacity: ((URL) -> Int64?)?
     }
 
     let kind: FileOperationKind
+    let retry: RetrySelection?
     let tuning: Tuning
     /// 작업 스레드에서 불린다. 받는 쪽이 원하는 큐로 넘긴다.
     var onProgress: ((FileOperationProgress) -> Void)?
@@ -30,7 +33,12 @@ final class FileOperationContext {
     private var progress = FileOperationProgress()
     private var lastPublished = Date.distantPast
     private var memory = ConflictMemory()
-    private var pendingAnswer: ConflictResolution?
+    private enum Answer {
+        case conflict(ConflictResolution)
+        case confirmation(Bool)
+    }
+    private var pendingAnswer: Answer?
+    let confirmation: FileOperationConfirmation?
     private var questionToken = 0
     private let resolver: FileConflictResolver?
     private let defaultAction: ConflictAction
@@ -39,12 +47,16 @@ final class FileOperationContext {
     init(
         kind: FileOperationKind,
         resolver: FileConflictResolver?,
+        confirmation: FileOperationConfirmation? = nil,
+        retry: RetrySelection? = nil,
         defaultAction: ConflictAction,
         tuning: Tuning = Tuning(),
         deliver: @escaping (@escaping () -> Void) -> Void
     ) {
         self.kind = kind
         self.resolver = resolver
+        self.confirmation = confirmation
+        self.retry = retry
         self.defaultAction = defaultAction
         self.tuning = tuning
         self.deliver = deliver
@@ -92,12 +104,24 @@ final class FileOperationContext {
 
     /// 충돌 하나를 해결한다. 해결자가 있으면 답이 올 때까지 이 스레드를 막는다.
     func resolve(_ conflict: FileConflict) throws -> ConflictAction {
-        condition.lock()
-        let remembered = memory.remembered(for: conflict)
-        condition.unlock()
-        if let remembered { return ConflictMemory.normalized(remembered, for: conflict) }
+        if let remembered = memory.remembered(for: conflict) { return ConflictMemory.normalized(remembered, for: conflict) }
         guard let resolver else { return ConflictMemory.normalized(defaultAction, for: conflict) }
 
+        let answer = try ask { reply in resolver(conflict) { reply(.conflict($0)) } }
+        guard case .conflict(let resolution) = answer else { throw FileOperationStopped() }
+        memory.remember(resolution)
+        return ConflictMemory.normalized(resolution.action, for: conflict)
+    }
+
+    func confirm(_ warning: FileOperationWarning) throws {
+        guard let confirmation else { throw FileOperationStopped() }
+        let answer = try ask { reply in confirmation(warning) { reply(.confirmation($0)) } }
+        guard case .confirmation(true) = answer else { throw FileOperationStopped() }
+        try checkpoint()
+    }
+
+    private func ask(_ present: @escaping (@escaping (Answer) -> Void) -> Void) throws -> Answer {
+        try checkpoint()
         condition.lock()
         questionToken += 1
         let token = questionToken
@@ -106,7 +130,8 @@ final class FileOperationContext {
         onStateChange?(.waitingForConflict)
 
         deliver { [weak self] in
-            resolver(conflict) { resolution in
+            guard self?.isCancelled == false else { return }
+            present { [weak self] resolution in
                 guard let self else { return }
                 self.condition.lock()
                 if self.questionToken == token, self.pendingAnswer == nil {
@@ -126,12 +151,11 @@ final class FileOperationContext {
         questionToken += 1
         let wasCancelled = cancelled
         let isPaused = paused
-        if let answer { memory.remember(answer) }
         condition.unlock()
 
         guard let answer, !wasCancelled else { throw FileOperationCancelled() }
         onStateChange?(isPaused ? .paused : .running)
-        return ConflictMemory.normalized(answer.action, for: conflict)
+        return answer
     }
 
     // MARK: - 진행률
@@ -147,7 +171,7 @@ final class FileOperationContext {
         }
     }
 
-    /// 미리 세기가 끝나면 부른다(다른 스레드).
+    /// 여유 공간을 검사하기 전 항목 수와 바이트 합계를 알린다.
     func setTotals(items: Int, bytes: Int64) {
         update(force: true) {
             $0.totalItems = items

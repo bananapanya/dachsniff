@@ -18,7 +18,13 @@ public enum FileEffect: Equatable {
     /// 휴지통이 없는 볼륨에서 대치되어 영구 삭제됨. 되돌릴 수 없다.
     case deletedPermanently(URL)
 
-    /// 효과 뒤에 그 자리에 남아 있는 항목. 되돌린 뒤 UI가 선택할 항목을 고르는 데 쓴다.
+    /// 이 효과가 남긴 항목의 실행 취소 전 검사 위치. 휴지통 안의 항목도 포함한다.
+    var placedURL: URL? {
+        if case .trashed(_, let url) = self { return url }
+        return resultingURL
+    }
+
+    /// 작업 뒤 화면에서 선택할 항목.
     var resultingURL: URL? {
         switch self {
         case .created(let url), .createdEmptyFolder(let url): return url
@@ -64,9 +70,33 @@ public struct FileOperationRecord: Equatable {
     /// 일어난 순서. 되돌릴 때는 뒤에서부터 되돌린다.
     public let effects: [FileEffect]
 
+    // 같은 경로를 여러 작업이 써도 기록을 서로 덮지 않는다. 실패 후 다시 시도할 때도 처음 식별자를 쓴다.
+    let id = UUID()
+    private let identities: [FileItemIdentity?]
+
     public init(kind: FileOperationKind, effects: [FileEffect]) {
+        self.init(kind: kind, effects: effects, identities: Array(repeating: nil, count: effects.count))
+    }
+
+    init(kind: FileOperationKind, effects: [FileEffect], identities: [FileItemIdentity?]) {
+        precondition(effects.count == identities.count)
         self.kind = kind
         self.effects = effects
+        self.identities = identities
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.kind == rhs.kind && lhs.effects == rhs.effects
+    }
+
+    func remainder(reversedIndices: [Int]) -> Self {
+        let indices = reversedIndices.sorted(by: >).map { effects.count - 1 - $0 }
+        return Self(kind: kind, effects: indices.map { effects[$0] }, identities: indices.map { identities[$0] })
+    }
+
+    func matches(_ url: URL, reversedIndex: Int) -> Bool {
+        guard let identity = identities[effects.count - 1 - reversedIndex] else { return false }
+        return FileItemIdentity(url) == identity
     }
 
     /// 되돌릴 효과가 하나라도 있는지. 없으면 실행 취소 목록에 넣지 않는다.

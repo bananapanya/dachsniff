@@ -78,5 +78,7 @@ public struct FileOperationResult: Equatable {
     /// 끝났을 때의 진행률. "n개 항목 복사됨" 같은 요약에 쓴다.
     public let progress: FileOperationProgress
     /// 되돌리기(revert)에서 되돌리지 못한 효과. 실행 취소 목록에 다시 넣는다.
-    let unreverted: [FileEffect]
+    let unreverted: FileOperationRecord?
+    public internal(set) var retry: FileOperationRetry? = nil
+    public internal(set) var completedMoveSources: [URL] = []
 }

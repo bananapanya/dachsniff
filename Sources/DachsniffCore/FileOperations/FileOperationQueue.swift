@@ -26,6 +26,8 @@ public final class FileOperationQueue {
     private let lock = NSLock()
     /// 들어온 순서. 끝난 작업은 빠진다.
     private var tasks: [FileOperationTask] = []
+    // 디스크 작업이 끝났어도 실패 안내와 잘라내기 처리가 끝나기 전에는 종료하지 않는다.
+    private var unfinishedCount = 0
     private var publishScheduled = false
     private let snapshotObservers: QueuedObservers<[FileOperationSnapshot]>
     private let completionObservers: QueuedObservers<FileOperationResult>
@@ -55,6 +57,8 @@ public final class FileOperationQueue {
         let context = FileOperationContext(
             kind: operation.kind,
             resolver: options.conflictResolver,
+            confirmation: options.confirmation,
+            retry: options.retry?.operation == operation ? options.retry?.selection : nil,
             defaultAction: options.defaultConflictAction,
             tuning: options.tuning,
             deliver: { callbackQueue.async(execute: $0) }
@@ -74,6 +78,7 @@ public final class FileOperationQueue {
             }
         }
         lock.lock()
+        unfinishedCount += 1
         tasks.append(task)
         let ready = takeStartableTasks()
         lock.unlock()
@@ -97,20 +102,35 @@ public final class FileOperationQueue {
         }
         tasks.remove(at: index)
         lock.unlock()
-        let result = FileOperationResult(
-            id: id, operation: task.operation, outcome: .cancelled, resultURLs: [], failures: [],
-            record: FileOperationRecord(kind: task.operation.kind, effects: []),
-            progress: task.progress, unreverted: []
-        )
-        callbackQueue.async { [weak self] in self?.deliver(result, for: task) }
+        finishCancelled(task)
         schedulePublish()
     }
 
+    private func finishCancelled(_ task: FileOperationTask) {
+        let result = FileOperationResult(
+            id: task.id, operation: task.operation, outcome: .cancelled, resultURLs: [], failures: [],
+            record: FileOperationRecord(kind: task.operation.kind, effects: []),
+            progress: task.progress, unreverted: task.operation.revertRecord
+        )
+        callbackQueue.async { [weak self] in self?.deliver(result, for: task) }
+    }
+
     public func cancelAll() {
+        // 실행 중인 항목의 취소가 다음 대기 작업을 깨우지 않도록 먼저 대기열을 비운다.
         lock.lock()
-        let ids = tasks.map(\.id)
+        let pending = tasks.filter { !$0.hasStarted }
+        tasks.removeAll { !$0.hasStarted }
+        let running = tasks
         lock.unlock()
-        ids.forEach(cancel)
+        running.forEach { $0.context.cancel() }
+        pending.forEach(finishCancelled)
+        schedulePublish()
+    }
+
+    public var hasUnfinishedOperations: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return unfinishedCount > 0
     }
 
     /// 도는 작업만 멈출 수 있다. 다음 항목(큰 파일이면 다음 조각)에서 멈춘다.
@@ -151,7 +171,7 @@ public final class FileOperationQueue {
     ) -> FileOperationID? {
         guard let record = undoStack.popUndo() else { return nil }
         return revert(record, options: options, completion: completion) { [undoStack] result in
-            undoStack.pushUndo(FileOperationRecord(kind: record.kind, effects: result.unreverted))
+            if let remaining = result.unreverted { undoStack.pushUndo(remaining) }
             undoStack.pushRedo(result.record)
         }
     }
@@ -164,7 +184,7 @@ public final class FileOperationQueue {
     ) -> FileOperationID? {
         guard let record = undoStack.popRedo() else { return nil }
         return revert(record, options: options, completion: completion) { [undoStack] result in
-            undoStack.pushRedo(FileOperationRecord(kind: record.kind, effects: result.unreverted))
+            if let remaining = result.unreverted { undoStack.pushRedo(remaining) }
             undoStack.pushUndo(result.record)
         }
     }
@@ -225,6 +245,10 @@ public final class FileOperationQueue {
         if task.options.registersUndo { undoStack.register(result.record) }
         task.completion?(result)
         completionObservers.notifyOnQueue(result)
+        lock.lock()
+        unfinishedCount -= 1
+        lock.unlock()
+        schedulePublish()
     }
 
     private func runningTask(_ id: FileOperationID) -> FileOperationTask? {

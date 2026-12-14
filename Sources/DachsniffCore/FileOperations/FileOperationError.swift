@@ -7,6 +7,7 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         case readOnlyVolume
         case diskFull
         case notFound
+        case itemChanged
         /// 대상 이름이 이미 있다(되돌리기 중 원래 자리가 차 있는 경우 등).
         case alreadyExists
         /// 폴더를 그 자신이나 하위 폴더 안으로 복사·이동하려 했다.
@@ -43,6 +44,7 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         case .permissionDenied: return "“\(name)” 항목에 접근할 권한이 없어 작업을 완료할 수 없습니다."
         case .readOnlyVolume: return "볼륨이 읽기 전용이라 “\(name)” 항목을 변경할 수 없습니다."
         case .diskFull: return "디스크 공간이 부족하여 “\(name)” 항목을 처리할 수 없습니다."
+        case .itemChanged: return "“\(name)” 항목이 다른 항목으로 바뀌어 작업을 중단했습니다."
         case .notFound: return "“\(name)” 항목을 찾을 수 없습니다."
         case .alreadyExists: return "“\(name)” 이름의 항목이 이미 있습니다."
         case .destinationInsideSource: return "“\(name)” 폴더를 그 자신 또는 하위 폴더 안으로 옮기거나 복사할 수 없습니다."

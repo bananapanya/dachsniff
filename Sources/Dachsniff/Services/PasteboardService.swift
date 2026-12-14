@@ -80,11 +80,23 @@ final class PasteboardService {
         )
     }
 
-    /// 붙여넣기 작업을 큐에 넣은 뒤 부른다. 이동은 한 번만 붙여넣을 수 있어 잘라내기 표시를 지운다.
-    func didPaste(_ transfer: PendingTransfer) {
-        if transfer.clearsAfterPaste {
-            marker = nil
-        }
+    /// 작업이 끝날 때까지 같은 잘라내기를 두 번 붙여넣지 않는다.
+    func beginPaste(_ transfer: PendingTransfer) -> Int? {
+        checkForExternalChange()
+        guard transfer.clearsAfterPaste, marker?.beginPaste() == true else { return nil }
+        return marker?.changeCount
+    }
+
+    func beginRetry(changeCount: Int) -> Bool {
+        checkForExternalChange()
+        // 클립보드가 바뀌었다면 재시도 자체는 허용하되 새 표시는 건드리지 않는다.
+        guard marker?.changeCount == changeCount else { return true }
+        return marker?.beginPaste() == true
+    }
+
+    func finishPaste(changeCount: Int, result: FileOperationResult) {
+        guard marker?.changeCount == changeCount else { return }
+        marker = marker?.finishing(result, changeCount: pasteboard.changeCount)
     }
 
     // MARK: - 잘라낸 항목

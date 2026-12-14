@@ -69,7 +69,7 @@ public struct ConflictPromptModel: Equatable {
         }
         if canReplace {
             let target = existing.isDirectory ? "폴더" : "항목"
-            lines.append("대치하면 기존 \(target)는 휴지통으로 이동합니다.")
+            lines.append("대치하면 기존 \(target)를 휴지통으로 옮깁니다. 휴지통을 사용할 수 없으면 영구 삭제 전에 다시 묻습니다.")
         } else {
             lines.append("기존 항목이 원본을 포함하고 있어 대치할 수 없습니다.")
         }

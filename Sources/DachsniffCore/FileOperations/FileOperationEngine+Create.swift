@@ -24,6 +24,7 @@ extension FileOperationEngine {
     }
 
     func performNewFolder(in folder: URL, name: String?) throws {
+        try context.retry?.check(folder)
         let isTaken = FinderNaming.takenChecker(in: folder)
         let finalName: String
         if let name {
@@ -88,7 +89,7 @@ extension FileOperationEngine {
             let temporary = FileSystemPrimitives.temporarySibling(for: destination)
             var staging: URL?
             defer {
-                if let staging { try? fileManager.removeItem(at: staging) }
+                if let staging { discardTemporary(staging) }
             }
             do {
                 if sources.count == 1 {
@@ -121,6 +122,9 @@ extension FileOperationEngine {
             appropriateFor: folder,
             create: true
         )
+        // 준비 도중 취소되면 호출자는 아직 임시 폴더의 위치를 모른다.
+        var prepared = false
+        defer { if !prepared { discardTemporary(stage) } }
         for source in sources {
             try context.checkpoint()
             // 다른 폴더에서 온 같은 이름은 "이름 2"로 피한다.
@@ -134,6 +138,7 @@ extension FileOperationEngine {
                 : stage.appendingPathComponent(source.lastPathComponent)
             try fileManager.copyItem(at: source, to: target)
         }
+        prepared = true
         return stage
     }
 

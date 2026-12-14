@@ -77,6 +77,9 @@ final class FileOperationTask {
 public struct FileOperationOptions {
     /// 충돌을 물을 곳. nil이면 `defaultConflictAction`을 쓴다.
     public var conflictResolver: FileConflictResolver?
+    /// 지정하지 않으면 경고가 필요한 작업은 진행하지 않는다.
+    public var confirmation: FileOperationConfirmation?
+    public var retry: FileOperationRetry?
     /// 해결자가 없을 때의 정책. 기본은 아무것도 잃지 않는 "둘 다 유지".
     public var defaultConflictAction: ConflictAction
     /// 끝난 뒤 실행 취소 목록에 넣을지.

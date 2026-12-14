@@ -156,7 +156,31 @@ extension DebugFileScenario {
                 answerSheet(button: 0)
                 browser(0).goBack(nil)
             }),
+            ("서로 다른 원본 폴더에서 잘라내기 → 두 항목만 쓰기 금지", { [self] in
+                let blocked = Self.sourceFolder.appendingPathComponent("폴더")
+                let second = blocked.appendingPathComponent("추가.txt")
+                do {
+                    try Data("테스트".utf8).write(to: second)
+                    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: blocked.path)
+                } catch {
+                    DebugSnapshot.log("재시도 준비 실패: \(error)")
+                    return
+                }
+                operations.pasteboard.cut([Self.sourceFolder.appendingPathComponent("c.txt"),
+                                           blocked.appendingPathComponent("안.txt"), second])
+                activate(1)
+                browser(1).paste(nil)
+                logMenu(#selector(BrowserViewController.paste(_:)), title: "중복 붙여넣기", in: 1)
+            }),
+            ("실패 항목만 잘라내기 유지 → 쓰기 허용 후 시트에서 재시도", { [self] in
+                let blocked = Self.sourceFolder.appendingPathComponent("폴더")
+                let pending = operations.pasteboard.pendingTransfer(forceMove: false)
+                DebugSnapshot.log("  남은 잘라내기: \(pending?.urls.map(\.lastPathComponent) ?? [])")
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: blocked.path)
+                answerSheet(button: 1)
+            }),
             ("최종 상태", { [self] in
+                DebugSnapshot.log("  재시도 뒤 잘라내기: \(operations.pasteboard.hasCutItems)")
                 logListing(0); logListing(1)
                 logMenu(undo, title: "실행 취소", in: 1)
                 logMenu(redo, title: "실행 복귀", in: 1)

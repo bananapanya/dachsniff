@@ -75,8 +75,10 @@ extension BrowserViewController {
             NSSound.beep()
             return
         }
-        perform(transfer.pasteOperation(into: currentURL))
-        pasteboard.didPaste(transfer)
+        let cut = pasteboard.beginPaste(transfer)
+        fileOperations?.perform(transfer.pasteOperation(into: currentURL), window: view.window, cut: cut) { [weak self] result in
+            self?.selectResults(result.resultURLs, rename: false)
+        }
     }
 
     // MARK: - 메뉴 검사

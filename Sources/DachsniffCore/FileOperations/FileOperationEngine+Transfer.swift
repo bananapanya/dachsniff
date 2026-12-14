@@ -26,6 +26,7 @@ extension FileOperationEngine {
                     }
                 case .move:
                     context.addCompleted(items: 1)
+                    completedMoveSources.append(source)
                     resultURLs.append(source)
                 }
                 return
@@ -52,6 +53,16 @@ extension FileOperationEngine {
     func transfer(_ source: URL, into folder: URL, mode: TransferMode, name: String? = nil) throws -> URL? {
         var destination = folder.appendingPathComponent(name ?? source.lastPathComponent)
         var replacing: URL?
+        if let retry = context.retry {
+            try retry.check(source)
+            if let children = retry.children[source.path] {
+                try retry.check(destination)
+                guard FileSystemPrimitives.isDirectory(source), FileSystemPrimitives.isDirectory(destination) else {
+                    throw FileOperationError(.notFound, url: destination)
+                }
+                return try merge(source, into: destination, mode: mode, only: children)
+            }
+        }
 
         if FileSystemPrimitives.exists(destination) {
             let conflict = FileConflict(kind: context.kind, source: source, existing: destination)
@@ -166,11 +177,27 @@ extension FileOperationEngine {
 
     /// 폴더 안의 항목을 기존 폴더로 하나씩 옮기거나 복사한다. 안에서 겹치면 다시 묻는다.
     /// 이동이면 다 옮긴 뒤 빈 원본 폴더를 지운다.
-    private func merge(_ source: URL, into existing: URL, mode: TransferMode) throws -> URL {
-        let children = try fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+    private func merge(_ source: URL, into existing: URL, mode: TransferMode, only: [URL]? = nil) throws -> URL {
+        let children = try only ?? fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+        let initialFailures = failures.count
+        var failedChildren: [URL] = []
+        defer {
+            if failures.count > initialFailures {
+                retrySelection.children[source.path] = failedChildren
+                retrySelection.remember(source)
+                retrySelection.remember(existing)
+            }
+        }
         context.addCompleted(items: 1)
         for child in children {
             try context.checkpoint()
+            let before = failures.count
+            defer {
+                if failures.count > before {
+                    failedChildren.append(child)
+                    retrySelection.remember(child)
+                }
+            }
             context.setCurrentItem(child)
             // Finder처럼 .DS_Store 충돌은 묻지 않는다. 대상 쪽 것을 그대로 둔다.
             if child.lastPathComponent == ".DS_Store",

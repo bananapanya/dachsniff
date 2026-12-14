@@ -9,16 +9,22 @@ final class FileOperationEngine {
     var effects: [FileEffect] = []
     var failures: [FileOperationError] = []
     var resultURLs: [URL] = []
-    var unreverted: [FileEffect] = []
+    var unreverted: FileOperationRecord?
+    private var identities: [FileItemIdentity?] = []
+    var failedSources: [URL] = []
+    var retrySelection: RetrySelection
+    var completedMoveSources: [URL] = []
 
     init(context: FileOperationContext) {
         self.context = context
+        retrySelection = context.retry ?? RetrySelection()
     }
 
     func run(_ operation: FileOperation, id: FileOperationID) -> FileOperationResult {
-        startPreflight(for: operation)
+        unreverted = operation.revertRecord
         let outcome: FileOperationOutcome
         do {
+            try FilePreflight.prepare(operation, context: context)
             try perform(operation)
             outcome = .completed
         } catch is FileOperationCancelled {
@@ -33,7 +39,7 @@ final class FileOperationEngine {
         context.setCurrentItem(nil)
         let final = context.currentProgress
         if final.totalItems == nil {
-            // 미리 세기보다 먼저 끝났다. 한 일을 전체로 본다.
+            // 준비 도중 취소되었다.
             context.setTotals(items: final.completedItems, bytes: final.completedBytes)
         } else {
             context.flushProgress()
@@ -45,9 +51,11 @@ final class FileOperationEngine {
             // 폴더 URL 끝의 "/"를 디스크 상태에 맞춘다(목록이 만드는 URL과 같게 해 선택에 쓰기 쉽게).
             resultURLs: resultURLs.map { URL(fileURLWithPath: $0.path) },
             failures: failures,
-            record: FileOperationRecord(kind: operation.kind, effects: effects),
+            record: FileOperationRecord(kind: operation.kind, effects: effects, identities: identities),
             progress: context.currentProgress,
-            unreverted: unreverted
+            unreverted: unreverted,
+            retry: retryPlan(for: operation),
+            completedMoveSources: completedMoveSources
         )
     }
 
@@ -83,6 +91,10 @@ final class FileOperationEngine {
         for item in items {
             try context.checkpoint()
             context.setCurrentItem(url(item))
+            let before = failures.count
+            defer {
+                if failures.count > before { failedSources.append(url(item)) }
+            }
             do {
                 try body(item)
             } catch let error as FileOperationCancelled {
@@ -100,6 +112,7 @@ final class FileOperationEngine {
     }
 
     func requireExists(_ url: URL) throws {
+        try context.retry?.check(url)
         guard FileSystemPrimitives.exists(url) else { throw FileOperationError(.notFound, url: url) }
     }
 
@@ -115,13 +128,16 @@ final class FileOperationEngine {
     /// 효과를 남긴다. 엔진이 놓은 항목은 정체를 기억해 두어 실행 취소가 남의 항목을 건드리지 않게 한다.
     func record(_ effect: FileEffect) {
         effects.append(effect)
-        switch effect {
-        case .created(let url), .createdEmptyFolder(let url), .restored(let url, _):
-            FileIdentityLedger.shared.remember(effect, placedAt: url)
-        case .trashed(_, let trashURL):
+        if context.kind == .move {
+            switch effect {
+            case .moved(let source, _), .removedEmptyFolder(let source): completedMoveSources.append(source)
+            default: break
+            }
+        }
+        identities.append(effect.placedURL.flatMap(FileItemIdentity.init))
+        if case .trashed(_, let trashURL) = effect {
+            // 실행 취소 기록 없이 직접 되돌려 놓는 명령도 지원한다.
             FileIdentityLedger.shared.remember(effect, placedAt: trashURL)
-        case .moved, .removedEmptyFolder, .deletedPermanently:
-            break
         }
     }
 
@@ -132,11 +148,17 @@ final class FileOperationEngine {
         record(.trashed(original: url, trashURL: (resulting as URL?) ?? url))
     }
 
-    /// 대치할 때 기존 항목을 치운다. 휴지통이 없는 볼륨이면 Finder처럼 영구 삭제한다.
+    /// 대치 동의와 영구 삭제 동의를 분리한다. 응답을 기다리는 사이 다른 파일로 바뀌면 중단한다.
     func displace(_ url: URL) throws {
+        guard let original = FileItemIdentity(url) else { throw FileOperationError(.notFound, url: url) }
         do {
+            if context.tuning.trashUnavailable {
+                throw NSError(domain: NSCocoaErrorDomain, code: NSFeatureUnsupportedError)
+            }
             try trash(url)
         } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFeatureUnsupportedError {
+            try context.confirm(.permanentDeletion(url))
+            guard FileItemIdentity(url) == original else { throw FileOperationError(.itemChanged, url: url) }
             try fileManager.removeItem(at: url)
             record(.deletedPermanently(url))
         }
@@ -145,18 +167,5 @@ final class FileOperationEngine {
     /// 실패·취소 뒤 임시 항목을 치운다. 안에 잠긴 항목이나 쓰기 금지 폴더가 있어도 남기지 않는다.
     func discardTemporary(_ url: URL) {
         FileSystemPrimitives.removeTemporaryTree(url)
-    }
-
-    private func startPreflight(for operation: FileOperation) {
-        if let totals = FilePreflight.immediateTotals(for: operation) {
-            context.setTotals(items: totals.items, bytes: totals.bytes)
-            return
-        }
-        let context = context
-        DispatchQueue.global(qos: .utility).async {
-            let totals = FilePreflight.totals(for: operation, tuning: context.tuning) { context.isCancelled }
-            guard !context.isCancelled else { return }
-            context.setTotals(items: totals.items, bytes: totals.bytes)
-        }
     }
 }

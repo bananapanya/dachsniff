@@ -46,11 +46,25 @@ final class FileOperationCoordinator {
     func perform(
         _ operation: FileOperation,
         window: NSWindow?,
+        cut: Int? = nil,
+        retry: FileOperationRetry? = nil,
         completion: ((FileOperationResult) -> Void)? = nil
     ) -> FileOperationID {
-        queue.add(operation, options: options(for: window)) { [weak self, weak window] result in
+        var options = options(for: window)
+        options.retry = retry
+        return queue.add(operation, options: options) { [weak self, weak window] result in
+            guard let self else { return }
+            if let cut { self.pasteboard.finishPaste(changeCount: cut, result: result) }
             completion?(result)
-            self?.reportFailures(of: result, in: window)
+            guard let summary = result.failureSummary else { return }
+            self.errorPresenter.present(summary, failures: result.failures, in: window) { [weak self, weak window] in
+                guard let self, let plan = result.retry else { return }
+                if let cut, !self.pasteboard.beginRetry(changeCount: cut) {
+                    NSSound.beep()
+                    return
+                }
+                self.perform(plan.operation, window: window, cut: cut, retry: plan, completion: completion)
+            }
         }
     }
 
@@ -65,18 +79,12 @@ final class FileOperationCoordinator {
     /// 마지막 작업을 되돌린다. 되돌릴 것이 없으면 false.
     @discardableResult
     func undo(window: NSWindow?, completion: ((FileOperationResult) -> Void)? = nil) -> Bool {
-        queue.undo(options: options(for: window)) { [weak self, weak window] result in
-            completion?(result)
-            self?.reportFailures(of: result, in: window)
-        } != nil
+        revert(redo: false, window: window, completion: completion)
     }
 
     @discardableResult
     func redo(window: NSWindow?, completion: ((FileOperationResult) -> Void)? = nil) -> Bool {
-        queue.redo(options: options(for: window)) { [weak self, weak window] result in
-            completion?(result)
-            self?.reportFailures(of: result, in: window)
-        } != nil
+        revert(redo: true, window: window, completion: completion)
     }
 
     // MARK: - 바뀐 폴더 알림
@@ -95,6 +103,9 @@ final class FileOperationCoordinator {
 
     private func options(for window: NSWindow?) -> FileOperationOptions {
         var options = FileOperationOptions()
+        options.confirmation = { [weak window] warning, reply in
+            ConflictDialogPresenter.confirm(warning, in: window, reply: reply)
+        }
         if let presenter = conflictPresenter {
             options.conflictResolver = { [weak window] conflict, reply in
                 presenter(conflict, window, reply)
@@ -109,8 +120,26 @@ final class FileOperationCoordinator {
         folderObservers.notify(keys)
     }
 
-    private func reportFailures(of result: FileOperationResult, in window: NSWindow?) {
-        guard let summary = result.failureSummary else { return }
-        errorPresenter.present(summary, in: window)
+    @discardableResult
+    private func revert(redo: Bool, window: NSWindow?, completion: ((FileOperationResult) -> Void)?) -> Bool {
+        let finished: (FileOperationResult) -> Void = { [weak self, weak window] result in
+            completion?(result)
+            guard let self, let summary = result.failureSummary else { return }
+            let retry = { [weak self, weak window] in
+                guard let self else { return }
+                guard result.canRetryRevert(on: self.queue.undoStack, redo: redo) else {
+                    let alert = NSAlert()
+                    alert.messageText = "작업 기록이 바뀌었습니다."
+                    alert.informativeText = "편집 메뉴에서 되돌릴 작업을 다시 확인해 주세요."
+                    alert.runModal()
+                    return
+                }
+                self.revert(redo: redo, window: window, completion: completion)
+            }
+            let available = result.canRetryRevert(on: self.queue.undoStack, redo: redo)
+            self.errorPresenter.present(summary, failures: result.failures, in: window, retry: available ? retry : nil)
+        }
+        let options = options(for: window)
+        return (redo ? queue.redo(options: options, completion: finished) : queue.undo(options: options, completion: finished)) != nil
     }
 }

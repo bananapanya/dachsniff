@@ -90,6 +90,31 @@ final class ConflictDialogPresenter {
         }
     }
 
+    /// 대치에 "모두 적용"을 골랐어도 영구 삭제는 항목마다 별도로 확인한다.
+    static func confirm(_ warning: FileOperationWarning, in window: NSWindow?, reply: @escaping (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = warning.title
+        alert.informativeText = warning.details
+        let stop = alert.addButton(withTitle: "중단")
+        stop.keyEquivalent = "\r"
+        switch warning {
+        case .permanentDeletion:
+            alert.alertStyle = .critical
+            alert.addButton(withTitle: "영구 삭제하고 대치").hasDestructiveAction = true
+        case .insufficientSpace:
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "계속 진행")
+        }
+        let answer: (NSApplication.ModalResponse) -> Void = { reply($0 == .alertSecondButtonReturn) }
+        if let window = window ?? NSApp.mainWindow, window.isVisible, !window.isMiniaturized {
+            if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+            alert.beginSheetModal(for: window, completionHandler: answer)
+        } else {
+            activateApp()
+            answer(alert.runModal())
+        }
+    }
+
     // MARK: - 알림 구성
 
     /// 모델에서 알림과, 버튼 순서대로의 동작 목록을 만든다.
