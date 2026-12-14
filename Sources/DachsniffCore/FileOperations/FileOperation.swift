@@ -11,6 +11,11 @@ public enum FileOperation: Equatable {
     case duplicate([URL])
     /// 같은 폴더 안에서 이름만 바꾼다. 이름은 `RenameValidator`로 다시 검사한다.
     case rename(URL, to: String)
+    case batchRename([RenameChange])
+    case group([URL], in: URL, name: String)
+    case newFile(in: URL, name: String, template: URL?)
+    case extract(URL, into: URL, newFolder: Bool)
+    case deleteTrash([TrashEntry])
     /// 폴더 안에 새 폴더. 이름이 없으면 "무제 폴더", "무제 폴더 2", …
     case newFolder(in: URL, name: String?)
     /// Finder 가상본(북마크 데이터를 담은 별칭 파일). 폴더가 없으면 각 원본 옆에 만든다.
@@ -23,12 +28,28 @@ public enum FileOperation: Equatable {
     /// 실행 취소·복귀. 기록의 효과를 거꾸로 되돌린다. 보통은 `FileOperationQueue.undo()`가 만든다.
     case revert(FileOperationRecord)
 
+    var isTransfer: Bool {
+        switch self {
+        case .copy, .move, .duplicate: return true
+        default: return false
+        }
+    }
+
+    var revertRecord: FileOperationRecord? {
+        if case .revert(let record) = self { return record }
+        return nil
+    }
+
     public var kind: FileOperationKind {
         switch self {
         case .copy: return .copy
         case .move: return .move
         case .duplicate: return .duplicate
-        case .rename: return .rename
+        case .rename, .batchRename: return .rename
+        case .group: return .group
+        case .newFile: return .newFile
+        case .extract: return .extract
+        case .deleteTrash: return .deleteTrash
         case .newFolder: return .newFolder
         case .makeAlias: return .makeAlias
         case .compress: return .compress
@@ -44,7 +65,11 @@ public enum FileOperation: Equatable {
         case .copy(let urls, _), .move(let urls, _), .duplicate(let urls), .makeAlias(let urls, _),
              .compress(let urls), .moveToTrash(let urls):
             return urls
-        case .rename(let url, _): return [url]
+        case .rename(let url, _), .extract(let url, _, _): return [url]
+        case .batchRename(let changes): return changes.map(\.url)
+        case .group(let urls, _, _): return urls
+        case .newFile(let folder, _, let template): return [template ?? folder]
+        case .deleteTrash(let entries): return entries.map(\.url)
         case .newFolder(let folder, _): return [folder]
         case .restoreFromTrash(let items): return items.map(\.originalURL)
         case .revert(let record): return record.effects.map(\.primaryURL)
@@ -71,11 +96,16 @@ public enum FileOperation: Equatable {
 }
 
 public enum FileOperationKind: Equatable {
+    case group, newFile, extract, deleteTrash
     case copy, move, duplicate, rename, newFolder, makeAlias, compress, moveToTrash, restoreFromTrash
 
     /// 편집 메뉴의 실행 취소 이름. "이동 실행 취소"처럼 쓴다.
     public var actionName: String {
         switch self {
+        case .group: return "선택 항목으로 폴더 만들기"
+        case .newFile: return "새 파일"
+        case .extract: return "압축 풀기"
+        case .deleteTrash: return "영구 삭제"
         case .copy: return "복사"
         case .move: return "이동"
         case .duplicate: return "복제"
@@ -90,6 +120,10 @@ public enum FileOperationKind: Equatable {
 
     var progressVerb: String {
         switch self {
+        case .group: return "폴더로 묶는 중"
+        case .newFile: return "파일 만드는 중"
+        case .extract: return "압축 푸는 중"
+        case .deleteTrash: return "영구 삭제 중"
         case .copy: return "복사 중"
         case .move: return "이동 중"
         case .duplicate: return "복제 중"
@@ -105,10 +139,18 @@ public enum FileOperationKind: Equatable {
 
 /// 휴지통에 있는 항목과 원래 자리.
 public struct TrashedItem: Equatable {
+    let entry: TrashEntry?
     public let trashURL: URL
     public let originalURL: URL
 
+    public init(entry: TrashEntry, destination: URL) {
+        self.entry = entry
+        trashURL = entry.url
+        originalURL = destination
+    }
+
     public init(trashURL: URL, originalURL: URL) {
+        entry = nil
         self.trashURL = trashURL
         self.originalURL = originalURL
     }

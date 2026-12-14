@@ -18,8 +18,8 @@ final class IconViewController: FileCollectionController {
     override func viewDidLoad() {
         super.viewDidLoad()
         collectionView.register(
-            IconSectionHeaderView.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader,
-            withIdentifier: IconSectionHeaderView.identifier
+            FileSectionHeaderView.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader,
+            withIdentifier: FileSectionHeaderView.reuseID
         )
         gridLayout.hasHeader = { [weak self] section in
             guard let self, self.viewSettings.grouping != .none, self.sections.indices.contains(section) else { return false }

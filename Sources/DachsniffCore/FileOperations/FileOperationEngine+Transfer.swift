@@ -7,6 +7,7 @@ extension FileOperationEngine {
     }
 
     func performTransfer(_ sources: [URL], into folder: URL, mode: TransferMode) throws {
+        try context.retry?.check(folder)
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw FileOperationError(.notFound, url: folder)
@@ -26,6 +27,7 @@ extension FileOperationEngine {
                     }
                 case .move:
                     context.addCompleted(items: 1)
+                    completedMoveSources.append(source)
                     resultURLs.append(source)
                 }
                 return
@@ -52,12 +54,22 @@ extension FileOperationEngine {
     func transfer(_ source: URL, into folder: URL, mode: TransferMode, name: String? = nil) throws -> URL? {
         var destination = folder.appendingPathComponent(name ?? source.lastPathComponent)
         var replacing: URL?
+        if let retry = context.retry {
+            try retry.check(source)
+            if let children = retry.children[source.path] {
+                try retry.check(destination)
+                guard FileSystemPrimitives.isDirectory(source), FileSystemPrimitives.isDirectory(destination) else {
+                    throw FileOperationError(.notFound, url: destination)
+                }
+                return try merge(source, into: destination, mode: mode, only: children)
+            }
+        }
 
         if FileSystemPrimitives.exists(destination) {
             let conflict = FileConflict(kind: context.kind, source: source, existing: destination)
             switch try context.resolve(conflict) {
             case .skip:
-                countSkipped(source, into: folder, mode: mode)
+                try countSkipped(source, into: folder, mode: mode)
                 return nil
             case .stop:
                 throw FileOperationStopped()
@@ -90,11 +102,22 @@ extension FileOperationEngine {
 
     /// 임시 이름으로 복사한 뒤 최종 이름으로 바꾼다. 취소·실패하면 대상 자리에 아무것도 남기지 않는다.
     func copyItem(_ source: URL, to destination: URL, replacing: URL?) throws {
+        let original = TransferVersion(source)
+        let existing = replacing.flatMap(TransferVersion.init)
         let temporary = FileSystemPrimitives.temporarySibling(for: destination)
         try FileCopier(context: context).copy(source, to: temporary)
         do {
             try context.checkpoint()
-            if let replacing { try displace(replacing) }
+            // 일시 정지 중 원본이 바뀌면 불완전한 사본을 확정하거나 이동 원본을 지우지 않는다.
+            guard let original, original == TransferVersion(source) else {
+                throw FileOperationError(.itemChanged, url: source)
+            }
+            if let replacing {
+                guard let existing, existing == TransferVersion(replacing) else {
+                    throw FileOperationError(.itemChanged, url: replacing)
+                }
+                try displace(replacing)
+            }
             try FileSystemPrimitives.renameExclusivePreservingLock(temporary, to: destination)
         } catch {
             discardTemporary(temporary)
@@ -166,11 +189,27 @@ extension FileOperationEngine {
 
     /// 폴더 안의 항목을 기존 폴더로 하나씩 옮기거나 복사한다. 안에서 겹치면 다시 묻는다.
     /// 이동이면 다 옮긴 뒤 빈 원본 폴더를 지운다.
-    private func merge(_ source: URL, into existing: URL, mode: TransferMode) throws -> URL {
-        let children = try fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+    private func merge(_ source: URL, into existing: URL, mode: TransferMode, only: [URL]? = nil) throws -> URL {
+        let children = try only ?? fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+        let initialFailures = failures.count
+        var failedChildren: [URL] = []
+        defer {
+            if failures.count > initialFailures {
+                retrySelection.children[source.path] = failedChildren
+                retrySelection.remember(source)
+                retrySelection.remember(existing)
+            }
+        }
         context.addCompleted(items: 1)
         for child in children {
             try context.checkpoint()
+            let before = failures.count
+            defer {
+                if failures.count > before {
+                    failedChildren.append(child)
+                    retrySelection.remember(child)
+                }
+            }
             context.setCurrentItem(child)
             // Finder처럼 .DS_Store 충돌은 묻지 않는다. 대상 쪽 것을 그대로 둔다.
             if child.lastPathComponent == ".DS_Store",
@@ -210,10 +249,28 @@ extension FileOperationEngine {
     }
 
     /// 건너뛴 항목도 진행률에서는 끝난 것으로 센다.
-    private func countSkipped(_ source: URL, into folder: URL, mode: TransferMode) {
+    private func countSkipped(_ source: URL, into folder: URL, mode: TransferMode) throws {
         let instant = mode == .move && !context.tuning.forcesCrossVolumeMoves
             && FileSystemPrimitives.sameVolume(source, folder)
-        let totals = instant ? FilePreflight.Totals(items: 1) : FilePreflight.measure(source)
+        let totals = try instant ? FilePreflight.Totals(items: 1) : FilePreflight.measure(source, checkpoint: context.checkpoint)
         context.addCompleted(items: totals.items, bytes: totals.bytes)
+    }
+}
+
+/// 경로가 같은 다른 파일과, 같은 파일의 내용 변경을 모두 검사한다. 심볼릭 링크는 따라가지 않는다.
+private struct TransferVersion: Equatable {
+    let device: dev_t
+    let inode: ino_t
+    let size: off_t
+    let seconds: Int
+    let nanoseconds: Int
+
+    init?(_ url: URL) {
+        guard let info = FileSystemPrimitives.lstatInfo(url) else { return nil }
+        device = info.st_dev
+        inode = info.st_ino
+        size = info.st_size
+        seconds = info.st_mtimespec.tv_sec
+        nanoseconds = info.st_mtimespec.tv_nsec
     }
 }

@@ -7,7 +7,8 @@ import Foundation
 /// (이 앱의 복사하기, 다른 앱) 클립보드를 바꾸면 번호가 달라져 표시는 무효가 된다.
 public struct CutMarker: Equatable {
     /// 잘라낸 항목의 표준화한 경로.
-    public let paths: Set<String>
+    public private(set) var paths: Set<String>
+    public private(set) var isPasting = false
     public let changeCount: Int
 
     public init(urls: [URL], changeCount: Int) {
@@ -23,6 +24,22 @@ public struct CutMarker: Equatable {
     /// 목록에서 흐리게 그릴 항목인지.
     public func contains(_ url: URL) -> Bool {
         paths.contains(Self.key(url))
+    }
+
+    /// 한 번에 한 이동만 허용한다. 이동 중에는 흐리게 표시하되 다시 붙여넣지 않는다.
+    public mutating func beginPaste() -> Bool {
+        guard !isPasting else { return false }
+        isPasting = true
+        return true
+    }
+
+    /// 취소·충돌 건너뛰기·부분 실패에서는 옮겨진 원본만 뺀다. 다른 앱의 새 클립보드는 건드리지 않는다.
+    public func finishing(_ result: FileOperationResult, changeCount current: Int) -> CutMarker? {
+        guard isCurrent(changeCount: current) else { return nil }
+        var next = self
+        next.isPasting = false
+        next.paths.subtract(result.completedMoveSources.map(Self.key))
+        return next.paths.isEmpty ? nil : next
     }
 
     static func key(_ url: URL) -> String {
@@ -43,8 +60,10 @@ public enum PastePlanner {
         forceMove: Bool
     ) -> PendingTransfer? {
         guard !fileURLs.isEmpty else { return nil }
-        let isCut = cut?.isCurrent(changeCount: changeCount) == true
-        let intent: TransferIntent = forceMove || isCut ? .move : .copy
-        return PendingTransfer(urls: fileURLs, intent: intent).existingOnly()
+        if let cut, cut.isCurrent(changeCount: changeCount) {
+            guard !cut.isPasting else { return nil }
+            return PendingTransfer(urls: fileURLs.filter(cut.contains), intent: .move).existingOnly()
+        }
+        return PendingTransfer(urls: fileURLs, intent: forceMove ? .move : .copy).existingOnly()
     }
 }

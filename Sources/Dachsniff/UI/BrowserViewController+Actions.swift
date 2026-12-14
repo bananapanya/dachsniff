@@ -7,12 +7,13 @@ import DachsniffCore
 // 창이 활성 칸의 컨트롤러로 넘겨 준다(`BrowserWindow.supplementalTarget`).
 
 extension BrowserViewController {
-    /// 폴더 하나면 들어가고(검색 중이면 검색이 끝난다), 그 외에는 파일을 기본 앱으로 연다.
+    /// 폴더 하나면 들어가고 여러 항목의 폴더는 각각 새 탭으로 연다.
     func open(_ items: [FileItem]) {
         if items.count == 1, let folder = items.first, folder.isBrowsable {
             navigate(to: folder.url)
             return
         }
+        if items.count > 1, onOpenInNewTab != nil { return openInNewTabs(items) }
         for item in items where !item.isBrowsable {
             launcher.open(item.url)
         }
@@ -33,28 +34,67 @@ extension BrowserViewController {
         }
     }
 
+    var canInvertSelection: Bool {
+        guard !isEditingText, !interactions.isRenaming else { return false }
+        if let view = activeView as? ColumnViewController {
+            let index = view.selectionColumnIndex
+            return view.columns.indices.contains(index) && !view.columns[index].items.isEmpty
+        }
+        return activeView.itemCount > 0
+    }
+
+    @objc func invertSelection(_ sender: Any?) {
+        guard canInvertSelection else { return }
+        activeView.invertSelection()
+    }
+
     // MARK: - 탐색
 
     /// 검색 막대가 떠 있으면 검색을 닫고 폴더로 돌아간다(Finder에서 검색이 이력 한 칸인 것과 같다).
     @objc func goBack(_ sender: Any?) {
+        if folderFilter != nil {
+            closeFolderFilter()
+            focus()
+            return
+        }
         if isSearchBarVisible {
             closeSearch()
             return
         }
-        let from = history.current
-        guard history.goBack() != nil else { return }
-        showCurrentDirectory(selecting: from)
+        followHistory(.back)
+    }
+
+    func bindHistoryMenus() {
+        toolbar.backButton.toolTip = "뒤로 · 우클릭으로 방문 기록 보기"
+        toolbar.forwardButton.toolTip = "앞으로 · 우클릭으로 방문 기록 보기"
+        toolbar.backButton.contextMenuProvider = { [weak self] in self?.historyMenu(.back) }
+        toolbar.forwardButton.contextMenuProvider = { [weak self] in self?.historyMenu(.forward) }
+    }
+
+    func historyMenu(_ direction: NavigationHistory.Direction) -> NSMenu? {
+        let destinations = history.destinations(direction)
+        guard !destinations.isEmpty else { return nil }
+        let menu = NSMenu()
+        for (index, url) in destinations.enumerated() {
+            let item = NSMenuItem(title: url.path, action: nil, keyEquivalent: "")
+            MenuItemClosureTarget.attach(to: item) { [weak self] in
+                guard let self, self.history.destinations(direction).dropFirst(index).first == url else { return }
+                self.followHistory(direction, steps: index + 1)
+                self.focus()
+            }
+            menu.addItem(item)
+        }
+        return menu
     }
 
     @objc func goForward(_ sender: Any?) {
-        guard history.goForward() != nil else { return }
-        showCurrentDirectory()
+        followHistory(.forward)
     }
 
     @objc func goUp(_ sender: Any?) {
         let from = history.current
         guard hasParent(from) else { return }
-        history.visit(from.deletingLastPathComponent().standardizedFileURL)
+        visitDirectory(from.deletingLastPathComponent().standardizedFileURL)
         showCurrentDirectory(selecting: from)
     }
 
@@ -139,8 +179,8 @@ extension BrowserViewController {
 
     /// 대상이 폴더 하나일 때 그 폴더.
     private var singleActionFolder: URL? {
-        let items = activeView.actionItems
-        return items.count == 1 && items[0].isBrowsable ? items[0].url : nil
+        guard let item = singleActionItem, item.isBrowsable else { return nil }
+        return item.url
     }
 
     /// 즐겨찾기에 넣을 폴더: 대상이 폴더 하나면 그 폴더, 아니면 현재 폴더(Finder의 "사이드바에 추가"와 같다).
@@ -164,18 +204,22 @@ extension BrowserViewController: NSMenuItemValidation {
 
         switch action {
         case #selector(goBack(_:)):
-            return history.canGoBack || isSearchBarVisible
+            return history.canGoBack || isSearchBarVisible || folderFilter != nil
+        case #selector(invertSelection(_:)):
+            return canInvertSelection
+        case #selector(filterCurrentFolder(_:)):
+            return !isEditingText && !interactions.isRenaming && !isShowingSearchResults
         case #selector(findInPane(_:)):
             return true
         case #selector(revealInEnclosingFolder(_:)):
             if menuItem.menu === activeView.contextMenu { menuItem.isHidden = !isShowingSearchResults }
-            return isShowingSearchResults && !activeView.actionItems.isEmpty
+            return isShowingSearchResults && activeView.actionItemCount > 0
         case #selector(goForward(_:)):
             return history.canGoForward
         case #selector(goUp(_:)):
             return hasParent(history.current)
         case #selector(openSelection(_:)), #selector(togglePreview(_:)):
-            return !activeView.actionItems.isEmpty
+            return activeView.actionItemCount > 0
         case #selector(openSelectionInNewTab(_:)):
             let items = activeView.actionItems
             return onOpenInNewTab != nil && items.contains(where: \.isBrowsable)

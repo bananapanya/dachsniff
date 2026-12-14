@@ -83,6 +83,7 @@ extension DebugSystemScenario {
 
     /// 메인 메뉴의 항목을 앱이 하듯 응답자에게 물어 켜짐을 정한다(탐색 화면 → 창 → 앱 delegate 순).
     func validateLikeApp(_ item: NSMenuItem) -> Bool {
+        if item.submenu != nil { return item.isEnabled }
         guard let action = item.action else { return false }
         // 대상이 정해진 항목(하위 메뉴, 태그…)은 그 대상에, 아니면 응답자 체인 순서대로 묻는다.
         let candidates: [AnyObject?] = item.target != nil ? [item.target] : [browser, controller, controller.window, NSApp.delegate, NSApp]

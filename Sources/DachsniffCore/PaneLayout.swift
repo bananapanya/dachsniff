@@ -45,6 +45,15 @@ public struct PaneLayout: Equatable, Sendable {
 
     public var paneCount: Int { panes.count }
 
+    /// 창 오른쪽 위에 닿는 칸. 활성 칸과 무관하게 좌우 분할에서는 마지막, 위아래에서는 첫 자식을 따른다.
+    public var topRightPaneID: UUID {
+        var node = root
+        while case .split(let split) = node {
+            node = split.children[split.axis == .sideBySide ? split.children.count - 1 : 0]
+        }
+        return node.id
+    }
+
     public var activePane: Pane {
         pane(id: activePaneID) ?? panes[0]
     }

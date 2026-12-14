@@ -54,6 +54,7 @@ final class QuickSearchWindowController: NSWindowController, NSWindowDelegate {
     /// 지금 화면 가운데(조금 위)에 띄우고 검색 필드에 포커스를 준다. 지난 검색어가 선택된 채로 남는다.
     /// - Parameter activate: false면 앱을 앞으로 가져오지 않는다(스냅샷용).
     func show(activate: Bool = true) {
+        service.start()
         if !panel.isVisible { centerOnActiveScreen() }
         if activate {
             NSApp.activate(ignoringOtherApps: true)
@@ -73,6 +74,10 @@ final class QuickSearchWindowController: NSWindowController, NSWindowDelegate {
     override func close() {
         content.closeQuickLook()
         super.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        content.prepareForClose()
     }
 
     /// 상태 줄에 보이는 문장(스냅샷 확인용).

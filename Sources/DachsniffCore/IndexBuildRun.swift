@@ -167,8 +167,9 @@ final class IndexBuildRun {
             }
         }
         queue.push(subdirectories)
-        queue.finish(batch.count)
+        // 마지막 finish가 빌더를 깨운다. 집계와 알림부터 끝내야 준비 완료 뒤 다시 색인 중으로 돌아가지 않는다.
         reportProgress(directories: batch.count, entries: entries)
+        queue.finish(batch.count)
     }
 
     private func reportProgress(directories: Int, entries: Int) {

@@ -95,6 +95,22 @@ import Foundation
         #expect(Set(recorder.changed) == ["blocked", "other"])
     }
 
+    @Test func waitQueuesNotificationsBeforeReturningWithoutWaitingForDelivery() {
+        let recorder = Recorder()
+        let cache = makeCache(recorder: recorder)
+        let keys = (0..<64).map { String($0) }
+        deliver.suspend()
+        for key in keys { cache.request(key) }
+        let completed = cache.wait(for: keys, timeout: 5)
+        let beforeDelivery = recorder.changed
+        deliver.resume()
+        drainDeliveries()
+
+        #expect(completed)
+        #expect(beforeDelivery.isEmpty)
+        #expect(recorder.changed.sorted() == keys.sorted())
+    }
+
     @Test func waitIgnoresKeysThatAreNotPending() {
         let cache = makeCache(recorder: Recorder())
         #expect(cache.wait(for: ["never-requested"], timeout: 0))
@@ -125,7 +141,7 @@ import Foundation
         #expect(recorder.count("a") == 3)
     }
 
-    @Test func clearsWhenOverCountLimit() {
+    @Test func retainsRecentlyReadValuesWhenOverCountLimit() {
         let recorder = Recorder()
         let cache = makeCache(recorder: recorder, countLimit: 2)
 
@@ -137,12 +153,13 @@ import Foundation
 
         cache.request("c")
         cache.wait(for: ["c"], timeout: 5)
-        #expect(cache.value(for: "a") == nil)
+        #expect(cache.value(for: "b") == nil)
+        #expect(cache.value(for: "a") == "A")
         #expect(cache.value(for: "c") == "C")
 
         // 비운 값은 다시 요청하면 다시 읽는다.
-        #expect(cache.request("a"))
-        cache.wait(for: ["a"], timeout: 5)
-        #expect(recorder.count("a") == 2)
+        #expect(cache.request("b"))
+        cache.wait(for: ["b"], timeout: 5)
+        #expect(recorder.count("b") == 2)
     }
 }

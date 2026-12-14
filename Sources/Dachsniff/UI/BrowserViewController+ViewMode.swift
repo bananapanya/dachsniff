@@ -39,6 +39,7 @@ extension BrowserViewController {
 
     /// 설정을 화면에 반영한다. `populate`면 보기 방식을 바꿀 때 새 화면을 지금 항목과 선택으로 채운다.
     func applyViewSettings(_ settings: ViewSettings, populate: Bool) {
+        if settings.mode != viewSettings.mode || columnView != nil { closeFolderFilter() }
         viewSettings = settings
         toolbar.showMode(settings.mode)
         syncContentMode(populate: populate)
@@ -55,9 +56,10 @@ extension BrowserViewController {
             return
         }
         let old = activeView
+        (old as? FileListViewController)?.cancelSizeRequest()
         let hadFocus = isFocusInContent
         let selection = old.selectedItems.map(\.url)
-        let carried: [FileItem]? = old is ColumnNavigatingView ? nil : old.items
+        let carried: [FileItem]? = old is ColumnNavigatingView ? nil : ((old as? FileListViewController)?.sourceItems ?? old.items)
         if interactions.isRenaming { interactions.renameController.cancel() }
 
         let view = content.install(mode, settings: viewSettings)
@@ -94,6 +96,24 @@ extension BrowserViewController {
 
     /// 새 화면에 칸의 콜백을 단다(보기 방식을 바꿀 때마다).
     func bindContentView(_ view: PaneContentView) {
+        if let list = view as? FileListViewController {
+            list.folderSizeTable = { [weak self] in self?.visibleSizeTable() }
+            list.onTreeChange = { [weak self] in
+                self?.updateWatchedFolders()
+                self?.restorePositionIfReady()
+                self?.applyPendingSelection()
+                self?.updateStatus()
+            }
+            list.onMeasuredSize = { [weak self] item, bytes in
+                guard let self, let shown = self.shownFolder, shown.url == self.currentURL,
+                      let offset = shown.items.firstIndex(of: item) else { return }
+                var updated = shown.items
+                updated[offset] = item.with(size: bytes)
+                self.apply(.success(updated), for: shown.url)
+            }
+            list.onSizeFailure = { [weak self] in self?.statusLabel.stringValue = $0 }
+            list.onTreeError = { [weak self] in self?.statusLabel.stringValue = $0.localizedDescription }
+        }
         view.onOpen = { [weak self] items in self?.open(items) }
         view.onOpenInNewTab = { [weak self] items in self?.openInNewTabs(items) }
         view.onBack = { [weak self] in self?.goBack(nil) }
@@ -105,6 +125,7 @@ extension BrowserViewController {
         view.contextMenu = makeContextMenu()
         guard let columns = view as? ColumnNavigatingView else { return }
         columns.showsHiddenFiles = settings.showHiddenFiles
+        columns.onBeforeColumnChange = { [weak self] in self?.rememberPosition() }
         columns.onColumnPathChange = { [weak self] url in self?.columnPathDidChange(url) }
         columns.onColumnLoad = { [weak self] _ in self?.columnDidLoad() }
         columns.onLoadError = { [weak self] _, error in self?.statusLabel.stringValue = error.localizedDescription }
@@ -117,10 +138,10 @@ extension BrowserViewController {
 
     /// 미리보기 패널이 지금 선택(없으면 지금 폴더)을 따라가게 한다.
     func updatePreviewPane() {
-        content.previewSelection(activeView.selectedItems.map(\.url), folder: currentURL)
+        content.previewSelection(in: currentURL)
     }
 
-    private var isFocusInContent: Bool {
+    var isFocusInContent: Bool {
         guard let responder = view.window?.firstResponder as? NSView else { return false }
         return responder.isDescendant(of: content.view)
     }
@@ -138,6 +159,7 @@ extension BrowserViewController {
     /// 컬럼을 현재 폴더에 맞춘다. 이미 그 폴더까지 보이면 그 컬럼만 다시 읽는다(선택 유지).
     func reloadColumns() {
         guard let columns = columnView else { return }
+        discardFolderListing()
         let url = currentURL
         if columns.columnDirectories.last.map({ ColumnChain.isSame($0, url) }) == true {
             columns.reloadColumn(url)
@@ -145,6 +167,7 @@ extension BrowserViewController {
             let home = FileManager.default.homeDirectoryForCurrentUser
             columns.showPath(url, root: ViewModeSwitch.columnRoot(for: url, home: home))
         }
+        restorePositionIfReady()
         applyPendingSelection()
         updateStatus()
         updateWatchedFolders()
@@ -155,6 +178,8 @@ extension BrowserViewController {
         defer { updatePreviewPane() }
         endSearchForNavigation()
         pendingSelection = nil
+        pendingPosition = nil
+        BrowserLibrary.shared.remember(url, as: .folders)
         history.visit(url.standardizedFileURL)
         pathBar.show(url)
         updateNavigationButtons()
@@ -164,6 +189,8 @@ extension BrowserViewController {
     }
 
     private func columnDidLoad() {
+        BrowserLibrary.shared.remember(currentURL, as: .folders)
+        restorePositionIfReady()
         applyPendingSelection()
         updateStatus()
         updateWatchedFolders()

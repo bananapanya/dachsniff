@@ -38,6 +38,7 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
 
     /// 받은 항목(정렬 전).
     var allItems: [FileItem] = []
+    weak var filterBar: FolderFilterBar?
     var cutPaths: Set<String> = []
     var indexByPath: [String: IndexPath] = [:]
     /// 표시 순서대로의 위치. type-select에 쓴다.
@@ -138,7 +139,7 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
 
     // MARK: - FileBrowsingView
 
-    var itemCount: Int { allItems.count }
+    var itemCount: Int { displayOrder.count }
 
     var items: [FileItem] { displayOrder.compactMap(item(at:)) }
 
@@ -146,13 +147,14 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         collectionView.selectionIndexPaths.sorted().compactMap(item(at:))
     }
 
-    var actionItems: [FileItem] {
-        guard let target = collectionView.menuTargetIndexPath, let clicked = item(at: target),
-              !collectionView.selectionIndexPaths.contains(target) else {
-            return selectedItems
-        }
-        return [clicked]
+    private var unselectedClick: FileItem? {
+        guard let target = collectionView.menuTargetIndexPath,
+              !collectionView.selectionIndexPaths.contains(target) else { return nil }
+        return item(at: target)
     }
+
+    var actionItems: [FileItem] { unselectedClick.map { [$0] } ?? selectedItems }
+    var actionItemCount: Int { unselectedClick == nil ? collectionView.selectionIndexPaths.count : 1 }
 
     func focus() {
         view.window?.makeFirstResponder(collectionView)
@@ -170,6 +172,7 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         viewSettings = settings
         if old.sortKey != settings.sortKey || old.sortAscending != settings.sortAscending
             || old.grouping != settings.grouping {
+            filterBar?.invalidateOrder()
             regroupKeepingSelection()
         }
         viewSettingsDidChange(from: old)

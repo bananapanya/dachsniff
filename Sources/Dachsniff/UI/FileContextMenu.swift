@@ -24,21 +24,38 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         rebuild()
     }
 
+    func menuDidClose(_ menu: NSMenu) {
+        browser?.interactions.decorations.cancelCloudMenu()
+    }
+
     /// 지금 대상으로 항목을 다시 만든다. 스냅샷 시나리오도 이것을 부른 뒤 `menu.update()`로 검사한다.
     func rebuild() {
         menu.removeAllItems()
         guard let browser else { return }
         let targets = browser.itemTargets
-        let plan = FileMenuPlan(
-            itemCount: targets.count,
-            cloud: browser.interactions.decorations.cloudStates(for: targets),
-            ejectVolumes: browser.ejectTargets(forContextMenu: true))
+        let volumes = browser.ejectTargets(forContextMenu: true)
+        let cloudSeparator = NSMenuItem.separator()
+        let download = NSMenuItem(title: "지금 다운로드", action: #selector(BrowserViewController.downloadCloudItems(_:)), keyEquivalent: "")
+        let evict = NSMenuItem(title: "다운로드 항목 제거", action: #selector(BrowserViewController.evictCloudItems(_:)), keyEquivalent: "")
+        download.target = browser
+        evict.target = browser
+        // 메뉴를 다시 만들면 포인터 아래의 항목과 태그 점의 상태를 잃으므로 해당 줄만 보인다.
+        let known = browser.interactions.decorations.menuCloudStates(for: targets) { states in
+            if states.contains(where: \.canDownload) { download.isHidden = false; download.isEnabled = true }
+            if states.contains(where: \.canEvict) { evict.isHidden = false; evict.isEnabled = true }
+            if !download.isHidden || !evict.isHidden { cloudSeparator.isHidden = false }
+        }
+        let plan = FileMenuPlan(itemCount: targets.count, cloud: known, ejectVolumes: volumes)
         let window = browser.view.window
 
         add("열기", #selector(BrowserViewController.openSelection(_:)))
         menu.addItem(Self.disabledUnless(plan.enablesItemCommands, OpenWithMenu.menuItem(for: targets, window: window)))
         add("새 탭에서 열기", #selector(BrowserViewController.openSelectionInNewTab(_:)))
         add("오른쪽 분할에서 열기", #selector(BrowserViewController.openSelectionInSplit(_:)))
+        if targets.count == 1, let item = browser.activeView.actionItems.first {
+            if item.isPackage { add("패키지 내용 보기", #selector(BrowserViewController.showPackageContents(_:))) }
+            if item.isLink { add("원본 보기", #selector(BrowserViewController.revealOriginal(_:))) }
+        }
         add("터미널에서 열기", #selector(BrowserViewController.openTerminalForSelection(_:)))
         // 검색 결과에서만 보인다(검사에서 숨긴다).
         add("상위 폴더에서 보기", #selector(BrowserViewController.revealInEnclosingFolder(_:)))
@@ -47,6 +64,7 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         add("정보 가져오기", #selector(BrowserViewController.getInfo(_:)))
         add("이름 변경", #selector(BrowserViewController.renameSelectedItem(_:)))
+        if browser.canExtract { menu.addItem(FileCreationMenu.extract(browser)) }
         add("압축", #selector(BrowserViewController.compressSelectedItems(_:)))
         add("복제", #selector(BrowserViewController.duplicateSelectedItems(_:)))
         add("가상본 만들기", #selector(BrowserViewController.makeAliasOfSelectedItems(_:)))
@@ -54,20 +72,28 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         add("오려두기", #selector(BrowserViewController.cut(_:)))
         add("복사하기", #selector(BrowserViewController.copy(_:)))
         add("붙여넣기", #selector(BrowserViewController.paste(_:)))
+        if !targets.isEmpty, let owner = window?.windowController as? BrowserWindowController,
+           owner.layout.paneCount > 1, owner.activeBrowser === browser {
+            menu.addItem(withTitle: "다른 칸에 복사", action: #selector(BrowserWindowController.copyToOtherPane(_:)), keyEquivalent: "").target = owner
+            menu.addItem(withTitle: "다른 칸으로 이동", action: #selector(BrowserWindowController.moveToOtherPane(_:)), keyEquivalent: "").target = owner
+        }
         menu.addItem(.separator())
         menu.addItem(Self.disabledUnless(plan.enablesItemCommands, ShareMenu.submenuItem(for: targets)))
-        if plan.showsCloudSection || plan.ejectTitle != nil {
-            menu.addItem(.separator())
-            if plan.showsDownload { add("지금 다운로드", #selector(BrowserViewController.downloadCloudItems(_:))) }
-            if plan.showsEvict { add("다운로드 항목 제거", #selector(BrowserViewController.evictCloudItems(_:))) }
-            if let title = plan.ejectTitle { add(title, #selector(BrowserViewController.ejectVolumes(_:))) }
-        }
-        let tagItems = TagMenuSection.makeItems(for: targets, knownTags: knownTags(for: targets, in: browser))
+        cloudSeparator.isHidden = !plan.showsCloudSection && plan.ejectTitle == nil
+        download.isHidden = !plan.showsDownload
+        evict.isHidden = !plan.showsEvict
+        menu.addItem(cloudSeparator)
+        menu.addItem(download)
+        menu.addItem(evict)
+        if let title = plan.ejectTitle { add(title, #selector(BrowserViewController.ejectVolumes(_:))) }
+        let tagItems = TagMenuSection.makeItems(for: targets, decorations: browser.interactions.decorations)
         if !tagItems.isEmpty {
             menu.addItem(.separator())
             tagItems.forEach(menu.addItem)
         }
         menu.addItem(.separator())
+        menu.addItem(FileCreationMenu.make(browser))
+        if browser.groupingParent != nil { add("선택 항목으로 새 폴더…", #selector(BrowserViewController.groupSelection(_:))) }
         add("새 폴더", #selector(BrowserViewController.newFolderInCurrentDirectory(_:)))
         menu.addItem(.separator())
         add("즐겨찾기에 추가", #selector(BrowserViewController.addToFavorites(_:)))
@@ -81,16 +107,6 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = browser
         menu.addItem(item)
-    }
-
-    /// 목록이 이미 읽어 둔 태그가 모두 있으면 점의 체크 상태를 바로 그린다. 하나라도 없으면 nil(메뉴가 백그라운드에서 읽는다).
-    private func knownTags(for targets: [URL], in browser: BrowserViewController) -> [URL: [FinderTag]]? {
-        var known: [URL: [FinderTag]] = [:]
-        for url in targets {
-            guard let decoration = browser.interactions.decorations.cachedDecoration(for: url) else { return nil }
-            known[url] = decoration.tags
-        }
-        return known
     }
 
     /// 하위 메뉴 항목은 자동 켜기에서 늘 켜지므로, 대상이 없으면 빈 하위 메뉴 대신 꺼진 항목으로 바꾼다.

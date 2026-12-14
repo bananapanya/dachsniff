@@ -72,6 +72,7 @@ extension ColumnViewController {
         }
         column.onLoad = { [weak self] column, selectionChanged in
             guard let self, self.columns.contains(where: { $0 === column }) else { return }
+            column.filterBar?.refresh()
             if let error = column.loadError {
                 self.onLoadError?(column.directory, error)
             }
@@ -108,8 +109,14 @@ extension ColumnViewController {
     func columnSelectionDidChange(_ column: BrowserColumn) {
         guard let index = columns.firstIndex(where: { $0 === column }) else { return }
         let hadFocus = isFocusInside
+        let follower = ColumnFollower(selection: column.selectedItems)
+        if case .directory = follower {
+            onBeforeColumnChange?()
+        } else if index < columns.count - 1 {
+            onBeforeColumnChange?()
+        }
         removeColumns(after: index)
-        switch ColumnFollower(selection: column.selectedItems) {
+        switch follower {
         case .directory(let url): appendColumn(url)
         case .preview(let item): if showsPreviewColumn { addPreview(item) }
         case .none: break

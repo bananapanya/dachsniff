@@ -47,9 +47,9 @@ final class InfoGeneralSection: NSStackView {
         let checkboxes = NSStackView(views: [lockedBox, hiddenBox])
         checkboxes.spacing = 12
         grid = InfoForm.grid([
-            ("종류:", kindField), ("크기:", sizeField), ("위치:", locationField),
-            ("생성일:", createdField), ("수정일:", modifiedField), ("최근 사용일:", openedField),
-            ("iCloud:", cloudRow), ("", cloudButton), ("", checkboxes),
+            ("종류", kindField), ("크기", sizeField), ("위치", locationField),
+            ("생성일", createdField), ("수정일", modifiedField), ("최근 사용일", openedField),
+            ("iCloud", cloudRow), ("", cloudButton), ("", checkboxes),
         ])
         addArrangedSubview(grid)
     }

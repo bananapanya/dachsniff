@@ -19,15 +19,23 @@ extension BrowserViewController {
 
     func configureSearch() {
         search.bar.isHidden = true
-        search.bar.onChange = { [weak self] criteria in self?.searchCriteriaChanged(criteria) }
+        search.bar.onChange = { [weak self] criteria in
+            guard self?.isSearchBarVisible == true else { return }
+            self?.searchCriteriaChanged(criteria)
+        }
         search.bar.onSubmit = { [weak self] _ in self?.focusSearchResults() }
         search.bar.onMoveDown = { [weak self] in self?.focusSearchResults() }
+        search.bar.onSave = { [weak self] in self?.saveSmartFolder() }
         search.bar.onClose = { [weak self] in self?.closeSearch() }
         search.onChange = { [weak self] reset in self?.searchResultsChanged(reset: reset) }
     }
 
     /// 화면에서 Esc: 검색 막대가 떠 있으면 검색을 닫는다. 처리했으면 true.
     func cancelFromContent() -> Bool {
+        if folderFilter != nil {
+            closeFolderFilter()
+            return true
+        }
         guard isSearchBarVisible else { return false }
         closeSearch()
         return true
@@ -37,6 +45,7 @@ extension BrowserViewController {
 
     /// ⌘F. 막대가 없으면 내리고, 있으면 검색 필드로 포커스를 옮긴다.
     @objc func findInPane(_ sender: Any?) {
+        closeFolderFilter()
         search.bar.currentFolderName = FolderDisplayCache.shared.name(for: currentURL)
         setSearchBarVisible(true, animated: true)
         search.bar.focus()
@@ -62,6 +71,7 @@ extension BrowserViewController {
     /// 사이드바의 태그를 눌렀을 때: 이 Mac에서 그 태그가 붙은 항목을 결과 모드로 보여 준다(Spotlight `kMDItemUserTags`).
     /// 막대에 "태그: 이름"이 보이고, 낱말을 더 넣으면 둘 다 맞는 항목만 남는다. 닫으면 폴더 목록으로 돌아간다.
     func showItems(taggedWith tag: FinderTag) {
+        closeFolderFilter()
         search.bar.currentFolderName = FolderDisplayCache.shared.name(for: currentURL)
         search.bar.filterTag = tag
         search.bar.criteria = SearchBarView.Criteria(text: "", scope: .thisMac, includesContent: false)
@@ -87,7 +97,7 @@ extension BrowserViewController {
     func reveal(_ urls: [URL]) {
         guard let first = urls.first else { return }
         let parent = first.deletingLastPathComponent().standardizedFileURL
-        history.visit(parent)
+        visitDirectory(parent)
         showCurrentDirectory(selecting: first)
         let siblings = urls.filter { $0.deletingLastPathComponent().standardizedFileURL.path == parent.path }
         if siblings.count > 1 { pendingSelection = (siblings, false) }
@@ -95,6 +105,7 @@ extension BrowserViewController {
 
     /// 다른 곳으로 갈 때(`showCurrentDirectory`) 부른다. 선택을 되돌리지 않고 검색을 끝낸다.
     func endSearchForNavigation() {
+        closeFolderFilter(restoreSelection: false)
         guard isSearchBarVisible || isShowingSearchResults else { return }
         let hadFocusInBar = isFirstResponderInSearchBar
         let wasShowingResults = isShowingSearchResults
@@ -123,8 +134,7 @@ extension BrowserViewController {
     }
 
     /// 결과 모드의 상태 줄: 찾은 수, 진행, 선택한 항목의 위치.
-    var searchStatusText: String {
-        let selected = activeView.selectedItems
+    func searchStatusText(selected: [FileItem]) -> String {
         let location = selected.count == 1 ? selected.first.map { item in
             PaneSearchStatusText.location(
                 ofParent: item.url.deletingLastPathComponent().standardized.path,
@@ -137,20 +147,52 @@ extension BrowserViewController {
 
     // MARK: - 내부
 
-    private func searchCriteriaChanged(_ criteria: SearchBarView.Criteria) {
-        let request = PaneSearchRequest(
+    private func saveSmartFolder() {
+        let request = searchRequest(search.bar.criteria)
+        guard !request.isEmpty, let window = view.window else {
+            search.bar.statusText = "검색 조건을 입력하세요"
+            return
+        }
+        let suggestion = request.text.isEmpty ? request.tag?.name ?? "" : request.text
+        NamePrompt.show(in: window, title: "스마트 폴더로 저장", suggestion: suggestion) { name in
+            guard let folder = SmartFolder(name: name, request: request) else { return NSSound.beep() }
+            BrowserLibrary.shared.save(folder)
+        }
+    }
+
+    func openSmartFolder(_ smart: SmartFolder) {
+        closeFolderFilter()
+        if let folder = smart.folder, folder.path != currentURL.path { navigate(to: folder) }
+        search.bar.currentFolderName = FolderDisplayCache.shared.name(for: currentURL)
+        search.bar.filterTag = smart.tag
+        search.bar.criteria = .init(text: smart.text, scope: smart.folder == nil ? .thisMac : .currentFolder,
+                                    includesContent: smart.includesContent)
+        setSearchBarVisible(true, animated: false)
+        searchCriteriaChanged(search.bar.criteria)
+        focus()
+    }
+
+    private func searchRequest(_ criteria: SearchBarView.Criteria) -> PaneSearchRequest {
+        PaneSearchRequest(
             text: criteria.text,
             scope: criteria.scope == .thisMac ? .thisMac : .folder(currentURL),
             includesContent: criteria.includesContent,
             tag: search.bar.filterTag
         )
+    }
+
+    private func searchCriteriaChanged(_ criteria: SearchBarView.Criteria) {
+        let request = searchRequest(criteria)
         guard !request.isEmpty else {
             leaveSearchResults()
             return
         }
         let wasShowingResults = isShowingSearchResults
         if !wasShowingResults {
+            rememberPosition()
+            pendingPosition = nil
             search.savedSelection = activeView.selectedItems.map(\.url)
+            discardFolderListing()
             interactions.folderURL = nil      // 빈 곳에 놓기를 끈다.
             activeView.showsItemLocations = true
         }

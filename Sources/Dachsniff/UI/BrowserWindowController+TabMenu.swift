@@ -50,6 +50,7 @@ extension BrowserWindowController {
     /// 탭이 든 칸에서 그 탭만 남기고 닫는다(창의 다른 칸은 그대로).
     func closeOtherTabs(than tabID: UUID) {
         guard let pane = layout.pane(containingTab: tabID) else { return }
+        for tab in pane.tabs where tab.id != tabID { closedTabs.remember(tab.id, in: layout) }
         update { layout in
             for tab in pane.tabs where tab.id != tabID {
                 layout.closeTab(tab.id)

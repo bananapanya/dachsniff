@@ -23,14 +23,6 @@ enum FileDetailsLoader {
         }
     }
 
-    /// 여러 항목의 요약. `completion`은 메인 스레드에서 불린다.
-    static func loadSummary(_ urls: [URL], completion: @escaping (FileInfoSummary) -> Void) {
-        queue.async {
-            let summary = FileInfoLoader().summary(for: urls)
-            DispatchQueue.main.async { completion(summary) }
-        }
-    }
-
     /// 그림 머리글만 읽어 픽셀 크기를 얻는다(이미지 전체를 풀지 않으므로 싸다).
     private static func pixelSize(of url: URL) -> CGSize? {
         guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),

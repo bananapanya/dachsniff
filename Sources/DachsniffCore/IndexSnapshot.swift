@@ -142,6 +142,7 @@ public enum IndexSnapshot {
             throw IndexSnapshotError.malformed
         }
         store.subtreeAllocated = totals
+        store.nextGrowth = store.slotCount
         return (FileIndex(store: store), info)
     }
 

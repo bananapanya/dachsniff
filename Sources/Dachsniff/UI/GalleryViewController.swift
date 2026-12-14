@@ -44,6 +44,8 @@ final class GalleryViewController: FileCollectionController {
         configureScrollView()
         scrollView.hasVerticalScroller = false
         scrollView.hasHorizontalScroller = true
+        // 필름 띠는 높이만 창에 맞추고 너비는 가로 배치가 정한다.
+        collectionView.autoresizingMask = [.height]
 
         nameLabel.font = .boldSystemFont(ofSize: 13)
         nameLabel.alignment = .center
@@ -93,8 +95,11 @@ final class GalleryViewController: FileCollectionController {
     }
 
     override func makeCollectionLayout() -> NSCollectionViewLayout {
-        let layout = FilmstripLayout()
+        let layout = NSCollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
         layout.itemSize = itemStyle.itemSize
+        layout.minimumLineSpacing = 4
+        layout.sectionInset = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
         return layout
     }
 

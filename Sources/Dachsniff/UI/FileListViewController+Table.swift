@@ -24,8 +24,15 @@ extension FileListViewController: NSTableViewDelegate {
         guard let item = item(at: row),
               let column = columns.listColumn(for: tableColumn) else { return nil }
 
-        let cell = dequeueCell(for: column)
-        configure(cell, column: column, item: item)
+        let cell: NSView
+        if column == .size, canMeasure(item) {
+            cell = sizeButton(for: item)
+        } else {
+            let field = dequeueCell(for: column)
+            configure(field, column: column, item: item)
+            cell = field
+        }
+        cell.alphaValue = item.isHidden || interactions.isCut(item.url) ? 0.5 : 1
         return cell
     }
 
@@ -69,26 +76,35 @@ extension FileListViewController: NSTableViewDelegate {
         if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
             return reused
         }
+        if column == .modified || column == .created { return FileDateCellView(identifier: identifier) }
         return FileCellFactory.makeCell(
             identifier: identifier,
             hasIcon: column == .name,
-            alignment: column == .size ? .right : .left
+            alignment: column == .size ? .right : .left,
+            trailingInset: column == .size ? 10 : 2
         )
     }
 
     private func configure(_ cell: NSTableCellView, column: ListColumn, item: FileItem) {
-        cell.textField?.stringValue = formatter.text(for: column, item)
-        cell.textField?.font = listFont
+        if let dateCell = cell as? FileDateCellView {
+            let date = column == .modified ? item.modifiedAt : item.createdAt
+            dateCell.show(formatter.dateLabels(for: date), font: listFont)
+        } else {
+            cell.textField?.stringValue = formatter.text(for: column, item)
+            cell.textField?.font = listFont
+        }
         if column == .name {
             // 아이콘은 백그라운드에서 읽는다(멈추는 항목이 있다). 늦으면 종류 아이콘을 그리고 읽히면 `refreshDecorations`로 바꾼다.
             cell.imageView?.image = MetadataLookup.icons.icon(for: item)
             cell.toolTip = showsItemLocations ? item.url.deletingLastPathComponent().path : nil
-            (cell as? FileNameCellView)?.decorationStack.apply(interactions.decorations.decoration(for: item.url))
+            if let name = cell as? FileNameCellView {
+                name.decorationStack.apply(interactions.decorations.decoration(for: item.url))
+                let toggle: (() -> Void)? = canExpand(item) ? { [weak self] in self?.toggleTree(item) } : nil
+                name.setTree(depth: rows.depth(of: item.url), expanded: expandedContents[item.url] != nil,
+                             enabled: !showsItemLocations, toggle: toggle)
+            }
         }
         cell.textField?.textColor = column == .name ? .labelColor : .secondaryLabelColor
-        // 숨김 항목과 잘라낸(⌘X) 항목은 흐리게 그린다(Finder와 같다).
-        let isDimmed = item.isHidden || interactions.isCut(item.url)
-        cell.alphaValue = isDimmed ? 0.5 : 1
     }
 
     /// 장식(태그 점·iCloud 상태, 늦게 읽힌 아이콘)이 바뀐 항목의 보이는 이름 칸만 고친다(행을 다시 읽지 않으므로 선택·이름 편집이 그대로다).
@@ -105,12 +121,9 @@ extension FileListViewController: NSTableViewDelegate {
     }
 
     private func headerCell(for section: ItemSection) -> NSView {
-        let identifier = NSUserInterfaceItemIdentifier("groupHeader")
-        let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView
-            ?? FileCellFactory.makeCell(identifier: identifier, hasIcon: false, alignment: .left)
-        cell.textField?.font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize)
-        cell.textField?.textColor = .secondaryLabelColor
-        cell.textField?.stringValue = "\(section.title)  \(section.items.count)개"
-        return cell
+        let header = tableView.makeView(withIdentifier: FileSectionHeaderView.reuseID, owner: self) as? FileSectionHeaderView
+            ?? FileSectionHeaderView(frame: .zero)
+        header.configure(title: section.title, count: section.items.count)
+        return header
     }
 }

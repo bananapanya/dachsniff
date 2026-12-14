@@ -12,6 +12,10 @@ final class PathBarController: NSViewController {
     var onFinishEditing: (() -> Void)?
 
     private let pathControl = NSPathControl()
+    private let overflowItem = NSPathControlItem()
+    private var pathItems: [NSPathControlItem] = []
+    private var componentWidths: [CGFloat] = []
+    private var hiddenCount = 0
     private let textField = NSTextField()
     private lazy var completion: PathCompletionController = {
         let completion = PathCompletionController(textField: textField)
@@ -24,8 +28,21 @@ final class PathBarController: NSViewController {
     // MARK: - 외부 인터페이스
 
     func show(_ url: URL) {
+        guard currentURL != url else { return }
         currentURL = url
         pathControl.url = url
+        pathControl.toolTip = url.path
+        pathItems = pathControl.pathItems
+        hiddenCount = 0
+        if let folder = pathItems.last {
+            folder.attributedTitle = NSAttributedString(string: folder.title, attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .medium),
+                .foregroundColor: NSColor.labelColor,
+            ])
+        }
+        // 이름을 다시 읽지 않고 AppKit이 만든 제목에 아이콘과 화살표 여백을 더한다.
+        componentWidths = pathItems.map { ceil($0.attributedTitle.size().width) + 40 }
+        if isViewLoaded { fitPathItems() }
     }
 
     func beginEditing() {
@@ -44,7 +61,6 @@ final class PathBarController: NSViewController {
 
     override func loadView() {
         let background = PathBarBackgroundView()
-        background.wantsLayer = true
         background.onClick = { [weak self] in
             self?.beginEditing()
         }
@@ -59,7 +75,11 @@ final class PathBarController: NSViewController {
     }
 
     private func configurePathControl() {
+        overflowItem.title = ""
+        overflowItem.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "상위 경로")
         pathControl.pathStyle = .standard
+        pathControl.backgroundColor = .clear
+        pathControl.setAccessibilityLabel("현재 경로")
         pathControl.isEditable = false
         pathControl.target = self
         pathControl.action = #selector(pathItemClicked)
@@ -68,6 +88,7 @@ final class PathBarController: NSViewController {
     }
 
     private func configureTextField() {
+        textField.setAccessibilityLabel("경로 입력")
         textField.isBordered = false
         textField.drawsBackground = false
         textField.focusRingType = .none
@@ -85,25 +106,77 @@ final class PathBarController: NSViewController {
             view.addSubview(content)
         }
         NSLayoutConstraint.activate([
-            view.heightAnchor.constraint(equalToConstant: 26),
-            pathControl.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
-            pathControl.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -6),
+            pathControl.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 9),
+            pathControl.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -9),
             pathControl.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            textField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            textField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
+            textField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
+            textField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
             textField.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
     }
 
-    // MARK: - 편집 흐름
+    // MARK: - 경로 표시
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        fitPathItems()
+    }
+
+    /// 긴 경로에서 중간 폴더들이 같은 아이콘으로만 보이지 않도록 앞부분을 한 메뉴로 접는다.
+    /// 보이는 폴더는 원래 NSPathControlItem을 유지해 클릭과 드래그가 그대로 동작한다.
+    private func fitPathItems() {
+        guard !pathItems.isEmpty, view.bounds.width > 0 else { return }
+        // 생략 표시와 현재 폴더조차 함께 들어가지 않으면 경로 전체를 기본 팝업 메뉴로 보여 준다.
+        if view.bounds.width < 130 {
+            if pathControl.pathStyle != .popUp {
+                pathControl.pathItems = pathItems
+                pathControl.pathStyle = .popUp
+                hiddenCount = 0
+            }
+            return
+        }
+        if pathControl.pathStyle != .standard { pathControl.pathStyle = .standard }
+        let width = view.bounds.width - 18
+        var required = componentWidths.reduce(0, +)
+        var count = 0
+        if required > width {
+            required += 36 // 생략 단추와 화살표
+            while required > width && count < pathItems.count - 1 {
+                required -= componentWidths[count]
+                count += 1
+            }
+        }
+        guard count != hiddenCount else { return }
+        hiddenCount = count
+        pathControl.pathItems = count == 0 ? pathItems : [overflowItem] + pathItems.dropFirst(count)
+    }
 
     @objc private func pathItemClicked() {
-        guard let url = pathControl.clickedPathItem?.url else {
+        guard let item = pathControl.clickedPathItem else {
             beginEditing()
             return
         }
-        onSelect?(url)
+        if let url = item.url {
+            onSelect?(url)
+        } else if hiddenCount > 0 {
+            showAncestorMenu()
+        }
     }
+
+    private func showAncestorMenu() {
+        let menu = NSMenu(title: "상위 경로")
+        for item in pathItems.prefix(hiddenCount).reversed() {
+            guard let url = item.url else { continue }
+            let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+            entry.image = item.image
+            entry.toolTip = url.path
+            MenuItemClosureTarget.attach(to: entry) { [weak self] in self?.onSelect?(url) }
+            menu.addItem(entry)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: pathControl.isFlipped ? pathControl.bounds.maxY + 6 : -6), in: pathControl)
+    }
+
+    // MARK: - 편집 흐름
 
     private func commit() {
         // 자동완성이 방금 넣은 글자는 아직 필드 편집기에만 있을 수 있다.
@@ -127,6 +200,7 @@ final class PathBarController: NSViewController {
     }
 
     private func setEditingVisible(_ editing: Bool) {
+        (view as? PathBarBackgroundView)?.isEditing = editing
         textField.isHidden = !editing
         pathControl.isHidden = editing
     }

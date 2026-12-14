@@ -7,6 +7,7 @@ import DachsniffCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var coordinator: WorkspaceCoordinator?
     private var progressWindow: OperationProgressWindowController?
+    private var quitGuard: FileOperationQuitGuard?
     /// 앱에 하나인 퀵서치 색인과 창. 스냅샷 모드에서는 검색 시나리오만 만든다.
     private var searchIndex: SearchIndexService?
     private var quickSearch: QuickSearchWindowController?
@@ -45,12 +46,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if let snapshotURL = DebugSnapshot.outputURL {
+            ThemeManager.shared.appearanceMode = DebugSnapshot.appearanceMode
+            if let theme = DebugSnapshot.theme { ThemeManager.shared.themeID = theme }
+            if let material = DebugSnapshot.material { ThemeManager.shared.material = material }
+            ThemeManager.shared.glass = DebugSnapshot.glass
             if QuickSearchSnapshot.isRequested { QuickSearchSnapshot.run(to: snapshotURL); return }
             if VolumeSearchSnapshot.isRequested { VolumeSearchSnapshot.run(to: snapshotURL); return }
             // 스냅샷 모드: 저장된 작업 공간을 읽지도 쓰지도 않는다. 앱을 앞으로 가져오지 않고 찍은 뒤 종료한다.
             // 색인은 검색 시나리오만, 그 시나리오의 임시 폴더만 한다(사용자의 디스크를 색인하지 않는다).
-            NSApp.appearance = DebugSnapshot.appearance
-            if let theme = DebugSnapshot.theme { ThemeManager.shared.themeID = theme }
             // 보기 부품을 따로 찍는 개발용 스냅샷(창 하나에 부품만 띄운다).
             if DebugComponentSnapshot.runIfRequested() { return }
             if ViewModeSnapshot.runIfRequested(output: snapshotURL) { return }
@@ -59,9 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             router.coordinator = coordinator
             DebugSystemScenario.router = router
             let scenario = DebugSnapshot.scenario
-            if scenario == .search {
-                let index = SearchIndexService(roots: [DebugSearchScenario.root.path])
+            if scenario == .search || scenario == .browserTools || scenario == .lean {
+                let root = scenario == .search ? DebugSearchScenario.root : DebugViewScenario.root
+                let index = SearchIndexService(roots: [root.path])
                 setUpQuickSearch(index, coordinator: coordinator)
+                if scenario == .browserTools { index.start() }
                 DebugSearchScenario.quickSearch = quickSearch
             }
             let start = DebugSnapshot.startURL ?? FileManager.default.homeDirectoryForCurrentUser
@@ -74,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         progressWindow = OperationProgressWindowController(queue: fileOperations.queue)
+        quitGuard = FileOperationQuitGuard(queue: fileOperations.queue) { NSApp.terminate(nil) }
 
         let store = PaneLayoutStore(fileURL: AppStorage.fileURL("workspace.json"))
         let coordinator = WorkspaceCoordinator(store: store, favorites: favorites, volumes: volumes, fileOperations: fileOperations)
@@ -86,10 +92,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         // 처음 실행이면 탐색 창 위에 "Finder 대신 쓰기" 안내 창을 한 번 띄운다.
         router.showSetupAssistantOnFirstLaunch()
-        // 창이 뜬 뒤 백그라운드에서 색인한다(스냅샷이 있으면 읽고 변경분만 재생).
-        searchIndex?.start(after: 2)
-        router.updates.isBusy = { [weak fileOperations] in fileOperations?.queue.snapshots.isEmpty == false }
+        router.updates.isBusy = { [weak fileOperations] in fileOperations?.queue.hasUnfinishedOperations == true }
         router.updates.start()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let quitGuard, quitGuard.needsConfirmation else { return .terminateNow }
+        // 다시 ⌘Q를 눌러 예약을 취소할 수도 있다. 응답 중에는 자동 종료하지 않는다.
+        quitGuard.choose(.keepWorking)
+        let alert = NSAlert()
+        alert.messageText = "파일 작업이 진행 중입니다."
+        alert.informativeText = "완료 후 종료를 선택하면 일시 정지한 작업도 재개합니다. 작업을 취소하면 이미 끝난 항목은 유지하고 임시 파일을 정리한 뒤 종료합니다."
+        alert.addButton(withTitle: "계속 사용")
+        alert.addButton(withTitle: "작업 완료 후 종료")
+        alert.addButton(withTitle: "작업 취소 후 종료").hasDestructiveAction = true
+        switch alert.runModal() {
+        case .alertSecondButtonReturn: quitGuard.choose(.finishThenQuit)
+        case .alertThirdButtonReturn: quitGuard.choose(.cancelThenQuit)
+        default: return .terminateCancel
+        }
+        // 대기 중에도 충돌 질문에 답하고 작업 창을 조작할 수 있게 종료를 다시 요청한다.
+        progressWindow?.showWindow()
+        return .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -98,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FolderViewSettings.shared.flush()
         // 받아 둔 새 버전을 설치한다(앱 번들을 바꿔 놓는 것뿐이라 바로 끝난다). 스냅샷 모드에서는 받은 것이 없어 아무 일도 하지 않는다.
         router.updates.installBeforeQuit()
-        guard let searchIndex else { return }
+        guard let searchIndex, searchIndex.isStarted else { return }
         // 색인 저장은 디스크 크기에 따라 잠깐 걸린다. 창을 먼저 내려 종료가 바로 된 것처럼 보이게 한 뒤 기다린다.
         for window in NSApp.windows where window.isVisible {
             window.orderOut(nil)
@@ -175,6 +199,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.showSettings()
     }
 
+    @objc func showSearchSettings(_ sender: Any?) {
+        router.settingsController.showSearch()
+    }
+
     @objc func showAbout(_ sender: Any?) {
         AboutPanel.show()
     }
@@ -184,9 +212,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.updates.checkNow()
     }
 
+    @objc func showUpdateStatus(_ sender: Any?) {
+        router.updates.showStatus()
+    }
+
     /// 서버에 연결(⌘K). 창이 없어도 동작한다.
     @objc func connectToServer(_ sender: Any?) {
-        router.connectToServer()
+        router.connectToServer(address: sender as? String)
     }
 
     /// 퀵서치 색인을 처음부터 다시 만든다. 진행 상황은 퀵서치 창의 상태 줄에만 보이므로 창을 띄운다.

@@ -54,20 +54,22 @@ public struct FolderSizeCalculator {
     /// 백그라운드에서 계산하고 콜백은 `callbackQueue`(기본: 메인)로 보낸다.
     ///
     /// - Parameters:
+    ///   - forListing: 목록의 색인 크기처럼 현재 볼륨의 파일 할당량만 합한다.
     ///   - onProgress: 대략 `progressInterval`초마다 현재까지의 집계를 받는다.
     ///   - completion: 끝나거나 취소되면 정확히 한 번 불린다. 취소 뒤에는 `onProgress`가 오지 않는다.
     @discardableResult
     public func start(
         _ url: URL,
+        forListing: Bool = false,
         progressInterval: TimeInterval = 0.1,
         callbackQueue: DispatchQueue = .main,
         onProgress: @escaping (FolderSizeTotals) -> Void,
         completion: @escaping (FolderSizeResult) -> Void
     ) -> FolderSizeTask {
         let task = FolderSizeTask()
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: forListing ? .utility : .userInitiated).async {
             let result = Self.calculate(
-                url,
+                url, forListing: forListing,
                 progressInterval: progressInterval,
                 isCancelled: { task.isCancelled },
                 onProgress: { totals in
@@ -82,12 +84,14 @@ public struct FolderSizeCalculator {
     /// 호출한 스레드에서 끝까지 계산한다(테스트와 백그라운드 작업용).
     public static func calculate(
         _ url: URL,
+        forListing: Bool = false,
         progressInterval: TimeInterval = 0.1,
         isCancelled: () -> Bool = { false },
         onProgress: (FolderSizeTotals) -> Void = { _ in }
     ) -> FolderSizeResult {
         var totals = FolderSizeTotals()
 
+        if isCancelled() { return .cancelled(totals) }
         // 시작 지점이 링크이면 링크 하나로 취급한다.
         var rootInfo = stat()
         if lstat(url.path, &rootInfo) != 0 {
@@ -99,7 +103,7 @@ public struct FolderSizeCalculator {
             return .finished(totals)
         }
 
-        guard let walker = Walker(path: url.path) else {
+        guard let walker = Walker(path: url.path, stayingOnVolume: forListing) else {
             totals.unreadableCount = 1
             return .finished(totals)
         }
@@ -109,7 +113,7 @@ public struct FolderSizeCalculator {
             switch entry {
             case .item(let info, let isDirectory):
                 totals.itemCount += 1
-                add(info, isDirectory: isDirectory, to: &totals)
+                if !forListing || !isDirectory { add(info, isDirectory: isDirectory, to: &totals) }
             case .unreadable:
                 totals.unreadableCount += 1
             }
@@ -138,12 +142,12 @@ private final class Walker {
 
     private var handle: UnsafeMutablePointer<FTS>?
 
-    init?(path: String) {
+    init?(path: String, stayingOnVolume: Bool) {
         let cPath = strdup(path)
         defer { free(cPath) }
         // fts_open은 nil로 끝나는 경로 배열을 받는다.
         var paths: [UnsafeMutablePointer<CChar>?] = [cPath, nil]
-        handle = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR, nil)
+        handle = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR | (stayingOnVolume ? FTS_XDEV : 0), nil)
         if handle == nil { return nil }
     }
 

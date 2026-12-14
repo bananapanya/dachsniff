@@ -11,12 +11,12 @@ final class InfoHeaderView: NSView {
         super.init(frame: frameRect)
         iconView.imageScaling = .scaleProportionallyUpOrDown
 
-        nameField.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        nameField.font = .systemFont(ofSize: 15, weight: .semibold)
         nameField.lineBreakMode = .byTruncatingMiddle
         nameField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         nameField.isSelectable = true
 
-        sizeField.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        sizeField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         sizeField.textColor = .secondaryLabelColor
         sizeField.alignment = .right
         sizeField.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -27,7 +27,14 @@ final class InfoHeaderView: NSView {
         subtitleField.lineBreakMode = .byTruncatingTail
         subtitleField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        for view in [iconView, nameField, sizeField, subtitleField] as [NSView] {
+        let title = NSStackView(views: [nameField])
+        title.addView(sizeField, in: .trailing)
+        title.alignment = .firstBaseline
+        let text = NSStackView(views: [title, subtitleField])
+        text.orientation = .vertical
+        text.alignment = .leading
+        text.spacing = 3
+        for view in [iconView, text] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -35,18 +42,12 @@ final class InfoHeaderView: NSView {
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor),
             iconView.topAnchor.constraint(equalTo: topAnchor),
             iconView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 40),
-            iconView.heightAnchor.constraint(equalToConstant: 40),
-
-            nameField.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 8),
-            nameField.bottomAnchor.constraint(equalTo: iconView.centerYAnchor, constant: -1),
-            sizeField.leadingAnchor.constraint(greaterThanOrEqualTo: nameField.trailingAnchor, constant: 8),
-            sizeField.trailingAnchor.constraint(equalTo: trailingAnchor),
-            sizeField.firstBaselineAnchor.constraint(equalTo: nameField.firstBaselineAnchor),
-
-            subtitleField.leadingAnchor.constraint(equalTo: nameField.leadingAnchor),
-            subtitleField.topAnchor.constraint(equalTo: iconView.centerYAnchor, constant: 1),
-            subtitleField.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: 44),
+            iconView.heightAnchor.constraint(equalToConstant: 44),
+            text.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 10),
+            text.trailingAnchor.constraint(equalTo: trailingAnchor),
+            text.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
+            title.widthAnchor.constraint(equalTo: text.widthAnchor),
         ])
     }
 
@@ -61,6 +62,7 @@ final class InfoHeaderView: NSView {
         nameField.toolTip = name
         sizeField.stringValue = size
         subtitleField.stringValue = subtitle
+        subtitleField.isHidden = subtitle.isEmpty
     }
 
     func updateSize(_ size: String) {

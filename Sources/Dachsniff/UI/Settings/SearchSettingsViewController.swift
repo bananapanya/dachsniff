@@ -8,7 +8,8 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
     private let networkCheckbox = NSButton(checkboxWithTitle: "네트워크 볼륨 색인", target: nil, action: nil)
     private let volumesLabel = SettingsUI.note("")
     private let tableView = NSTableView()
-    private let removeButton = NSButton(title: "−", target: nil, action: nil)
+    private let removeButton = ToolbarButton(symbol: "minus", label: "선택한 폴더 제외 해제")
+    private let emptyNote = SettingsUI.note("제외한 폴더가 없습니다.")
     private var folders: [URL] = []
 
     init(search: SearchSettingsControlling) {
@@ -24,58 +25,28 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
     // MARK: - 뷰 구성
 
     override func loadView() {
-        statusLabel.preferredMaxLayoutWidth = 300
+        statusLabel.preferredMaxLayoutWidth = SettingsUI.sectionWidth
+        volumesLabel.preferredMaxLayoutWidth = SettingsUI.sectionWidth
         let rebuild = NSButton(title: "색인 다시 만들기", target: self, action: #selector(rebuildIndex(_:)))
         rebuild.bezelStyle = .rounded
-        let statusTitle = NSTextField(labelWithString: "색인 상태:")
-        statusTitle.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        let statusRow = NSStackView(views: [statusTitle, statusLabel, rebuild])
-        statusRow.spacing = 10
-        statusRow.alignment = .firstBaseline
+        let statusRow = SettingsUI.row(SettingsUI.heading("색인 상태"), trailing: rebuild)
+        let index = SettingsUI.section([statusRow, statusLabel, volumesLabel, makeVolumeSection()], spacing: 5)
+        index.setCustomSpacing(14, after: volumesLabel)
 
-        let volumes = makeVolumeSection()
-
-        let heading = NSTextField(labelWithString: "색인에서 제외할 폴더")
-        heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        let note = SettingsUI.note("여기에 추가한 폴더와 그 안의 파일은 퀵서치 결과에 나오지 않습니다.")
-
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("folder"))
-        column.resizingMask = .autoresizingMask
-        tableView.addTableColumn(column)
-        tableView.headerView = nil
-        tableView.rowHeight = 22
-        tableView.dataSource = self
-        tableView.delegate = self
-        tableView.allowsEmptySelection = true
-        tableView.usesAlternatingRowBackgroundColors = true
-        let scroll = NSScrollView()
-        scroll.documentView = tableView
-        scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            scroll.widthAnchor.constraint(equalToConstant: 464),
-            scroll.heightAnchor.constraint(equalToConstant: 170),
-        ])
-
-        let add = NSButton(title: "+", target: self, action: #selector(addFolder(_:)))
+        let add = ToolbarButton(symbol: "plus", label: "제외할 폴더 추가")
+        add.target = self
+        add.action = #selector(addFolder(_:))
         removeButton.target = self
         removeButton.action = #selector(removeSelected(_:))
-        for button in [add, removeButton] {
-            button.bezelStyle = .smallSquare
-            button.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        }
         let buttons = NSStackView(views: [add, removeButton])
-        buttons.spacing = 0
-
-        let stack = NSStackView(views: [statusRow, volumes, heading, note, scroll, buttons])
+        buttons.spacing = 2
+        let heading = SettingsUI.row(SettingsUI.heading("색인에서 제외할 폴더"), trailing: buttons)
+        let note = SettingsUI.note("여기에 추가한 폴더와 그 안의 파일은 퀵서치 결과에 나오지 않습니다.")
+        let excluded = SettingsUI.section([heading, note, makeFolderList()], spacing: 4)
+        excluded.setCustomSpacing(10, after: note)
+        let stack = NSStackView(views: [index, excluded])
         stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 10
-        stack.setCustomSpacing(18, after: statusRow)
-        stack.setCustomSpacing(22, after: volumes)
-        stack.setCustomSpacing(2, after: heading)
-        stack.setCustomSpacing(4, after: scroll)
+        stack.spacing = 12
         view = SettingsUI.container(stack, width: 520)
         preferredContentSize = view.fittingSize
 
@@ -84,7 +55,45 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
         }
     }
 
-    /// 볼륨 켜기 두 개와 그 설명, 지금 색인한 볼륨.
+    private func makeFolderList() -> NSView {
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("folder"))
+        column.resizingMask = .autoresizingMask
+        tableView.addTableColumn(column)
+        tableView.headerView = nil
+        tableView.style = .inset
+        tableView.backgroundColor = Theme.content
+        tableView.rowHeight = 24
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.allowsEmptySelection = true
+        let scroll = NSScrollView()
+        scroll.documentView = tableView
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.backgroundColor = Theme.content
+        scroll.borderType = .noBorder
+        scroll.wantsLayer = true
+        scroll.layer?.cornerRadius = 9
+        scroll.layer?.masksToBounds = true
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        emptyNote.translatesAutoresizingMaskIntoConstraints = false
+        let container = NSView()
+        container.addSubview(scroll)
+        container.addSubview(emptyNote)
+        NSLayoutConstraint.activate([
+            scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: container.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            scroll.widthAnchor.constraint(equalToConstant: SettingsUI.sectionWidth),
+            scroll.heightAnchor.constraint(equalToConstant: 138),
+            emptyNote.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            emptyNote.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+        ])
+        return container
+    }
+
+    /// 볼륨 종류별 색인 설정과 설명.
     private func makeVolumeSection() -> NSView {
         for checkbox in [externalCheckbox, networkCheckbox] {
             checkbox.target = self
@@ -94,18 +103,17 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
             "USB·외장 디스크처럼 시동 디스크가 아닌 볼륨을 연결하면 색인합니다. Time Machine 백업 디스크는 색인하지 않습니다."))
         let networkNote = Self.indented(SettingsUI.note(
             "다른 컴퓨터에서 바꾼 내용은 다시 연결할 때 반영됩니다. 연결이 느리면 색인도 오래 걸립니다."))
-        let stack = NSStackView(views: [externalCheckbox, externalNote, networkCheckbox, networkNote, volumesLabel])
+        let stack = NSStackView(views: [externalCheckbox, externalNote, networkCheckbox, networkNote])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 2
         stack.setCustomSpacing(10, after: externalNote)
-        stack.setCustomSpacing(10, after: networkNote)
         return stack
     }
 
     /// 체크 상자 제목 줄에 맞춰 들여 쓴다.
     private static func indented(_ label: NSTextField) -> NSView {
-        label.preferredMaxLayoutWidth = 440
+        label.preferredMaxLayoutWidth = SettingsUI.sectionWidth - 20
         let stack = NSStackView(views: [label])
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
         return stack
@@ -128,11 +136,16 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
 
     private func reloadFolders() {
         folders = search.excludedFolders
+        emptyNote.isHidden = !folders.isEmpty
         tableView.reloadData()
         removeButton.isEnabled = tableView.selectedRow >= 0
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { folders.count }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        ThemedTableRowView(table: tableView)
+    }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let id = NSUserInterfaceItemIdentifier("folderCell")

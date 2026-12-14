@@ -1,4 +1,9 @@
 import Foundation
+import DachsniffCore
+
+extension BrowserLibrary {
+    static let shared = BrowserLibrary(defaults: AppStorage.defaults)
+}
 
 /// 앱이 상태 파일(레이아웃, 즐겨찾기, 색인 등)을 두는 위치.
 enum AppStorage {

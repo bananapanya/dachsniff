@@ -1,9 +1,9 @@
 import AppKit
 
-/// 기본 사이드바와 글라스는 창 뒤를 비추고, 사용자 테마의 색은 재질 위에 입힌다.
+/// 반투명일 때는 창 뒤를 비추고, 사용자 테마의 색은 재질 위에 입힌다.
 final class SidebarBackgroundView: NSView {
     private let effectView = NSVisualEffectView()
-    private let tintView = SidebarTintView()
+    private let tintView = GlassTintView(base: Theme.sidebar)
     private var observation: NotificationObservation?
 
     override init(frame frameRect: NSRect) {
@@ -30,22 +30,9 @@ final class SidebarBackgroundView: NSView {
 
     private func applyTheme() {
         let theme = ThemeManager.shared
-        let glass = theme.usesGlassMaterial
-        effectView.isHidden = theme.isCustom && !glass
-        tintView.isHidden = !theme.isCustom
-        tintView.opacity = glass ? 0.52 : 1
+        let translucent = theme.usesTranslucentSidebar
+        effectView.isHidden = !translucent
+        tintView.isHidden = translucent && !theme.usesGlassMaterial
+        tintView.needsDisplay = true
     }
-}
-
-private final class SidebarTintView: NSView {
-    var opacity: CGFloat = 1 {
-        didSet { needsDisplay = true }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        Theme.sidebar.withAlphaComponent(opacity).setFill()
-        dirtyRect.fill(using: .sourceOver)
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

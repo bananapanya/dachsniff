@@ -27,12 +27,13 @@ final class ConnectToServerPanelController: NSObject, NSWindowDelegate {
     }
 
     /// `parent`가 있으면 그 창의 시트로, 없으면 화면 가운데 독립 창으로 띄운다. 이미 떠 있으면 앞으로 가져온다.
-    func show(attachedTo parent: NSWindow?) {
+    func show(attachedTo parent: NSWindow?, address: String? = nil) {
         if let window {
             if self.parent == nil { window.makeKeyAndOrderFront(nil) }
             return
         }
         let controller = ConnectToServerViewController(recents: recents, connector: connector)
+        if let address { controller.addressField.stringValue = address }
         controller.onMounted = { [weak self] url in self?.onMounted?(url) }
         controller.onFinish = { [weak self] in self?.dismiss() }
 

@@ -21,6 +21,10 @@ protocol PaneContentView: ViewSettingsApplying {
     func show(_ items: [FileItem], keepingState: Bool)
     /// 보이는 항목만 선택하고 첫 항목이 보이게 한다. 하나라도 선택했으면 true.
     @discardableResult func select(_ urls: [URL]) -> Bool
+    var positionScrollView: NSScrollView? { get }
+    var selectionForHistory: [URL] { get }
+    func invertSelection()
+    func clearSelection()
     /// 그 자리 이름 변경을 시작한다. 화면에 없으면 false.
     @discardableResult func beginRenaming(_ url: URL) -> Bool
     /// 잘라내기 표시가 바뀌었을 때 다시 그린다(선택은 그대로).
@@ -39,10 +43,25 @@ extension PaneContentView {
     }
 }
 
+extension NSTableView {
+    /// 편집기와 선택을 그대로 두고, 이미 만들어진 칸만 행마다 한 번 판정해 흐리게 한다.
+    func updateFileDimming(_ isDimmed: (Int) -> Bool?) {
+        enumerateAvailableRowViews { view, row in
+            guard let dimmed = isDimmed(row) else { return }
+            let alpha: CGFloat = dimmed ? 0.5 : 1
+            for column in 0..<view.numberOfColumns {
+                guard let cell = view.view(atColumn: column) as? NSView, cell.alphaValue != alpha else { continue }
+                cell.alphaValue = alpha
+            }
+        }
+    }
+}
+
 /// 컬럼 보기만의 탐색 계약(자세한 규칙은 `ColumnViewController`). 컬럼은 스스로 폴더를 읽는다.
 protocol ColumnNavigatingView: PaneContentView {
     /// 사용자가 선택으로 가장 깊은 폴더를 바꿨을 때.
     var onColumnPathChange: ((URL) -> Void)? { get set }
+    var onBeforeColumnChange: (() -> Void)? { get set }
     /// 컬럼 하나를 읽었을 때(그 컬럼의 폴더). 칸이 기다리던 선택·상태 줄을 맞추는 데 쓴다.
     var onColumnLoad: ((URL) -> Void)? { get set }
     /// 컬럼을 읽지 못했을 때.

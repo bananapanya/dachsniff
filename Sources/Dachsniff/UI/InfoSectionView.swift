@@ -1,7 +1,8 @@
 import AppKit
 
 /// 정보 창의 접을 수 있는 구역(예: "일반"). 펼침 상태는 앱이 실행되는 동안 구역별로 기억한다.
-final class InfoSectionView: NSStackView {
+final class InfoSectionView: PanelSection {
+    static let inset: CGFloat = 12
     /// 펼치거나 접은 뒤. 창 높이를 맞추는 데 쓴다.
     var onToggle: (() -> Void)?
 
@@ -17,7 +18,8 @@ final class InfoSectionView: NSStackView {
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
-        spacing = 6
+        spacing = 8
+        edgeInsets = NSEdgeInsets(top: 10, left: Self.inset, bottom: 10, right: Self.inset)
 
         disclosure.bezelStyle = .disclosure
         disclosure.setButtonType(.pushOnPushOff)
@@ -27,17 +29,14 @@ final class InfoSectionView: NSStackView {
         disclosure.setAccessibilityLabel(title)
 
         let label = NSTextField(labelWithString: title)
-        label.font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize)
+        label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         label.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(toggle(_:))))
 
         let header = NSStackView(views: [disclosure, label])
-        header.spacing = 2
+        header.spacing = 5
         addArrangedSubview(header)
         addArrangedSubview(content)
-        content.widthAnchor.constraint(equalTo: widthAnchor, constant: -14).isActive = true
-        setCustomSpacing(6, after: header)
-        edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 4, right: 0)
-        // 내용은 삼각형 오른쪽에 맞춰 들여 쓴다.
+        content.widthAnchor.constraint(equalTo: widthAnchor, constant: -2 * Self.inset).isActive = true
         content.translatesAutoresizingMaskIntoConstraints = false
         setExpanded(!Self.collapsedKeys.contains(key))
     }
@@ -65,10 +64,12 @@ final class InfoSectionView: NSStackView {
 
 /// 정보 창의 라벨·값 줄을 만드는 도우미. Finder처럼 작은 글꼴에 오른쪽 정렬 라벨을 쓴다.
 enum InfoForm {
-    static let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+    static let font = NSFont.systemFont(ofSize: 12)
     static let labelWidth: CGFloat = 78
+    static let columnSpacing: CGFloat = 10
+    static var width: CGFloat { labelWidth + columnSpacing + valueWidth }
     /// 값 칸 너비. 줄바꿈 라벨의 높이 계산에 쓴다.
-    static let valueWidth: CGFloat = 196
+    static let valueWidth: CGFloat = 230
 
     static func label(_ text: String) -> NSTextField {
         let field = NSTextField(labelWithString: text)
@@ -97,8 +98,8 @@ enum InfoForm {
     /// 라벨·값 두 칸 격자. 라벨이 빈 문자열이면 값만 놓는다(체크 상자 줄).
     static func grid(_ rows: [(String, NSView)]) -> NSGridView {
         let grid = NSGridView(views: rows.map { [$0.0.isEmpty ? NSGridCell.emptyContentView : label($0.0), $0.1] })
-        grid.rowSpacing = 5
-        grid.columnSpacing = 8
+        grid.rowSpacing = 6
+        grid.columnSpacing = columnSpacing
         grid.rowAlignment = .firstBaseline
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 0).width = labelWidth

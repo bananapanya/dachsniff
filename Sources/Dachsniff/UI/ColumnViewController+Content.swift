@@ -24,10 +24,18 @@ extension ColumnViewController {
         let parent = BrowserColumn.key(first.deletingLastPathComponent())
         guard let index = columns.firstIndex(where: { BrowserColumn.key($0.directory) == parent }) else { return false }
         let column = columns[index]
-        let siblings = urls.filter { column.row(for: $0) != nil }
-        guard column.isLoaded, !siblings.isEmpty else { return false }
+        guard column.isLoaded else { return false }
+        let rows = column.matchingRows(urls)
+        guard !rows.isEmpty else { return false }
+        select(in: index, rows: rows, scroll: true)
+        return true
+    }
+
+    func select(in index: Int, rows: IndexSet, scroll: Bool) {
+        if index < columns.count - 1 { onBeforeColumnChange?() }
+        let column = columns[index]
         removeColumns(after: index)
-        column.select(siblings, notify: false)
+        column.select(rows: rows, notify: false, scroll: scroll)
         if case .preview(let item) = ColumnFollower(selection: column.selectedItems), showsPreviewColumn {
             addPreview(item)
         }
@@ -37,7 +45,6 @@ extension ColumnViewController {
         notifyPathIfChanged()
         previewService.refresh()
         onSelectionChange?()
-        return true
     }
 
     /// 그 폴더의 컬럼만 다시 읽는다. 선택은 URL로 유지한다.
@@ -50,11 +57,14 @@ extension ColumnViewController {
 
     /// 잘라낸 항목 표시가 바뀌었을 때 컬럼을 다시 그린다(선택은 그대로).
     func refreshCutState() {
-        columns.forEach { $0.reloadKeepingSelection() }
+        columns.forEach { $0.refreshCutState() }
     }
 
     func refreshDecorations(_ keys: Set<String>) {
         columns.forEach { $0.refreshDecorations(keys) }
+        if let previewColumn, keys.contains(ItemListDiff.key(for: previewColumn.item.url)) {
+            previewColumn.refreshIcon()
+        }
     }
 
     // MARK: - 이름 변경
@@ -78,6 +88,7 @@ extension ColumnViewController {
 
     private func renamingDidEnd() {
         columns.forEach { $0.applyDeferred() }
+        columns.last?.filterBar?.resumeAfterRename()
         if !isFocusInside { focus() }
     }
 }

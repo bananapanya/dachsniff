@@ -4,6 +4,10 @@ import DachsniffCore
 // MARK: - NSTableViewDataSource, NSTableViewDelegate
 
 extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
+    static func rowHeight(for font: NSFont) -> CGFloat {
+        max(20, ceil(font.pointSize) + 8)
+    }
+
     func numberOfRows(in tableView: NSTableView) -> Int {
         items.count
     }
@@ -16,10 +20,18 @@ extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
             name: item.name,
             icon: MetadataLookup.icons.icon(for: item),
             isFolder: item.isBrowsable,
-            isDimmed: item.isHidden || cutKeys.contains(Self.key(item.url)) || interactions?.isCut(item.url) == true,
+            isDimmed: isDimmed(item),
             font: font)
         cell.decorationStack.apply(interactions?.decorations.decoration(for: item.url))
         return cell
+    }
+
+    private func isDimmed(_ item: FileItem) -> Bool {
+        item.isHidden || cutKeys.contains(Self.key(item.url)) || interactions?.isCut(item.url) == true
+    }
+
+    func refreshCutState() {
+        tableView.updateFileDimming { row in self.item(at: row).map(self.isDimmed) }
     }
 
     /// 테마의 선택 강조를 그리는 행.

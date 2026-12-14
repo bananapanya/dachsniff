@@ -58,7 +58,7 @@ private final class BenchmarkDelegate: NSObject, NSApplicationDelegate {
         self.service = service
         log("start (activity=\(holdsActivity))")
         observation = service.observeStatus { [weak self] status in self?.statusChanged(status) }
-        service.start(after: 0)
+        service.start()
         if let stopAfter {
             DispatchQueue.main.asyncAfter(deadline: .now() + stopAfter) { [weak self] in self?.finish("stop-after") }
         }

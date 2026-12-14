@@ -33,7 +33,6 @@ final class VolumeSearchSnapshot {
     let backup: VolumeInfo
 
     static func run(to output: URL) {
-        NSApp.appearance = DebugSnapshot.appearance
         let runner = VolumeSearchSnapshot(output: output)
         current = runner
         runner.start()
@@ -63,7 +62,6 @@ final class VolumeSearchSnapshot {
     private func start() {
         DebugSnapshot.log("임시 폴더: \(base.path)")
         steps = makeSteps()
-        service.start(after: 0)
         quickSearch.show(query: Self.query, activate: false)
         next()
     }

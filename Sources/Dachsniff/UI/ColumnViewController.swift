@@ -38,6 +38,7 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     var onOpenInNewTab: (([FileItem]) -> Void)?
     /// 사용자가 선택으로 가장 깊은 폴더를 바꿨을 때. 칸의 현재 폴더·이력을 맞추는 용도.
     var onColumnPathChange: ((URL) -> Void)?
+    var onBeforeColumnChange: (() -> Void)?
     /// 컬럼을 읽지 못했을 때(상태 표시용).
     var onLoadError: ((URL, Error) -> Void)?
     /// 컬럼 하나를 읽었을 때(그 컬럼의 폴더).
@@ -95,8 +96,12 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     static let maxColumnWidth: CGFloat = 640
 
     /// - Parameter loader: 폴더를 읽는 함수. 백그라운드 스레드에서 불린다.
-    init(loader: @escaping BrowserColumn.Loader = { try DirectoryLoader().load($0, includeHidden: $1) },
-         interactions: FileItemInteractions? = nil) {
+    init(
+        loader: @escaping BrowserColumn.Loader = { url, hidden, token in
+            try DirectoryLoader().load(url, includeHidden: hidden) { token.isCancelled }
+        },
+        interactions: FileItemInteractions? = nil
+    ) {
         self.loader = loader
         self.interactions = interactions ?? FileItemInteractions()
         super.init(nibName: nil, bundle: nil)
@@ -167,20 +172,32 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     // MARK: - FileBrowsingView
 
     /// 가장 깊은 폴더 컬럼의 항목. 사용자가 그 오른쪽을 고른 상태에서도 선택이 깊은 쪽부터 보인다.
-    var selectedItems: [FileItem] {
-        columns.last(where: { !$0.selectedItems.isEmpty })?.selectedItems ?? []
+    private var selectedColumn: BrowserColumn? {
+        if let last = columns.last, activeIndex == columns.count - 1 || last.filterBar != nil { return last }
+        return columns.last { $0.tableView.numberOfSelectedRows > 0 }
     }
 
+    var selectedItems: [FileItem] { selectedColumn?.selectedItems ?? [] }
     var itemCount: Int { columns.last?.items.count ?? 0 }
 
     /// 선택되지 않은 행을 우클릭했으면 그 행, 아니면 그 컬럼의 선택. 메뉴 밖에서는 `selectedItems`.
-    var actionItems: [FileItem] {
+    private var actionTarget: (column: BrowserColumn?, single: FileItem?) {
         for column in columns where column.tableView.clickedRow >= 0 {
             let row = column.tableView.clickedRow
             guard let clicked = column.item(at: row) else { continue }
-            return column.tableView.selectedRowIndexes.contains(row) ? column.selectedItems : [clicked]
+            return (column, column.tableView.isRowSelected(row) ? nil : clicked)
         }
-        return selectedItems
+        return (selectedColumn, nil)
+    }
+
+    var actionItems: [FileItem] {
+        let target = actionTarget
+        return target.single.map { [$0] } ?? target.column?.selectedItems ?? []
+    }
+
+    var actionItemCount: Int {
+        let target = actionTarget
+        return target.single == nil ? target.column?.tableView.numberOfSelectedRows ?? 0 : 1
     }
 
     func focus() {

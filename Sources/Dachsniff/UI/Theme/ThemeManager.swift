@@ -1,7 +1,7 @@
 import AppKit
 import DachsniffCore
 
-/// 앱에 하나인 외관(시스템·라이트·다크)과 테마. 설정은 `ThemeSettingsStore`(UserDefaults)에 둔다.
+/// 앱에 하나인 외관(시스템·라이트·다크), 테마와 재질. 설정은 `ThemeSettingsStore`(UserDefaults)에 둔다.
 ///
 /// 색은 역할별 동적 `NSColor`(`Theme`)로 내준다. 그 색은 그릴 때마다 지금 테마와 뷰의 밝기로 풀리므로,
 /// 테마를 바꾸면 열린 창을 모두 다시 그리기만 하면 된다(`didChangeNotification`도 보낸다).
@@ -11,6 +11,8 @@ final class ThemeManager: NSObject {
 
     /// 외관이나 테마가 바뀐 뒤 보낸다.
     static let didChangeNotification = Notification.Name("local.dachsniff.ThemeManager.didChange")
+    /// 슬라이더 조작은 유리 바탕에만 알린다. 파일 목록과 아이콘을 매번 다시 그리지 않는다.
+    static let glassDidChangeNotification = Notification.Name("local.dachsniff.ThemeManager.glassDidChange")
 
     private var accessibilityObservation: NotificationObservation?
     private let store: ThemeSettingsStore
@@ -20,14 +22,15 @@ final class ThemeManager: NSObject {
     init(store: ThemeSettingsStore = ThemeSettingsStore(defaults: AppStorage.defaults)) {
         self.store = store
         themeID = store.themeID
+        material = store.material
+        glass = store.glass
         palette = themeID.palette
         super.init()
         accessibilityObservation = NotificationObservation(
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
             center: NSWorkspace.shared.notificationCenter
         ) { [weak self] in
-            guard let self, self.themeID == .glass else { return }
-            self.didChange()
+            self?.didChange()
         }
     }
 
@@ -55,8 +58,28 @@ final class ThemeManager: NSObject {
     /// 시스템 색이 아닌 테마인지. 사이드바 반투명 바탕, 목록 줄무늬처럼 시스템이 그리는 것을 대신 그릴지 정한다.
     var isCustom: Bool { palette != nil }
 
+    var material: ThemeMaterial {
+        didSet {
+            guard material != oldValue else { return }
+            store.material = material
+            didChange()
+        }
+    }
+
     var usesGlassMaterial: Bool {
-        themeID == .glass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        material.usesLiquid(for: themeID, reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+    }
+
+    var glass: GlassAppearance {
+        didSet {
+            guard glass != oldValue else { return }
+            store.glass = glass
+            NotificationCenter.default.post(name: Self.glassDidChangeNotification, object: self)
+        }
+    }
+
+    var usesTranslucentSidebar: Bool {
+        usesGlassMaterial || (material == .automatic && !isCustom && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
     }
 
     /// 저장된 외관을 앱에 적용한다. 시작할 때 한 번 부른다(스냅샷 모드는 `DACHSNIFF_SNAPSHOT_APPEARANCE`가 정한다).
@@ -129,11 +152,17 @@ extension ThemeManager: NSMenuItemValidation {
         appearanceMode = mode
     }
 
+    @objc func selectMaterial(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let choice = ThemeMaterial(rawValue: raw) else { return }
+        material = choice
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let raw = menuItem.representedObject as? String
         switch menuItem.action {
         case #selector(selectTheme(_:)): menuItem.state = raw == themeID.rawValue ? .on : .off
         case #selector(selectAppearanceMode(_:)): menuItem.state = raw == appearanceMode.rawValue ? .on : .off
+        case #selector(selectMaterial(_:)): menuItem.state = raw == material.rawValue ? .on : .off
         default: break
         }
         return true

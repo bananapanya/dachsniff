@@ -97,7 +97,7 @@ final class GalleryPreviewView: NSView {
         let (image, isFinal) = thumbnails.image(for: item, pointSize: side, scale: scale)
         imageView.image = image
         guard !isFinal else { return }
-        request = thumbnails.requestThumbnail(for: item, pointSize: side, scale: scale) { [weak self] image in
+        request = thumbnails.requestThumbnail(for: item, pointSize: side, scale: scale, priority: true) { [weak self] image in
             guard let self, self.item?.url == item.url else { return }
             self.imageView.image = image
         }

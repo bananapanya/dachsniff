@@ -105,25 +105,17 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
         let footer = NSStackView(views: [NSView(), closeButton])
         footer.distribution = .fill
 
-        let stack = NSStackView(views: [
-            header, separator(), viewerRow, separator(), loginRow, separator(), diskRow, separator(), footnote, footer,
-        ])
+        let steps = SettingsUI.section([viewerRow, loginRow, diskRow], spacing: 20, width: 504)
+        for row in steps.arrangedSubviews {
+            row.widthAnchor.constraint(equalTo: steps.widthAnchor, constant: -2 * SettingsUI.sectionInset).isActive = true
+        }
+        let stack = NSStackView(views: [header, steps, footnote, footer])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 14
         stack.setCustomSpacing(18, after: header)
-        // 단추가 숨어도 줄과 구분선 너비가 그대로이게 너비를 고정한다(창 너비 560 - 안쪽 여백 28 × 2).
-        stack.widthAnchor.constraint(equalToConstant: 504).isActive = true
-        for view in stack.arrangedSubviews where view !== header && view !== footnote {
-            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
+        footer.widthAnchor.constraint(equalTo: steps.widthAnchor).isActive = true
         return SettingsUI.container(stack, width: 560)
-    }
-
-    private func separator() -> NSView {
-        let box = NSBox()
-        box.boxType = .separator
-        return box
     }
 
     // MARK: - 표시
@@ -229,8 +221,8 @@ final class SetupStepRow: NSStackView {
         let titleLabel = NSTextField(labelWithString: title)
         titleLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         let detailLabel = NSTextField(wrappingLabelWithString: detail)
-        detailLabel.preferredMaxLayoutWidth = 330
-        statusLabel.preferredMaxLayoutWidth = 330
+        detailLabel.preferredMaxLayoutWidth = 302
+        statusLabel.preferredMaxLayoutWidth = 302
         let text = NSStackView(views: [titleLabel, detailLabel, statusLabel])
         text.orientation = .vertical
         text.alignment = .leading

@@ -106,7 +106,7 @@ import Foundation
         let (index, _) = makeSizedIndex()
         let top = try #require(index.lookup(path: "/r/top"))
         index.write { store in
-            store.setAttributes(top, kind: .directory, size: 0, allocated: 5, modified: 0)
+            _ = store.setAttributes(top, kind: .directory, size: 0, allocated: 5, modified: 0)
         }
         #expect(index.folderSizes().size(ofFolderAt: "/r") == 60)
         #expect(index.folderSizes().size(ofFolderAt: "/r/top") == 0)
@@ -145,7 +145,7 @@ import Foundation
                 if let id = live.randomElement(using: &generator) {
                     let kind: EntryFlags = Bool.random(using: &generator) ? .directory : []
                     index.write { store in
-                        store.setAttributes(id, kind: kind, size: 1, allocated: Int64.random(in: 0...500, using: &generator),
+                        _ = store.setAttributes(id, kind: kind, size: 1, allocated: Int64.random(in: 0...500, using: &generator),
                                             modified: 0)
                     }
                 }
@@ -157,6 +157,14 @@ import Foundation
                 #expect(store.subtreeAllocated[slot] == recount[slot], "slot \(slot)")
             }
         }
+    }
+
+    @Test func refreshClearsSizesOutsideTheIndex() {
+        let (index, _) = makeSizedIndex()
+        let folder = FileItem(url: URL(fileURLWithPath: "/r/new"), name: "new", isDirectory: true, size: 123)
+        let sizes = index.folderSizes()
+        #expect(sizes.filling([folder], inFolderAt: "/r").first?.size == nil)
+        #expect(sizes.filling([folder], inFolderAt: "/missing", waiting: true)?.items.first?.size == nil)
     }
 
     @Test func fillsFolderItemsAndLeavesFilesAlone() {

@@ -7,7 +7,9 @@ final class PathCompletionPopup: NSObject {
     /// 후보를 클릭했을 때.
     var onChoose: ((Int) -> Void)?
 
-    static let rowHeight: CGFloat = 22
+    static let rowHeight: CGFloat = 26
+    static let cornerRadius: CGFloat = 13
+    private static let padding: CGFloat = 6
     static let maxVisibleRows = 10
 
     private(set) var candidates: [PathCompletion.Candidate] = []
@@ -21,6 +23,13 @@ final class PathCompletionPopup: NSObject {
     /// `anchor` 아래에 후보를 보여 준다. `highlighted`는 강조할 행.
     func show(_ candidates: [PathCompletion.Candidate], highlighted: Int?, below anchor: NSView) {
         guard let parent = anchor.window else { return }
+        guard !candidates.isEmpty else { return hide() }
+        let anchorRect = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        let center = NSPoint(x: anchorRect.midX, y: anchorRect.midY)
+        let screen = NSScreen.screens.first { $0.frame.contains(center) } ?? parent.screen
+        let frame = Self.frame(for: candidates.count, anchor: anchorRect, screen: screen)
+        // 첫 후보를 불러오기 전에 지연 생성되는 창과 표의 데이터 소스를 연결한다.
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
         if candidates != self.candidates {
             self.candidates = candidates
             tableView.reloadData()
@@ -33,10 +42,6 @@ final class PathCompletionPopup: NSObject {
             tableView.scrollRowToVisible(0)
         }
 
-        let anchorRect = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
-        let rows = CGFloat(min(candidates.count, Self.maxVisibleRows))
-        let size = NSSize(width: max(anchorRect.width, 280), height: rows * Self.rowHeight + 10)
-        panel.setFrame(NSRect(x: anchorRect.minX, y: anchorRect.minY - size.height - 3, width: size.width, height: size.height), display: true)
         if panel.parent == nil {
             parent.addChildWindow(panel, ordered: .above)
         }
@@ -51,6 +56,23 @@ final class PathCompletionPopup: NSObject {
 
     // MARK: - 구성
 
+    /// 창을 화면 아래나 오른쪽에 붙여 둬도 후보가 화면 밖으로 잘리지 않게 한다.
+    private static func frame(for count: Int, anchor: NSRect, screen: NSScreen?) -> NSRect {
+        let height = CGFloat(min(count, maxVisibleRows)) * rowHeight + padding * 2
+        let width = max(anchor.width, 280)
+        let gap: CGFloat = 5
+        var rect = NSRect(x: anchor.minX, y: anchor.minY - height - gap, width: width, height: height)
+        guard let screen else { return rect }
+        let visible = screen.visibleFrame.insetBy(dx: padding, dy: padding)
+        rect.size.width = min(width, visible.width)
+        rect.origin.x = max(visible.minX, min(rect.minX, visible.maxX - rect.width))
+        if rect.minY < visible.minY && anchor.maxY + gap + height <= visible.maxY {
+            rect.origin.y = anchor.maxY + gap
+        }
+        rect.origin.y = max(visible.minY, min(rect.minY, visible.maxY - height))
+        return rect
+    }
+
     private func makePanel() -> NSPanel {
         let panel = PathCompletionPanel(
             contentRect: NSRect(x: 0, y: 0, width: 280, height: 100),
@@ -64,9 +86,12 @@ final class PathCompletionPopup: NSObject {
         let background = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 280, height: 100))
         background.material = .menu
         background.state = .active
-        background.wantsLayer = true
-        background.layer?.cornerRadius = 7
-        background.layer?.masksToBounds = true
+        Theme.roundContent(background)
+        background.layer?.cornerRadius = Self.cornerRadius
+        let tint = GlassTintView(base: Theme.surface)
+        tint.frame = background.bounds
+        tint.autoresizingMask = [.width, .height]
+        background.addSubview(tint)
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("candidate"))
         column.resizingMask = .autoresizingMask
@@ -77,6 +102,7 @@ final class PathCompletionPopup: NSObject {
         tableView.rowHeight = Self.rowHeight
         tableView.intercellSpacing = .zero
         tableView.refusesFirstResponder = true
+        tableView.setAccessibilityLabel("경로 자동완성")
         tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         tableView.dataSource = self
         tableView.delegate = self
@@ -88,10 +114,8 @@ final class PathCompletionPopup: NSObject {
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
-        scrollView.contentInsets = NSEdgeInsets(top: 5, left: 0, bottom: 5, right: 0)
         scrollView.automaticallyAdjustsContentInsets = false
-        // 선택 모양이 창 모서리에 닿지 않게 좌우를 띄운다.
-        scrollView.frame = background.bounds.insetBy(dx: 5, dy: 0)
+        scrollView.frame = background.bounds.insetBy(dx: Self.padding, dy: Self.padding)
         scrollView.autoresizingMask = [.width, .height]
         background.addSubview(scrollView)
         panel.contentView = background
@@ -147,7 +171,7 @@ private final class EmphasizedRowView: NSTableRowView {
     }
 
     override func drawSelection(in dirtyRect: NSRect) {
-        NSColor.selectedContentBackgroundColor.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+        Theme.selection.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
     }
 }

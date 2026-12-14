@@ -7,35 +7,37 @@ import DachsniffCore
 enum Theme {
     /// 탭 막대 바탕.
     static var chrome: NSColor { ThemeManager.shared.color(.chrome) }
-    /// 선택된 탭, 위쪽 줄, 상태 줄, 칸 바탕.
+    /// 위쪽 줄, 상태 줄, 칸 바탕.
     static var surface: NSColor { ThemeManager.shared.color(.surface) }
     /// 목록·아이콘·컬럼·갤러리 바탕.
     static var content: NSColor { ThemeManager.shared.color(.content) }
-    /// 사이드바 바탕. 기본 테마에서는 쓰지 않고 시스템 반투명 바탕을 둔다.
+    /// 사이드바 바탕.
     static var sidebar: NSColor { ThemeManager.shared.color(.sidebar) }
     /// 활성 탭, 놓기 표시, 선택 강조. 탭 끌어 놓기의 놓을 자리 표시도 이 색을 쓴다.
     static var accent: NSColor { ThemeManager.shared.color(.accent) }
+    /// 작은 아이콘, 포커스 표시, 활성 칸 표시에 쓴다.
+    static let indicator = dynamic("theme.indicator") { isDark, palette in
+        palette.map { NSColor($0.indicator.color(isDark: isDark)) } ?? .controlAccentColor
+    }
     /// 구분선.
     static var separator: NSColor { ThemeManager.shared.color(.separator) }
     /// 경로 바 같은 입력란 바탕.
     static var field: NSColor { ThemeManager.shared.color(.field) }
 
+    /// 탐색과 퀵서치에서 스크롤바·머리글까지 내용 영역 안에 맞춘다.
+    static func roundContent(_ view: NSView) {
+        view.wantsLayer = true
+        view.layer?.cornerCurve = .continuous
+        view.layer?.cornerRadius = 12
+        view.layer?.masksToBounds = true
+    }
+
     /// 탭 막대와 설정 견본은 같은 마감을 쓴다. 좌표의 위쪽이 minY다.
     static func drawChrome(in rect: NSRect, theme: ThemeID, color: (ThemeRole) -> NSColor) {
-        color(.chrome).setFill()
-        rect.fill()
-        switch theme {
-        case .vintage:
-            let line = max(1, rect.height / 18)
-            for (offset, ink) in [color(.accent), color(.separator)].enumerated() {
-                ink.withAlphaComponent(0.55).setFill()
-                NSRect(x: rect.minX, y: rect.maxY - CGFloat(4 - 2 * offset) * line,
-                       width: rect.width, height: line).fill(using: .sourceOver)
-            }
-        case .glass:
-            NSGradient(colors: [color(.sidebar), color(.surface), color(.chrome)])?.draw(in: rect, angle: 8)
-        default: break
-        }
+        let surface = color(.surface)
+        let top = surface.blended(withFraction: theme == .system ? 0.22 : 0.46, of: color(.chrome)) ?? surface
+        // 마지막 색을 도구 막대 바탕과 맞춰 창 모서리까지 이어지는 가로 이음선을 없앤다.
+        NSGradient(starting: top, ending: surface)?.draw(in: rect, angle: 90)
     }
 
     // MARK: - 파생 색
@@ -69,7 +71,7 @@ enum Theme {
         (isDark ? NSColor.white : NSColor.black).withAlphaComponent(isDark ? 0.14 : 0.11)
     }
 
-    /// 보기 방식 단추 무리의 바탕 홈.
+    /// 도구 막대 단추 무리의 바탕.
     static let track = dynamic("theme.track") { isDark, _ in
         (isDark ? NSColor.white : NSColor.black).withAlphaComponent(isDark ? 0.06 : 0.05)
     }

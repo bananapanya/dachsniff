@@ -4,9 +4,10 @@ import AppKit
 
 extension SidebarViewController: NSOutlineViewDataSource {
     func children(of item: Any?) -> [SidebarItem] {
-        guard let item = item as? SidebarItem else { return [favoritesGroup, locationsGroup, tagsGroup] }
+        guard let item = item as? SidebarItem else { return [favoritesGroup, locationsGroup] + (smartItems.isEmpty ? [] : [smartGroup]) + [tagsGroup] }
         if item === favoritesGroup { return favoriteItems }
-        if item === locationsGroup { return volumeItems }
+        if item === locationsGroup { return shortcuts + volumeItems }
+        if item === smartGroup { return smartItems }
         if item === tagsGroup { return tagItems }
         return []
     }

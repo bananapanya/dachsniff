@@ -26,7 +26,7 @@ enum FileOperationLane: Hashable {
     /// 무거운 작업이면 쓰는 쪽 폴더. 가벼우면 nil.
     private static func heavyTarget(_ operation: FileOperation, tuning: FileOperationContext.Tuning) -> URL? {
         switch operation {
-        case .copy(_, let folder):
+        case .copy(_, let folder), .extract(_, let folder, _), .newFile(let folder, _, _):
             return folder
         case .duplicate(let urls), .compress(let urls):
             return urls.first?.deletingLastPathComponent()
@@ -36,7 +36,7 @@ enum FileOperationLane: Hashable {
             return instant ? nil : folder
         case .revert:
             return nil
-        case .rename, .newFolder, .makeAlias, .moveToTrash, .restoreFromTrash:
+        case .group, .batchRename, .deleteTrash, .rename, .newFolder, .makeAlias, .moveToTrash, .restoreFromTrash:
             return nil
         }
     }
@@ -69,7 +69,7 @@ final class FileOperationTask {
     }
 
     var snapshot: FileOperationSnapshot {
-        FileOperationSnapshot(id: id, operation: operation, state: state, progress: progress)
+        FileOperationSnapshot(id: id, operation: operation, state: state, progress: progress, hasStarted: hasStarted)
     }
 }
 
@@ -77,6 +77,9 @@ final class FileOperationTask {
 public struct FileOperationOptions {
     /// 충돌을 물을 곳. nil이면 `defaultConflictAction`을 쓴다.
     public var conflictResolver: FileConflictResolver?
+    /// 지정하지 않으면 경고가 필요한 작업은 진행하지 않는다.
+    public var confirmation: FileOperationConfirmation?
+    public var retry: FileOperationRetry?
     /// 해결자가 없을 때의 정책. 기본은 아무것도 잃지 않는 "둘 다 유지".
     public var defaultConflictAction: ConflictAction
     /// 끝난 뒤 실행 취소 목록에 넣을지.

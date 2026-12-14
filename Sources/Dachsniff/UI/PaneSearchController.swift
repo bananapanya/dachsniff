@@ -154,7 +154,7 @@ final class PaneSearchController {
 
     private func runIndexQuery() {
         indexCancellation?.cancel()
-        guard let request, let searchIndex, let canonicalFolder,
+        guard let request, let searchIndex, searchIndex.isStarted, let canonicalFolder,
               let query = request.indexQuery(canonicalFolder: canonicalFolder, includeHidden: includeHidden, limit: maxResults)
         else {
             indexPending = false

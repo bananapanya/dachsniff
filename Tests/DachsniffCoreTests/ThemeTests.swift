@@ -9,32 +9,84 @@ import Foundation
         let store = ThemeSettingsStore(defaults: scratch.defaults)
         #expect(store.appearanceMode == .system)
         #expect(store.themeID == .system)
+        #expect(store.material == .automatic)
+        #expect(store.glass == .standard)
     }
 
     @Test func roundTripsAcrossInstances() {
         let store = ThemeSettingsStore(defaults: scratch.defaults)
         store.appearanceMode = .dark
         store.themeID = .dachs
+        store.material = .liquid
 
         let reloaded = ThemeSettingsStore(defaults: scratch.defaults)
         #expect(reloaded.appearanceMode == .dark)
         #expect(reloaded.themeID == .dachs)
+        #expect(reloaded.material == .liquid)
 
         reloaded.themeID = .frost
         reloaded.appearanceMode = .light
         #expect(store.themeID == .frost)
         #expect(store.appearanceMode == .light)
+        #expect(store.material == .liquid)
+        reloaded.material = .solid
+        #expect(store.themeID == .frost)
+        #expect(store.material == .solid)
     }
 
     @Test func unknownStoredValuesFallBackToDefaults() {
         scratch.defaults.set("sepia", forKey: "appearance.theme")
         scratch.defaults.set("dim", forKey: "appearance.mode")
+        scratch.defaults.set("unknown", forKey: "appearance.material")
         let store = ThemeSettingsStore(defaults: scratch.defaults)
         #expect(store.themeID == .system)
         #expect(store.appearanceMode == .system)
+        #expect(store.material == .automatic)
 
         scratch.defaults.set(42, forKey: "appearance.theme")
         #expect(store.themeID == .system)
+    }
+
+    @Test func glassAdjustmentsSurviveThemeAndMaterialChanges() {
+        let store = ThemeSettingsStore(defaults: scratch.defaults)
+        let choice = GlassAppearance(transparency: 78, tint: 12)
+        store.glass = choice
+        store.material = .solid
+        store.themeID = .forest
+        let reloaded = ThemeSettingsStore(defaults: scratch.defaults)
+        reloaded.material = .liquid
+        #expect(reloaded.glass == choice)
+        reloaded.glass = .standard
+        #expect(store.glass == .standard)
+        #expect(store.themeID == .forest)
+        #expect(store.material == .liquid)
+    }
+
+    @Test func invalidAdjustmentsAreBoundedIndependently() {
+        let store = ThemeSettingsStore(defaults: scratch.defaults)
+        scratch.defaults.set(["transparency": "missing", "tint": 101] as [String: Any], forKey: "appearance.glass")
+        #expect(store.glass.transparency == GlassAppearance.standard.transparency)
+        #expect(store.glass.tint == 100)
+        let opaque = GlassAppearance(transparency: -1, tint: -10)
+        let clear = GlassAppearance(transparency: 101, tint: 110)
+        #expect(opaque.backgroundOpacity == 1)
+        #expect(clear.backgroundOpacity == 0)
+        for dark in [false, true] {
+            #expect(opaque.tintOpacity(isDark: dark) == 0)
+            #expect(clear.tintOpacity(isDark: dark) <= 0.25)
+            #expect(clear.tintOpacity(isDark: dark) > GlassAppearance.standard.tintOpacity(isDark: dark))
+        }
+    }
+
+    @Test func materialRespectsThemeDefaultsAndAccessibility() {
+        for id in ThemeID.allCases {
+            #expect(ThemeMaterial.automatic.usesLiquid(for: id, reduceTransparency: false) == (id == .glass))
+            #expect(ThemeMaterial.liquid.usesLiquid(for: id, reduceTransparency: false))
+            #expect(!ThemeMaterial.solid.usesLiquid(for: id, reduceTransparency: false))
+            for material in ThemeMaterial.allCases {
+                #expect(!material.usesLiquid(for: id, reduceTransparency: true))
+            }
+        }
     }
 }
 
@@ -87,6 +139,15 @@ import Foundation
                 #expect(accent.contrastRatio(with: .white) >= 4.5, "\(id) 강조 위 흰 글자 \(isDark)")
                 #expect(accent.contrastRatio(with: palette.chrome.color(isDark: isDark)) >= 3, "\(id) 탭 막대 위 강조 \(isDark)")
                 #expect(accent.contrastRatio(with: palette.surface.color(isDark: isDark)) >= 3, "\(id) 위쪽 줄 위 강조 \(isDark)")
+            }
+        }
+    }
+
+    @Test func smallSymbolsStandOutOnThemedSurfaces() {
+        for (id, palette) in palettes {
+            for role in [ThemeRole.chrome, .surface, .sidebar, .field] {
+                #expect(palette.indicator.dark.contrastRatio(with: palette[role].dark) >= 5, "\(id) \(role) 다크 기호")
+                #expect(palette.indicator.light.contrastRatio(with: palette[role].light) >= 3, "\(id) \(role) 라이트 기호")
             }
         }
     }

@@ -4,7 +4,7 @@ import Foundation
 public enum ThemeRole: String, CaseIterable {
     /// 탭 막대 바탕(선택되지 않은 탭 뒤).
     case chrome
-    /// 선택된 탭, 위쪽 줄, 상태 줄, 칸 바탕. 선택된 탭이 위쪽 줄과 이어 보이도록 같은 색이다.
+    /// 탭 막대 하단과 도구 막대, 상태 줄, 칸 바탕.
     case surface
     /// 목록·아이콘·컬럼·갤러리의 바탕.
     case content
@@ -27,6 +27,15 @@ public struct ThemePalette: Equatable {
     public var accent: ThemeColorPair
     public var separator: ThemeColorPair
     public var field: ThemeColorPair
+
+    /// 소형 기호는 선택 행 바탕보다 밝아야 어두운 막대 위에서도 읽힌다.
+    public var indicator: ThemeColorPair {
+        let dark = accent.dark
+        func lift(_ value: Double) -> Double { value + (1 - value) * 0.43 }
+        return ThemeColorPair(
+            light: accent.light,
+            dark: RGBAColor(red: lift(dark.red), green: lift(dark.green), blue: lift(dark.blue)))
+    }
 
     public init(
         chrome: ThemeColorPair, surface: ThemeColorPair, content: ThemeColorPair, sidebar: ThemeColorPair,

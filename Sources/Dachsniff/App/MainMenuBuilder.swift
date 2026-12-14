@@ -41,7 +41,7 @@ struct MainMenuBuilder {
         let windows = windowMenu()
         // 열린 창 목록을 AppKit이 이 메뉴 끝에 붙인다.
         NSApp.windowsMenu = windows
-        for submenu in [appMenu(), fileMenu(), editMenu(), viewMenu(), goMenu(), windows] {
+        for submenu in [appMenu(), fileMenu(), editMenu(), viewMenu(), goMenu(), searchMenu(), windows] {
             let item = NSMenuItem()
             item.submenu = submenu
             main.addItem(item)
@@ -55,8 +55,6 @@ struct MainMenuBuilder {
         menu.addItem(item("업데이트 확인…", #selector(AppDelegate.checkForUpdates(_:))))
         menu.addItem(.separator())
         menu.addItem(item("설정…", #selector(AppDelegate.showSettings(_:)), ","))
-        menu.addItem(.separator())
-        menu.addItem(item("퀵서치 색인 다시 만들기", #selector(AppDelegate.rebuildSearchIndex(_:))))
         menu.addItem(.separator())
         // 시스템 서비스(빠른 동작 포함). 선택한 파일은 탐색 화면이 내준다(`FileServicesProvider`).
         SystemServices.install(into: menu)
@@ -82,9 +80,25 @@ struct MainMenuBuilder {
         let moveHere = item("항목을 여기로 이동", #selector(BrowserViewController.moveCopiedItemsHere(_:)), "v", [.command, .option])
         moveHere.isAlternate = true
         menu.addItem(moveHere)
-        menu.addItem(item("전체 선택", #selector(NSText.selectAll(_:)), "a"))
-        menu.addItem(.separator())
         menu.addItem(item("경로 복사", #selector(BrowserViewController.copyPath(_:)), "c", [.command, .option]))
+        menu.addItem(.separator())
+        menu.addItem(item("다른 칸에 복사", #selector(BrowserWindowController.copyToOtherPane(_:)), "c", [.control, .command]))
+        menu.addItem(item("다른 칸으로 이동", #selector(BrowserWindowController.moveToOtherPane(_:)), "m", [.control, .command]))
+        menu.addItem(.separator())
+        menu.addItem(item("전체 선택", #selector(NSText.selectAll(_:)), "a"))
+        menu.addItem(item("선택 반전", #selector(BrowserViewController.invertSelection(_:)), "a", [.option, .command]))
+        return menu
+    }
+
+    private func searchMenu() -> NSMenu {
+        let menu = NSMenu(title: "검색")
+        menu.addItem(item("현재 폴더 필터링", #selector(BrowserViewController.filterCurrentFolder(_:)), "/", []))
+        menu.addItem(item("찾기", #selector(BrowserViewController.findInPane(_:)), "f"))
+        menu.addItem(item("상위 폴더에서 보기", #selector(BrowserViewController.revealInEnclosingFolder(_:)), "r", [.command, .shift]))
+        menu.addItem(.separator())
+        menu.addItem(item("퀵서치", #selector(AppDelegate.toggleQuickSearch(_:)), "f", [.command, .option]))
+        menu.addItem(item("검색 설정…", #selector(AppDelegate.showSearchSettings(_:))))
+        menu.addItem(item("퀵서치 색인 다시 만들기", #selector(AppDelegate.rebuildSearchIndex(_:))))
         return menu
     }
 
@@ -94,13 +108,17 @@ struct MainMenuBuilder {
         for (index, mode) in BrowserToolbar.modeOrder.enumerated() {
             let modeItem = item(mode.title, #selector(BrowserViewController.selectViewMode(_:)), String(index + 1))
             modeItem.tag = index + 1
+            modeItem.image = NSImage(systemSymbolName: ViewModeSymbol.name(mode), accessibilityDescription: nil)
             menu.addItem(modeItem)
         }
         menu.addItem(.separator())
         menu.addItem(sortMenuItem())
         menu.addItem(groupMenuItem())
         menu.addItem(.separator())
+        menu.addItem(item("사이드바 가리기", #selector(BrowserWindowController.toggleSidebarVisibility(_:)), "s", [.command, .control]))
         menu.addItem(item("미리보기 보기", #selector(BrowserViewController.togglePreviewPane(_:)), "p", [.command, .shift]))
+        menu.addItem(item("숨김 파일 보기", #selector(BrowserViewController.toggleHiddenFiles(_:)), ".", [.command, .shift]))
+        menu.addItem(.separator())
         menu.addItem(item("크게", #selector(BrowserViewController.increaseIconSize(_:)), "+"))
         // 미국 자판에서 ⌘+는 ⌘=로 눌린다. 보이지 않는 항목이 그 키를 받는다.
         let zoomIn = item("크게", #selector(BrowserViewController.increaseIconSize(_:)), "=")
@@ -110,11 +128,10 @@ struct MainMenuBuilder {
         menu.addItem(item("작게", #selector(BrowserViewController.decreaseIconSize(_:)), "-"))
         menu.addItem(item("보기 옵션 보기", #selector(BrowserViewController.toggleViewOptions(_:)), "j"))
         menu.addItem(.separator())
-        menu.addItem(item("사이드바 가리기", #selector(BrowserWindowController.toggleSidebarVisibility(_:)), "s", [.command, .control]))
-        menu.addItem(ThemeMenu.themeItem())
         menu.addItem(ThemeMenu.appearanceItem())
+        menu.addItem(ThemeMenu.themeItem())
+        menu.addItem(ThemeMenu.materialItem())
         menu.addItem(.separator())
-        menu.addItem(item("숨김 파일 보기", #selector(BrowserViewController.toggleHiddenFiles(_:)), ".", [.command, .shift]))
         menu.addItem(item("새로 고침", #selector(BrowserViewController.reloadDirectory(_:)), "r"))
         return menu
     }
@@ -134,6 +151,7 @@ struct MainMenuBuilder {
             submenu.addItem(orderItem)
         }
         let parent = NSMenuItem(title: "정렬 기준", action: nil, keyEquivalent: "")
+        parent.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: nil)
         parent.submenu = submenu
         return parent
     }
@@ -146,6 +164,7 @@ struct MainMenuBuilder {
             submenu.addItem(groupItem)
         }
         let parent = NSMenuItem(title: "그룹", action: nil, keyEquivalent: "")
+        parent.image = NSImage(systemSymbolName: "square.grid.3x1.below.line.grid.1x2", accessibilityDescription: nil)
         parent.submenu = submenu
         return parent
     }
@@ -156,20 +175,26 @@ struct MainMenuBuilder {
         menu.addItem(item("확대/축소", #selector(NSWindow.performZoom(_:))))
         menu.addItem(item("작업 진행 상황", #selector(AppDelegate.showOperationProgress(_:))))
         menu.addItem(.separator())
-        menu.addItem(item("오른쪽으로 분할", #selector(BrowserWindowController.splitPaneRight(_:)), "\\"))
-        menu.addItem(item("아래로 분할", #selector(BrowserWindowController.splitPaneDown(_:)), "\\", [.command, .option]))
-        menu.addItem(item("칸 닫기", #selector(BrowserWindowController.closeActivePane(_:)), "w", [.command, .control]))
-        menu.addItem(item("다음 칸", #selector(BrowserWindowController.focusNextPane(_:)), Key.right, [.command, .option]))
-        menu.addItem(item("이전 칸", #selector(BrowserWindowController.focusPreviousPane(_:)), Key.left, [.command, .option]))
-        menu.addItem(item("칸 크기 균등하게", #selector(BrowserWindowController.equalizePaneSizes(_:)), "=", [.command, .option]))
+        Self.addPaneCommands(to: menu)
         menu.addItem(.separator())
         menu.addItem(item("다음 탭", #selector(BrowserWindowController.showNextBrowserTab(_:)), Key.tab, .control))
         menu.addItem(item("이전 탭", #selector(BrowserWindowController.showPreviousBrowserTab(_:)), Key.tab, [.control, .shift]))
         menu.addItem(tabNumberItem())
+        menu.addItem(item("닫은 탭 다시 열기", #selector(BrowserWindowController.reopenClosedTab(_:)), "t", [.command, .shift]))
         menu.addItem(item("탭을 새 창으로 옮기기", #selector(BrowserWindowController.moveActiveTabToNewWindow(_:))))
         menu.addItem(.separator())
         menu.addItem(item("모두 앞으로 가져오기", #selector(NSApplication.arrangeInFront(_:))))
         return menu
+    }
+
+    static func addPaneCommands(to menu: NSMenu) {
+        menu.addItem(commandItem("오른쪽으로 분할", #selector(BrowserWindowController.splitPaneRight(_:)), "\\"))
+        menu.addItem(commandItem("아래로 분할", #selector(BrowserWindowController.splitPaneDown(_:)), "\\", [.command, .option]))
+        menu.addItem(commandItem("칸 크기 균등하게", #selector(BrowserWindowController.equalizePaneSizes(_:)), "=", [.command, .option]))
+        menu.addItem(.separator())
+        menu.addItem(commandItem("다음 칸", #selector(BrowserWindowController.focusNextPane(_:)), Key.right, [.command, .option]))
+        menu.addItem(commandItem("이전 칸", #selector(BrowserWindowController.focusPreviousPane(_:)), Key.left, [.command, .option]))
+        menu.addItem(commandItem("칸 닫기", #selector(BrowserWindowController.closeActivePane(_:)), "w", [.command, .control]))
     }
 
     /// ⌥⌘1–⌥⌘8은 그 순서의 탭, ⌥⌘9는 마지막 탭. 번호는 `tag`로 넘긴다.
@@ -193,8 +218,50 @@ struct MainMenuBuilder {
         _ key: String = "",
         _ modifiers: NSEvent.ModifierFlags = .command
     ) -> NSMenuItem {
+        Self.commandItem(title, action, key, modifiers)
+    }
+
+    static func commandItem(
+        _ title: String, _ action: Selector, _ key: String, _ modifiers: NSEvent.ModifierFlags = .command
+    ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.keyEquivalentModifierMask = modifiers
+        if let symbol = Self.symbols[action] {
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        }
         return item
     }
+
+    private static let symbols: [Selector: String] = [
+        #selector(AppDelegate.checkForUpdates(_:)): "arrow.down.circle",
+        #selector(AppDelegate.showSearchSettings(_:)): "slider.horizontal.3",
+        #selector(AppDelegate.rebuildSearchIndex(_:)): "arrow.triangle.2.circlepath",
+        #selector(BrowserViewController.revealInEnclosingFolder(_:)): "folder",
+        #selector(BrowserWindowController.reopenClosedTab(_:)): "arrow.uturn.backward",
+        #selector(AppDelegate.showSettings(_:)): "gearshape",
+        #selector(AppDelegate.newWindow(_:)): "macwindow.badge.plus",
+        #selector(BrowserWindowController.newBrowserTab(_:)): "plus",
+        #selector(BrowserViewController.newFolderInCurrentDirectory(_:)): "folder.badge.plus",
+        #selector(BrowserViewController.togglePreview(_:)): "eye",
+        #selector(BrowserViewController.filterCurrentFolder(_:)): "line.3.horizontal.decrease.circle",
+        #selector(BrowserViewController.findInPane(_:)): "magnifyingglass",
+        #selector(AppDelegate.toggleQuickSearch(_:)): "bolt.horizontal.circle",
+        #selector(BrowserViewController.getInfo(_:)): "info.circle",
+        #selector(BrowserViewController.moveSelectedItemsToTrash(_:)): "trash",
+        #selector(BrowserViewController.openTerminalHere(_:)): "terminal",
+        #selector(BrowserViewController.goBack(_:)): "chevron.left",
+        #selector(BrowserViewController.goForward(_:)): "chevron.right",
+        #selector(BrowserViewController.goUp(_:)): "arrow.up",
+        #selector(BrowserWindowController.toggleSidebarVisibility(_:)): "sidebar.left",
+        #selector(BrowserViewController.togglePreviewPane(_:)): "sidebar.right",
+        #selector(BrowserViewController.toggleHiddenFiles(_:)): "eye.slash",
+        #selector(BrowserViewController.toggleViewOptions(_:)): "slider.horizontal.3",
+        #selector(BrowserViewController.reloadDirectory(_:)): "arrow.clockwise",
+        #selector(BrowserViewController.increaseIconSize(_:)): "plus.magnifyingglass",
+        #selector(BrowserViewController.decreaseIconSize(_:)): "minus.magnifyingglass",
+        #selector(BrowserWindowController.splitPaneRight(_:)): "rectangle.split.2x1",
+        #selector(BrowserWindowController.splitPaneDown(_:)): "rectangle.split.1x2",
+        #selector(BrowserWindowController.equalizePaneSizes(_:)): "equal",
+        #selector(BrowserWindowController.closeActivePane(_:)): "xmark",
+    ]
 }

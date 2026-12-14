@@ -1,6 +1,29 @@
 import Foundation
 import DachsniffCore
 
+struct UpdateBadge: Equatable {
+    let symbol: String
+    let title: String
+    let help: String
+}
+
+extension UpdateService.State {
+    /// 자동 확인만으로 탭 너비가 바뀌지 않게 새 버전을 찾은 뒤부터 표시한다.
+    var badge: UpdateBadge? {
+        switch self {
+        case .downloading(let version):
+            return UpdateBadge(symbol: "arrow.down.circle", title: "다운로드 중", help: "Dachsniff \(version) 다운로드 진행 상황 보기")
+        case .verifying(let version):
+            return UpdateBadge(symbol: "checkmark.shield", title: "검증 중", help: "Dachsniff \(version) 검증 진행 상황 보기")
+        case .ready(let update):
+            return UpdateBadge(symbol: "arrow.up.circle", title: "업데이트 \(update.version)", help: "Dachsniff \(update.version) 설치 옵션 보기")
+        case .manual(let version):
+            return UpdateBadge(symbol: "arrow.down.circle", title: "새 버전 \(version)", help: "Dachsniff \(version) 다운로드 안내 보기")
+        default: return nil
+        }
+    }
+}
+
 extension UpdateService {
     var menuTitle: String {
         switch state {

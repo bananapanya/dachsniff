@@ -45,7 +45,12 @@ public struct ItemListDiff: Equatable {
     /// `/private/var`·`/private/tmp`·`/private/etc`는 `/var` 등으로 맞춘다. 폴더 목록은 `/private`가 붙은 URL을 주는데,
     /// 표준화는 그 파일이 있을 때만 `/private`를 떼므로(지워진 항목은 그대로 남는다) 직접 맞춰야 같은 항목이 같은 키를 갖는다.
     public static func key(for url: URL) -> String {
-        var path = url.standardizedFileURL.path
+        normalizedPath(url.standardizedFileURL.path)
+    }
+
+    /// 이미 절대 경로인 항목을 비교할 때는 파일 시스템에 접근하지 않는다.
+    static func normalizedPath(_ absolutePath: String) -> String {
+        var path = absolutePath
         for alias in ["/private/var", "/private/tmp", "/private/etc"]
         where path == alias || path.hasPrefix(alias + "/") {
             path.removeFirst("/private".count)

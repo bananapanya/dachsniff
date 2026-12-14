@@ -14,8 +14,8 @@ final class ColumnResizeHandle: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.separatorColor.setFill()
-        NSRect(x: bounds.maxX - 1, y: 0, width: 1, height: bounds.height).fill()
+        Theme.separator.setFill()
+        NSRect(x: bounds.maxX - 1, y: 6, width: 1, height: max(0, bounds.height - 12)).fill()
         // Finder처럼 아래쪽에 작은 손잡이 표시를 둔다.
         NSColor.tertiaryLabelColor.setFill()
         for offset in [CGFloat(2), 4] {

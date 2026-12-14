@@ -24,10 +24,12 @@ public struct TagSelection: Equatable {
     public var isEmpty: Bool { tagsPerItem.isEmpty }
 
     public func state(of tag: FinderTag) -> TagSelectionState {
-        guard !tagsPerItem.isEmpty else { return .none }
-        let count = tagsPerItem.filter { tags in tags.contains { $0.isSameTag(as: tag) } }.count
-        if count == 0 { return .none }
-        return count == tagsPerItem.count ? .all : .mixed
+        guard let first = tagsPerItem.first else { return .none }
+        let hasTag = first.contains { $0.isSameTag(as: tag) }
+        for tags in tagsPerItem.dropFirst() {
+            if tags.contains(where: { $0.isSameTag(as: tag) }) != hasTag { return .mixed }
+        }
+        return hasTag ? .all : .none
     }
 
     /// 모든 항목이 가진 태그. 첫 항목에 저장된 순서를 따른다.

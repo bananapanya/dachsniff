@@ -7,7 +7,8 @@ enum FileCellFactory {
     static func makeCell(
         identifier: NSUserInterfaceItemIdentifier,
         hasIcon: Bool,
-        alignment: NSTextAlignment
+        alignment: NSTextAlignment,
+        trailingInset: CGFloat = 2
     ) -> NSTableCellView {
         let nameCell = hasIcon ? FileNameCellView() : nil
         let cell = nameCell ?? NSTableCellView()
@@ -27,7 +28,7 @@ enum FileCellFactory {
             label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         guard let nameCell else {
-            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2).isActive = true
+            label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -trailingInset).isActive = true
             return cell
         }
         // 장식이 없으면 쌓인 뷰의 너비가 0이라 이름이 칸 끝까지 간다.
@@ -49,8 +50,10 @@ enum FileCellFactory {
         cell.addSubview(icon)
         cell.imageView = icon
 
+        let leading = icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2)
+        (cell as? FileNameCellView)?.iconLeading = leading
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+            leading,
             icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 16),
             icon.heightAnchor.constraint(equalToConstant: 16),

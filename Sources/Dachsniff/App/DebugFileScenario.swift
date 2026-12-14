@@ -79,7 +79,7 @@ final class DebugFileScenario {
     private func waitUntilIdle() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             guard let self else { return }
-            if self.operations.queue.snapshots.isEmpty {
+            if !self.operations.queue.hasUnfinishedOperations {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { self.next() }
             } else {
                 self.waitUntilIdle()

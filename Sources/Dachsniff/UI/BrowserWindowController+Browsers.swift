@@ -27,8 +27,15 @@ extension BrowserWindowController {
         browser.onNavigate = { [weak self] url in self?.tab(tabID, didNavigateTo: url) }
         browser.onOpenInNewTab = { [weak self] url in self?.openInNewTab(url, besideTab: tabID) }
         browser.onOpenInSplit = { [weak self] url in self?.openInSplit(url, besideTab: tabID) }
-        browser.onAddToFavorites = { [weak self] url in self?.favorites.add(url) }
-        browser.canAddToFavorites = { [weak self] url in self?.favorites.canAdd(url) ?? false }
+        browser.onAddToFavorites = { [weak self, weak browser] url in
+            guard let self, !self.favorites.contains(url) else { return }
+            if !self.favorites.add(url) { browser?.statusLabel.stringValue = "이 폴더를 즐겨찾기에 추가할 수 없습니다." }
+        }
+        // 메뉴를 열 때는 현재 폴더나 탐색 가능한 선택 폴더만 후보에 오른다. 실제 추가 때 저장소가 다시 검증한다.
+        browser.canAddToFavorites = { [weak self] url in
+            guard let self, !self.favorites.contains(url) else { return false }
+            return self.sidebar.displayCache.existsForMenu(url)
+        }
         browser.volumeProvider = { [weak self] in self?.sidebar.volumeMonitor.volumes ?? [] }
     }
 

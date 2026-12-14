@@ -20,6 +20,21 @@ import Foundation
         #expect(rows.row(of: folder.appendingPathComponent("b")) == 1)
     }
 
+    @Test func patchesNestedSizeWithoutLosingPosition() {
+        let root = FileItem(url: folder, name: "폴더", isDirectory: true)
+        let child = FileItem(url: folder.appendingPathComponent("child"), name: "child", isDirectory: true)
+        let sections = ItemGrouper.sections(for: [root], grouping: .none, sortKey: .name, ascending: true)
+        var rows = SectionedRows(sections: sections) { $0 == root ? [child] : [] }
+        let keys = rows.rowKeys
+        let changed = rows.updateFolderSizes([child.with(size: 99)])
+        #expect(changed == IndexSet(integer: 1))
+        #expect(rows.item(at: 1)?.size == 99 && rows.items[1].size == 99)
+        #expect(rows.depth(of: child.url) == 1 && rows.rowKeys == keys)
+        let cleared = rows.updateFolderSizes([child])
+        #expect(cleared == IndexSet(integer: 1))
+        #expect(rows.item(at: 1)?.size == nil)
+    }
+
     @Test func groupedAddsHeaderRowsBeforeEachSection() {
         let items = [item("사진.png", kind: "그림"), item("메모.txt", kind: "문서"), item("표.png", kind: "그림")]
         let sections = ItemGrouper.sections(for: items, grouping: .kind, sortKey: .name, ascending: true)

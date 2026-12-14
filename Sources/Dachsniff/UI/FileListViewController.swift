@@ -27,8 +27,20 @@ final class FileListViewController: NSViewController, PaneContentView {
     let previewService = PreviewService()
     /// 표의 줄(그룹이면 머리글 줄 포함).
     var rows = SectionedRows()
+    var expandedContents: [URL: [FileItem]] = [:]
+    var expandedSizePaths: [URL: String] = [:]
+    var childRequests: [URL: SearchCancellation] = [:]
+    var restorationAttempts: Set<URL> = []
+    var folderSizeTable: (() -> FolderSizeTable?)?
+    var onTreeChange: (() -> Void)?
+    var sizeRequest: (id: UUID, item: FileItem, task: FolderSizeTask)?
+    var onMeasuredSize: ((FileItem, Int64) -> Void)?
+    var onSizeFailure: ((String) -> Void)?
+    var onTreeError: ((Error) -> Void)?
+    var deferredTreeRefresh = false
     /// 받은 항목(정렬 전). 정렬·그룹이 바뀌면 이것으로 줄을 다시 만든다.
     var sourceItems: [FileItem] = []
+    weak var filterBar: FolderFilterBar?
     var viewSettings: ViewSettings
     private(set) lazy var columns = FileListColumns(tableView: tableView, layout: viewSettings.listColumns)
     /// 이름을 고치는 동안 받은 새 목록. 편집이 끝나면 반영한다(편집 중인 칸이 사라지지 않게).
@@ -49,6 +61,11 @@ final class FileListViewController: NSViewController, PaneContentView {
         fatalError("init(coder:) is not supported")
     }
 
+    deinit {
+        sizeRequest?.task.cancel()
+        childRequests.values.forEach { $0.cancel() }
+    }
+
     // MARK: - 조회
 
     var items: [FileItem] { rows.items }
@@ -59,14 +76,14 @@ final class FileListViewController: NSViewController, PaneContentView {
         tableView.selectedRowIndexes.compactMap { item(at: $0) }
     }
 
-    /// 액션 대상. 선택되지 않은 행을 우클릭했으면 그 행, 아니면 선택 항목.
-    var actionItems: [FileItem] {
-        let clickedRow = tableView.clickedRow
-        guard let clicked = item(at: clickedRow), !tableView.selectedRowIndexes.contains(clickedRow) else {
-            return selectedItems
-        }
-        return [clicked]
+    private var unselectedClick: FileItem? {
+        let row = tableView.clickedRow
+        guard row >= 0, !tableView.isRowSelected(row) else { return nil }
+        return item(at: row)
     }
+
+    var actionItems: [FileItem] { unselectedClick.map { [$0] } ?? selectedItems }
+    var actionItemCount: Int { unselectedClick == nil ? tableView.numberOfSelectedRows : 1 }
 
     func item(at row: Int) -> FileItem? {
         rows.item(at: row)
@@ -96,22 +113,21 @@ final class FileListViewController: NSViewController, PaneContentView {
         previewService.toggle()
     }
 
-    /// 잘라낸 항목 표시가 바뀌었을 때 보이는 행을 다시 그린다(선택은 그대로).
     func refreshCutState() {
-        guard rows.count > 0 else { return }
-        let rowIndexes = IndexSet(integersIn: 0..<rows.count)
-        let columnIndexes = IndexSet(integersIn: 0..<tableView.numberOfColumns)
-        tableView.reloadData(forRowIndexes: rowIndexes, columnIndexes: columnIndexes)
+        tableView.updateFileDimming { row in
+            self.item(at: row).map { $0.isHidden || self.interactions.isCut($0.url) }
+        }
     }
 
     // MARK: - 뷰 구성
 
     override func loadView() {
-        let scrollView = NSScrollView()
+        let scrollView = FileTableScrollView()
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
+        scrollView.backgroundColor = Theme.content
         view = scrollView
     }
 
@@ -126,17 +142,21 @@ final class FileListViewController: NSViewController, PaneContentView {
     private func configureTable() {
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.headerView = FileTableHeaderView()
+        tableView.style = .inset
+        tableView.backgroundColor = Theme.content
+        tableView.intercellSpacing = NSSize(width: 8, height: tableView.intercellSpacing.height)
+        tableView.columnAutoresizingStyle = .noColumnAutoresizing
         columns.apply(viewSettings.listColumns, sort: (viewSettings.sortKey, viewSettings.sortAscending))
         columns.onUserChange = { [weak self] layout in
             self?.userChangedLayout(layout)
         }
-        tableView.style = .fullWidth
         tableView.rowHeight = Self.rowHeight(forTextSize: viewSettings.textSize)
         tableView.allowsMultipleSelection = true
         tableView.usesAlternatingRowBackgroundColors = true
-        tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         tableView.target = self
         tableView.doubleAction = #selector(openClickedRow)
+        tableView.onTreeKey = { [weak self] right in self?.handleTreeKey(right: right) ?? false }
         tableView.onKeyCommand = { [weak self] command in
             self?.handle(command) ?? false
         }
@@ -177,7 +197,7 @@ final class FileListViewController: NSViewController, PaneContentView {
             if !items.isEmpty { onOpen?(items) }
         case .preview: previewService.toggle()
         case .back: onBack?()
-        case .cancel: return onCancel?() ?? false
+        case .cancel: return cancelSizeRequest() || (onCancel?() ?? false)
         }
         return true
     }

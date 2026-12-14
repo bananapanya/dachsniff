@@ -15,25 +15,35 @@ public struct OperationRowModel: Equatable {
     public let progress: FileOperationProgress
     /// 돌고 있을 때만 의미가 있다.
     public let remainingSeconds: TimeInterval?
+    public let isTransfer: Bool
+    private let heldBeforeStart: Bool
+    private let bytesPerSecond: Int64?
 
     public init(
         id: AnyHashable,
         title: String,
         state: FileOperationSnapshot.State,
         progress: FileOperationProgress,
-        remainingSeconds: TimeInterval? = nil
+        remainingSeconds: TimeInterval? = nil,
+        bytesPerSecond: Int64? = nil,
+        isTransfer: Bool = false,
+        hasStarted: Bool = true
     ) {
         self.id = id
         self.title = title
         self.state = state
         self.progress = progress
         self.remainingSeconds = remainingSeconds
+        self.bytesPerSecond = bytesPerSecond
+        self.isTransfer = isTransfer
+        heldBeforeStart = state == .paused && !hasStarted
     }
 
-    public init(snapshot: FileOperationSnapshot, remainingSeconds: TimeInterval? = nil) {
+    public init(snapshot: FileOperationSnapshot, remainingSeconds: TimeInterval? = nil, bytesPerSecond: Int64? = nil) {
         self.init(
             id: snapshot.id, title: snapshot.title, state: snapshot.state,
-            progress: snapshot.progress, remainingSeconds: remainingSeconds
+            progress: snapshot.progress, remainingSeconds: remainingSeconds, bytesPerSecond: bytesPerSecond,
+            isTransfer: snapshot.operation.isTransfer, hasStarted: snapshot.hasStarted
         )
     }
 
@@ -42,7 +52,7 @@ public struct OperationRowModel: Equatable {
     public var barMode: BarMode {
         if let fraction = progress.fractionCompleted { return .determinate(fraction) }
         // 시작하지도 않은 작업의 막대가 돌면 일하는 것처럼 보인다.
-        if state == .pending { return .determinate(0) }
+        if state == .pending || heldBeforeStart { return .determinate(0) }
         return .indeterminate(isAnimating: state == .running || state == .cancelling)
     }
 
@@ -57,9 +67,11 @@ public struct OperationRowModel: Equatable {
         case .cancelling:
             return "취소하는 중"
         case .paused:
+            if heldBeforeStart { return "시작 전 일시 정지됨" }
             return amounts.isEmpty ? "일시 정지됨" : "일시 정지됨 · \(amounts)"
         case .running:
             var parts = amounts.isEmpty ? [] : [amounts]
+            if isTransfer, let bytesPerSecond { parts.append(OperationProgressFormatter.byteString(bytesPerSecond) + "/s") }
             if let remainingSeconds { parts.append(OperationProgressFormatter.remainingText(remainingSeconds)) }
             return parts.isEmpty ? "준비하는 중" : parts.joined(separator: " · ")
         }
@@ -77,8 +89,7 @@ public struct OperationRowModel: Equatable {
 
     public var isPaused: Bool { state == .paused }
 
-    /// 큐는 도는 작업만 멈출 수 있다. 충돌 답을 기다리는 중과 취소 중에는 누를 수 없다.
-    public var canTogglePause: Bool { state == .running || state == .paused }
+    public var canTogglePause: Bool { state == .running || state == .paused || (isTransfer && state == .pending) }
 
     public var canCancel: Bool { state != .cancelling }
 }

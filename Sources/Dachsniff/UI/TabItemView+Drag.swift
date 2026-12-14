@@ -48,7 +48,14 @@ extension TabItemView {
             cacheDisplay(in: bounds, to: bitmap)
             image.addRepresentation(bitmap)
         }
-        return image
+        // 선택 바탕은 탭 막대에 있으므로 분리된 끌기 그림에만 별도로 그린다.
+        let shape = tabPath
+        return NSImage(size: image.size, flipped: true) { rect in
+            Theme.surface.setFill()
+            shape.fill()
+            image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            return true
+        }
     }
 
     // MARK: - 문맥 메뉴

@@ -32,12 +32,15 @@ final class UpdateService: UpdateControlling {
     private(set) var state = State.idle {
         didSet {
             if state != oldValue {
+                if state.badge != oldValue.badge { onBadgeChange?(state.badge) }
                 onChange?()
                 refreshPanel()
             }
         }
     }
     var onChange: (() -> Void)?
+    /// 일반 설정의 표시 여부와 별개로 탐색 창 전체에 전달한다.
+    var onBadgeChange: ((UpdateBadge?) -> Void)?
     var isBusy: () -> Bool = { false }
 
     private let defaults: UserDefaults
@@ -124,6 +127,13 @@ final class UpdateService: UpdateControlling {
     }
 
     // MARK: - 직접 확인
+
+    /// 탭 막대에서 진행 중이거나 이미 확인한 버전을 열 때는 서버에 다시 요청하지 않는다.
+    func showStatus() {
+        guard state.badge != nil else { return }
+        requestedByUser = true
+        showPanel()
+    }
 
     /// 자동 확인 중에 눌러도 같은 창에서 진행 상황과 결과를 볼 수 있다.
     func checkNow() {
@@ -218,7 +228,7 @@ final class UpdateService: UpdateControlling {
     // MARK: - 설치
 
     func installBeforeQuit() {
-        guard case .ready(let update) = state, isAutomatic || relaunchesAfterQuit else { return }
+        guard case .ready(let update) = state, problem == nil, isAutomatic || relaunchesAfterQuit else { return }
         do {
             try installer.install(update)
             schedule.succeeded(at: Date())
@@ -231,7 +241,7 @@ final class UpdateService: UpdateControlling {
     }
 
     private func installAndRelaunch() {
-        guard case .ready = state else { return }
+        guard case .ready = state, problem == nil else { return }
         if isBusy() {
             let alert = NSAlert()
             alert.messageText = "파일 작업이 진행 중입니다"
@@ -274,4 +284,12 @@ final class UpdateService: UpdateControlling {
     private func refreshPanel() {
         if panel?.window.isVisible == true { panel?.update(self) }
     }
+
+    #if DEBUG
+    /// 서버와 설치기를 실행하지 않고 탐색 창과 패널에 같은 상태를 보낸다.
+    func previewState(_ preview: State) {
+        guard DebugSnapshot.isActive else { return }
+        state = preview
+    }
+    #endif
 }

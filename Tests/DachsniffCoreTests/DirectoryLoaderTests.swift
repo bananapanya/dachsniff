@@ -57,4 +57,25 @@ import Foundation
 
         #expect(throws: (any Error).self) { try loader.load(missing, includeHidden: false) }
     }
+
+    @Test func streamingStopsBetweenBatchesWithoutReturningPartialRows() throws {
+        for i in 0..<300 { try Data().write(to: root.appendingPathComponent("item-\(i)")) }
+        var checks = 0
+        #expect(throws: CancellationError.self) {
+            try loader.load(root, includeHidden: false) { checks += 1; return checks == 3 }
+        }
+        #expect(checks == 3)
+        #expect(try loader.load(root, includeHidden: false).count == 302)
+    }
+
+    @Test func listsOnlyOneLevelAndKeepsSymlinkPath() throws {
+        let child = root.appendingPathComponent("folder")
+        let link = root.appendingPathComponent("link", isDirectory: true)
+        try Data().write(to: child.appendingPathComponent("nested.txt"))
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: child)
+        let items = try loader.load(root, includeHidden: false)
+        #expect(items.count == 3)
+        let linked = try loader.load(link, includeHidden: false)
+        #expect(linked.map(\.url.path) == [link.appendingPathComponent("nested.txt").path])
+    }
 }

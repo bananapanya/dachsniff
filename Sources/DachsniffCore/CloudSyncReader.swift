@@ -27,7 +27,11 @@ public struct CloudSyncReader {
         guard let first = try? fresh.resourceValues(forKeys: [.isUbiquitousItemKey]),
               first.isUbiquitousItem == true else { return snapshot }
         snapshot.isUbiquitous = true
-        guard let values = try? fresh.resourceValues(forKeys: Self.detailKeys) else { return snapshot }
+        guard let values = try? fresh.resourceValues(forKeys: Self.detailKeys) else {
+            // 상세 정보 읽기 실패를 동기화 완료로 판정하면 내용 제거가 켜진다.
+            snapshot.downloadingError = "iCloud 상태를 읽을 수 없습니다."
+            return snapshot
+        }
 
         snapshot.downloadingStatus = values.ubiquitousItemDownloadingStatus?.rawValue
         snapshot.isDownloading = values.ubiquitousItemIsDownloading ?? false
@@ -50,24 +54,48 @@ public struct CloudSyncReader {
 
     // MARK: - 요청
 
-    /// 자리 표시자를 내려받기 시작한다. 완료는 기다리지 않는다(진행은 `status(of:)`로 본다).
+    public enum Action {
+        case download, evict
+
+        public func applies(to info: CloudSyncInfo) -> Bool {
+            switch self {
+            case .download: return info.canDownload
+            case .evict: return info.canEvict
+            }
+        }
+
+        fileprivate var title: String { self == .download ? "iCloud 다운로드" : "iCloud 내용 제거" }
+    }
+
+    /// 자리 표시자를 내려받기 시작한다. 완료는 기다리지 않는다.
     public func requestDownload(of url: URL) throws {
-        try perform("iCloud 다운로드", on: url) { try FileManager.default.startDownloadingUbiquitousItem(at: $0) }
+        _ = try perform(.download, on: url, allowLocal: false)
     }
 
     /// 이 Mac의 내려받은 내용을 지우고 자리 표시자만 남긴다. iCloud에는 그대로 남는다.
     public func evict(_ url: URL) throws {
-        try perform("iCloud 내용 제거", on: url) { try FileManager.default.evictUbiquitousItem(at: $0) }
+        _ = try perform(.evict, on: url, allowLocal: false)
     }
 
-    private func perform(_ action: String, on url: URL, _ operation: (URL) throws -> Void) throws {
-        guard snapshot(of: url).isUbiquitous else {
-            throw FileAttributeError(action: action, fileName: url.lastPathComponent, reason: .notSynced)
+    /// 혼합 선택에서는 메뉴를 연 뒤 상태가 바뀐 파일이나 일반 파일을 건너뛴다.
+    public func performIfApplicable(_ action: Action, on url: URL) throws -> Bool {
+        try perform(action, on: url, allowLocal: true)
+    }
+
+    private func perform(_ action: Action, on url: URL, allowLocal: Bool) throws -> Bool {
+        let info = status(of: url)
+        if !allowLocal, info.state == .notInCloud {
+            throw FileAttributeError(action: action.title, fileName: url.lastPathComponent, reason: .notSynced)
         }
+        guard action.applies(to: info) else { return false }
         do {
-            try operation(url)
+            switch action {
+            case .download: try FileManager.default.startDownloadingUbiquitousItem(at: url)
+            case .evict: try FileManager.default.evictUbiquitousItem(at: url)
+            }
+            return true
         } catch {
-            throw FileAttributeError.make(error, action: action, url: url)
+            throw FileAttributeError.make(error, action: action.title, url: url)
         }
     }
 }

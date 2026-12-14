@@ -30,18 +30,27 @@ enum DebugSnapshot {
     }
 
     /// 지정한 외관. 앱 전체에 적용한다.
-    static var appearance: NSAppearance? {
-        switch environment["DACHSNIFF_SNAPSHOT_APPEARANCE"] {
-        case "dark": return NSAppearance(named: .darkAqua)
-        case "light": return NSAppearance(named: .aqua)
-        default: return nil
-        }
+    static var appearanceMode: AppearanceMode {
+        environment["DACHSNIFF_SNAPSHOT_APPEARANCE"].flatMap(AppearanceMode.init(rawValue:)) ?? .system
     }
 
     /// 지정한 테마. 모르는 이름이면 nil(기본 테마).
     static var theme: ThemeID? {
         environment["DACHSNIFF_SNAPSHOT_THEME"].flatMap(ThemeID.init(rawValue:))
     }
+
+    static var material: ThemeMaterial? {
+        environment["DACHSNIFF_SNAPSHOT_MATERIAL"].flatMap(ThemeMaterial.init(rawValue:))
+    }
+
+    static var glass: GlassAppearance {
+        GlassAppearance(
+            transparency: environment["DACHSNIFF_SNAPSHOT_TRANSPARENCY"].flatMap(Int.init) ?? GlassAppearance.standard.transparency,
+            tint: environment["DACHSNIFF_SNAPSHOT_TINT"].flatMap(Int.init) ?? GlassAppearance.standard.tint)
+    }
+
+    /// 보통은 중간 프레임이 찍히지 않게 한다. 연속 조작을 확인할 때만 실제 전환을 켠다.
+    static let enablesMotion = !isActive || environment["DACHSNIFF_SNAPSHOT_MOTION"] == "1"
 
     private static var delay: TimeInterval {
         environment["DACHSNIFF_SNAPSHOT_DELAY"].flatMap(TimeInterval.init) ?? 1.5

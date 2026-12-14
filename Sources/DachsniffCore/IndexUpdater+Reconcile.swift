@@ -42,12 +42,12 @@ extension IndexUpdater {
     /// 폴더의 바로 아래 항목을 디스크와 비교해 넣고, 고치고, 지운다. `recursive`면 원래 있던 하위 폴더도 같은 식으로 맞춘다.
     /// 새로 생긴 하위 폴더는 통째로 색인한다.
     func reconcile(_ path: String, recursive: Bool, outcome: inout Outcome) {
-        var pending: [String] = [path]
-        while let directory = pending.popLast() {
+        var pending: [(String, IndexStore.ID?)] = [(path, nil)]
+        while let (directory, knownID) = pending.popLast() {
             // 열기를 기다리는 폴더는 건드리지 않는다. 열리면 빌더가 마저 채운다.
             if blockedDirectories.covers(directory) { continue }
             outcome.rescannedDirectories += 1
-            guard index.lookup(path: directory) != nil else {
+            guard let id = knownID ?? index.lookup(path: directory) else {
                 // 인덱스에 없는 폴더: 새로 생겼거나 제외된 곳이다. 항목 하나로 다룬다.
                 upsert(directory, outcome: &outcome)
                 continue
@@ -65,7 +65,11 @@ extension IndexUpdater {
                 continue
             }
             let childPaths = builder.filterExcluded(&listing, parentPath: directory)
-            let result = apply(listing, childPaths: childPaths, to: directory, collectExisting: recursive)
+            // 바로 아래 폴더의 속성과 ID는 부모 목록에서 이미 읽었다. 시작 폴더만 따로 확인한다.
+            var attributes: DiskAttributes?
+            if knownID == nil, case .present(let found) = diskState(directory) { attributes = found }
+            let result = apply(listing, childPaths: childPaths, to: directory, id: id,
+                               attributes: attributes, collectExisting: recursive)
             outcome.appliedPaths += result.changed
             if !result.newDirectories.isEmpty {
                 builder.indexContents(of: result.newDirectories, onProgress: nil)
@@ -77,45 +81,50 @@ extension IndexUpdater {
     private struct ReconcileResult {
         var changed = 0
         var newDirectories: [(IndexStore.ID, String)] = []
-        var existingDirectories: [String] = []
+        var existingDirectories: [(String, IndexStore.ID?)] = []
     }
 
     private func apply(
         _ listing: DirectoryListing,
         childPaths: [String?],
         to directory: String,
+        id directoryID: IndexStore.ID,
+        attributes: DiskAttributes?,
         collectExisting: Bool
     ) -> ReconcileResult {
-        var attributes: DiskAttributes?
-        if case .present(let found) = diskState(directory) { attributes = found }
-        return index.write { store in
+        index.writeIfChanged { store, changed in
             var result = ReconcileResult()
-            guard let directoryID = store.lookup(path: directory) else { return result }
-            if let attributes {
-                store.setAttributes(
-                    directoryID, kind: store.entryFlags(directoryID).union(attributes.kind.intersection(.selfHidden)),
-                    size: 0, allocated: 0, modified: attributes.modified
-                )
+            // 디스크를 읽는 사이 ID가 재사용됐으면 그 칸을 덮어쓰지 않는다.
+            guard store.isLive(directoryID), store.path(of: directoryID) == directory else { return result }
+            if let attributes, attributes.kind.contains(.directory) {
+                changed = store.setAttributes(directoryID, attributes)
             }
-            var existing = store.childrenByName(of: directoryID)
+            // 처음 넣은 순서 그대로라면 이름 복사와 사전 생성을 건너뛴다.
+            let ordered = store.hasSameNames(listing, under: directoryID)
+            var child = store.firstChild[Int(directoryID)]
+            var existing = ordered ? [:] : store.childrenByName(of: directoryID)
             var additions = DirectoryListing()
             additions.bytes = listing.bytes
             var additionPaths: [String?] = []
-            for (position, item) in listing.items.enumerated() {
-                if let id = existing.removeValue(forKey: Array(listing.bytes[item.nameRange])) {
+            for offset in listing.items.indices {
+                let position = ordered ? listing.items.count - 1 - offset : offset
+                let item = listing.items[position]
+                let matched: IndexStore.ID?
+                if ordered {
+                    matched = child
+                    child = store.nextSibling[Int(child)]
+                } else {
+                    matched = existing.removeValue(forKey: Array(listing.bytes[item.nameRange]))
+                }
+                if let id = matched {
                     let wasDirectory = store.entryFlags(id).contains(.directory)
                     if wasDirectory == item.isDirectory {
-                        let index = Int(id)
-                        if store.size[index] != item.size || store.allocated[index] != item.allocated
-                            || store.modified[index] != item.modified {
-                            result.changed += 1
-                        }
-                        store.setAttributes(
+                        if store.setAttributes(
                             id, kind: item.kind, size: item.size, allocated: item.allocated, modified: item.modified
-                        )
+                        ) { result.changed += 1 }
                         if collectExisting, item.isDirectory, !item.isMountPoint || builder.crossesVolumes,
                            let path = childPaths[position] {
-                            result.existingDirectories.append(path)
+                            result.existingDirectories.append((path, id))
                         }
                         continue
                     }
@@ -128,6 +137,8 @@ extension IndexUpdater {
                 store.removeSubtree(id)
             }
             result.changed += existing.count + additions.items.count
+            if result.changed > 0 { changed = true }
+            guard !additions.items.isEmpty else { return result }
             let ids = store.insert(additions, parent: directoryID)
             for (position, item) in additions.items.enumerated() where item.isDirectory {
                 guard !item.isMountPoint || builder.crossesVolumes, let path = additionPaths[position] else { continue }
@@ -135,5 +146,17 @@ extension IndexUpdater {
             }
             return result
         }
+    }
+}
+
+private extension IndexStore {
+    /// 새 항목은 첫 자식으로 연결되므로, 삽입 순서의 역순으로 비교한다.
+    func hasSameNames(_ listing: DirectoryListing, under directory: ID) -> Bool {
+        var child = firstChild[Int(directory)]
+        for item in listing.items.reversed() {
+            guard child != Self.none, nameBytes(child).elementsEqual(listing.bytes[item.nameRange]) else { return false }
+            child = nextSibling[Int(child)]
+        }
+        return child == Self.none
     }
 }

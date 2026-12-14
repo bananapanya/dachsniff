@@ -18,34 +18,35 @@ extension BrowserViewController {
     }
 
     @objc func renameSelectedItem(_ sender: Any?) {
+        if activeView.actionItemCount > 1 { return batchRename(activeView.actionItems) }
         guard let item = singleActionItem else { return }
         activeView.beginRenaming(item.url)
     }
 
     @objc func duplicateSelectedItems(_ sender: Any?) {
-        perform(.duplicate(actionItemURLs))
+        perform(.duplicate(itemTargets))
     }
 
     @objc func makeAliasOfSelectedItems(_ sender: Any?) {
-        perform(.makeAlias(actionItemURLs, in: nil))
+        perform(.makeAlias(itemTargets, in: nil))
     }
 
     @objc func compressSelectedItems(_ sender: Any?) {
-        perform(.compress(actionItemURLs))
+        perform(.compress(itemTargets))
     }
 
     @objc func moveSelectedItemsToTrash(_ sender: Any?) {
-        perform(.moveToTrash(actionItemURLs))
+        perform(.moveToTrash(itemTargets))
     }
 
     // MARK: - 편집 메뉴
 
     @objc func cut(_ sender: Any?) {
-        fileOperations?.pasteboard.cut(actionItemURLs)
+        fileOperations?.pasteboard.cut(itemTargets)
     }
 
     @objc func copy(_ sender: Any?) {
-        fileOperations?.pasteboard.copy(actionItemURLs)
+        fileOperations?.pasteboard.copy(itemTargets)
     }
 
     @objc func paste(_ sender: Any?) {
@@ -75,8 +76,10 @@ extension BrowserViewController {
             NSSound.beep()
             return
         }
-        perform(transfer.pasteOperation(into: currentURL))
-        pasteboard.didPaste(transfer)
+        let cut = pasteboard.beginPaste(transfer)
+        fileOperations?.perform(transfer.pasteOperation(into: currentURL), window: view.window, cut: cut) { [weak self] result in
+            self?.selectResults(result.resultURLs, rename: false)
+        }
     }
 
     // MARK: - 메뉴 검사
@@ -87,16 +90,32 @@ extension BrowserViewController {
         let available = fileOperations != nil && !isEditingText && !interactions.isRenaming
         let hasFolder = available && !isShowingSearchResults
         switch action {
-        case #selector(newFolderInCurrentDirectory(_:)):
+        case #selector(showPackageContents(_:)):
+            guard let item = singleActionItem else { return false }
+            return item.isPackage && item.isDirectory
+        case #selector(revealOriginal(_:)):
+            return singleActionItem?.isLink == true
+        case #selector(groupSelection(_:)):
+            return available && groupingParent != nil
+        case #selector(extractHere(_:)), #selector(extractTo(_:)), #selector(extractInFolder(_:)):
+            return available && canExtract
+        case #selector(registerTemplate(_:)):
+            guard let item = singleActionItem, !item.isDirectory, !item.isLink else { return false }
+            return available && !BrowserLibrary.shared.templates.contains { $0.path == item.url.path }
+        case #selector(createTextFile(_:)), #selector(createMarkdownFile(_:)),
+             #selector(createFromTemplate(_:)), #selector(newFolderInCurrentDirectory(_:)):
             return hasFolder
         case #selector(renameSelectedItem(_:)):
-            return available && singleActionItem != nil
+            let count = activeView.actionItemCount
+            menuItem.title = count > 1 ? "일괄 이름 변경…" : "이름 변경"
+            return available && count > 0
         case #selector(compressSelectedItems(_:)):
-            menuItem.title = compressTitle
-            return available && !actionItemURLs.isEmpty
+            let count = activeView.actionItemCount
+            menuItem.title = compressTitle(count: count)
+            return available && count > 0
         case #selector(duplicateSelectedItems(_:)), #selector(makeAliasOfSelectedItems(_:)),
              #selector(moveSelectedItemsToTrash(_:)), #selector(cut(_:)), #selector(copy(_:)):
-            return available && !actionItemURLs.isEmpty
+            return available && activeView.actionItemCount > 0
         case #selector(paste(_:)):
             return hasFolder && fileOperations?.pasteboard.pendingTransfer(forceMove: false) != nil
         case #selector(moveCopiedItemsHere(_:)):
@@ -114,22 +133,14 @@ extension BrowserViewController {
 
     // MARK: - 대상
 
-    private var actionItemURLs: [URL] {
-        activeView.actionItems.map(\.url)
-    }
-
-    private var singleActionItem: FileItem? {
-        let items = activeView.actionItems
-        return items.count == 1 ? items[0] : nil
+    var singleActionItem: FileItem? {
+        activeView.actionItemCount == 1 ? activeView.actionItems.first : nil
     }
 
     /// Finder처럼 대상을 제목에 넣는다: "“a.txt” 압축", "3개 항목 압축".
-    private var compressTitle: String {
-        let items = activeView.actionItems
-        switch items.count {
-        case 0: return "압축"
-        case 1: return "“\(items[0].name)” 압축"
-        default: return "\(items.count)개 항목 압축"
-        }
+    private func compressTitle(count: Int) -> String {
+        if count > 1 { return "\(count)개 항목 압축" }
+        guard count == 1, let item = activeView.actionItems.first else { return "압축" }
+        return "“\(item.name)” 압축"
     }
 }

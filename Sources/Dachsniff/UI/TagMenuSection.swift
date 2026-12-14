@@ -12,20 +12,20 @@ import DachsniffCore
 enum TagMenuSection {
     /// - Parameters:
     ///   - urls: 대상 항목. 비었으면 빈 배열을 돌려준다.
-    ///   - knownTags: 목록이 이미 읽어 둔 항목별 태그. 있으면 점의 체크 상태를 바로 그리고,
+    ///   - decorations: 목록이 이미 읽어 둔 항목별 장식. 있으면 점의 체크 상태를 바로 그리고,
     ///     없으면 메뉴가 열린 뒤 백그라운드에서 읽어 채운다.
     ///   - center: 태그를 읽고 쓰는 곳. nil이면 `TagCenter.shared`.
     static func makeItems(
         for urls: [URL],
-        knownTags: [URL: [FinderTag]]? = nil,
+        decorations: ItemDecorationController? = nil,
         center: TagCenter? = nil
     ) -> [NSMenuItem] {
         guard !urls.isEmpty else { return [] }
         let center = center ?? .shared
 
         let row = TagColorRowView(urls: urls, center: center)
-        if let knownTags {
-            row.selection = TagSelection(urls.map { knownTags[$0] ?? [] })
+        if let selection = decorations?.cachedTagSelection(for: urls) {
+            row.selection = selection
         } else {
             row.loadSelection()
         }
@@ -65,6 +65,7 @@ final class TagColorRowView: NSView {
     private let urls: [URL]
     private let center: TagCenter
     private let tags = StandardTags.all
+    private var pendingTag: FinderTag?
     private var hoveredIndex: Int? {
         didSet { if hoveredIndex != oldValue { needsDisplay = true } }
     }
@@ -91,7 +92,11 @@ final class TagColorRowView: NSView {
     }
 
     func loadSelection() {
-        center.loadSelection(urls) { [weak self] in self?.selection = $0 }
+        // 읽기가 끝나기 전에 눌러도 이미 붙은 태그를 다시 추가하지 않도록, 메뉴가 닫혀도 클릭을 처리한다.
+        center.loadSelection(urls) { [self] result in
+            selection = result
+            if let pendingTag { center.toggle(pendingTag, on: urls, current: result.state(of: pendingTag)) }
+        }
     }
 
     override var isFlipped: Bool { true }
@@ -115,9 +120,13 @@ final class TagColorRowView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         guard let index = index(at: convert(event.locationInWindow, from: nil)) else { return }
-        let tag = tags[index]
-        center.toggle(tag, on: urls, current: selection.state(of: tag))
+        toggle(tags[index])
         enclosingMenuItem?.menu?.cancelTracking()
+    }
+
+    func toggle(_ tag: FinderTag) {
+        if selection.isEmpty { pendingTag = tag }
+        else { center.toggle(tag, on: urls, current: selection.state(of: tag)) }
     }
 
     private func index(at point: NSPoint) -> Int? {

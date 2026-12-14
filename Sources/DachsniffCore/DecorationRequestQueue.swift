@@ -7,7 +7,7 @@ import Foundation
 /// - 먼저 요청한 항목부터 읽는다. 스레드 안전하지 않다(부르는 쪽이 한 스레드에서 쓴다).
 public struct DecorationRequestQueue<Key: Hashable> {
     public let batchSize: Int
-    private var waiting: [Key] = []
+    private var waiting: ArraySlice<Key> = []
     private var waitingSet: Set<Key> = []
     private var inFlight: Set<Key> = []
     private var invalidatedInFlight: Set<Key> = []
@@ -19,9 +19,19 @@ public struct DecorationRequestQueue<Key: Hashable> {
     public var isIdle: Bool { waiting.isEmpty && inFlight.isEmpty }
     public var waitingCount: Int { waiting.count }
 
+    /// 화면에서 멀어져 캐시에서도 빠진 항목은 디스크를 읽기 전에 예약에서 뺀다.
+    public mutating func retainWaiting(where keep: (Key) -> Bool) {
+        waiting = ArraySlice(waiting.filter(keep))
+        waitingSet = Set(waiting)
+    }
+
+    public func isPending(_ key: Key) -> Bool {
+        waitingSet.contains(key) || inFlight.contains(key)
+    }
+
     /// 아직 읽지 않은 항목을 예약한다. 이미 예약됐거나 읽는 중이면 그대로 둔다.
     public mutating func request(_ keys: [Key]) {
-        for key in keys where !waitingSet.contains(key) && !inFlight.contains(key) {
+        for key in keys where !isPending(key) {
             waiting.append(key)
             waitingSet.insert(key)
         }
@@ -43,6 +53,12 @@ public struct DecorationRequestQueue<Key: Hashable> {
     public mutating func nextBatch() -> [Key] {
         let batch = Array(waiting.prefix(batchSize))
         waiting.removeFirst(batch.count)
+        // 묶음마다 남은 배열을 당기지 않는다. 긴 스크롤 중에는 지나간 앞부분도 주기적으로 놓는다.
+        if waiting.isEmpty {
+            waiting = []
+        } else if waiting.startIndex >= max(batchSize, waiting.count) {
+            waiting = ArraySlice(Array(waiting))
+        }
         waitingSet.subtract(batch)
         inFlight.formUnion(batch)
         return batch

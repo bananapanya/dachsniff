@@ -1,17 +1,18 @@
 import AppKit
 
-/// 위쪽 줄의 배치: 왼쪽 단추 무리, 늘어나는 경로 바, 오른쪽 단추 무리, 맨 오른쪽의 고정 단추(검색).
-///
-/// 좁은 칸에서 경로 바가 `minimumPathWidth`보다 좁아지면 오른쪽부터 접는다:
-/// 터미널 → 공유를 숨기고, 그래도 좁으면 보기 방식 넷을 메뉴 단추 하나로 바꾼다.
-/// 숨긴 단추의 일은 메뉴(⌥⌘T, 파일 > 공유, ⌘1–⌘4)로 할 수 있다. 고정 단추(검색)는 접지 않는다.
+/// 이동·경로·보기·작업을 같은 높이로 묶고, 경로에 남은 너비를 모두 준다.
+/// 분할한 칸에서는 터미널 → 공유 순으로 접고 보기 방식을 메뉴 단추로 바꾼다.
+/// 더 좁아지면 보기 메뉴와 이동 단추도 하나씩 접는다. 검색과 경로 입력은 남긴다.
 final class BrowserToolbarView: NSView {
-    static let height: CGFloat = 38
-    private static let inset: CGFloat = 8
-    private static let groupSpacing: CGFloat = 8
-    private static let buttonSpacing: CGFloat = 2
-    private static let modeSpacing: CGFloat = 6
+    static let height: CGFloat = 44
+    private static let groupHeight: CGFloat = 30
+    private static let padding: CGFloat = 2
     private static let minimumPathWidth: CGFloat = 160
+    private static let compactPathWidth: CGFloat = 76
+
+    private let navigationSurface = ChromeSurface(style: .group)
+    private let modeSurface = ChromeSurface(style: .group)
+    private let actionSurface = ChromeSurface(style: .group)
 
     private let leading: [NSView]
     private let pathBar: NSView
@@ -22,10 +23,9 @@ final class BrowserToolbarView: NSView {
     /// 맨 오른쪽에 늘 보이는 단추(접지 않는다).
     private let pinned: [NSView]
 
-    /// 지금 보기 방식을 메뉴 단추 하나로 보이는지(확인용).
     private(set) var isModeCollapsed = false
 
-    init(leading: [NSView], pathBar: NSView, modeSwitcher: NSView, modeMenuButton: NSView, collapsible: [NSView], pinned: [NSView] = []) {
+    init(leading: [NSView], pathBar: NSView, modeSwitcher: NSView, modeMenuButton: NSView, collapsible: [NSView], pinned: [NSView]) {
         self.leading = leading
         self.pathBar = pathBar
         self.modeSwitcher = modeSwitcher
@@ -33,6 +33,7 @@ final class BrowserToolbarView: NSView {
         self.collapsible = collapsible
         self.pinned = pinned
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: Self.height))
+        for surface in [navigationSurface, modeSurface, actionSurface] { addSubview(surface) }
         for view in leading + [pathBar, modeSwitcher, modeMenuButton] + collapsible + pinned {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
@@ -57,67 +58,73 @@ final class BrowserToolbarView: NSView {
 
     override func layout() {
         super.layout()
-        let leadingWidth = width(of: leading)
-        let fixed = Self.inset * 2 + leadingWidth + Self.groupSpacing * 2
-        // 접을 단계: 0 = 모두 보임, 1 = 터미널 숨김, 2 = 공유도 숨김, 3 = 보기 방식도 메뉴 단추로.
-        var stage = 0
-        while stage < 3, bounds.width - fixed - trailingWidth(stage: stage) < Self.minimumPathWidth {
-            stage += 1
+        let compact = bounds.width < 400
+        let inset: CGFloat = compact ? 7 : 10
+        let gap: CGFloat = compact ? 5 : 8
+
+        var navigation = leading
+        var modes = [modeSwitcher]
+        var actions = Array(collapsible.reversed()) + pinned
+        var pathWidth = bounds.width - 2 * inset - 3 * gap
+            - groupWidth(navigation) - groupWidth(modes) - groupWidth(actions)
+
+        for button in collapsible {
+            button.isHidden = pathWidth < Self.minimumPathWidth
+            if button.isHidden {
+                actions.removeAll { $0 === button }
+                pathWidth += button.intrinsicContentSize.width
+            }
         }
-        let hiddenCount = min(stage, collapsible.count)
-        let collapseMode = stage >= 3
-        for (index, view) in collapsible.enumerated() {
-            view.isHidden = index < hiddenCount
+        isModeCollapsed = pathWidth < Self.minimumPathWidth
+        if isModeCollapsed {
+            modes = [modeMenuButton]
+            pathWidth += modeSwitcher.intrinsicContentSize.width - modeMenuButton.intrinsicContentSize.width
         }
-        modeSwitcher.isHidden = collapseMode
-        modeMenuButton.isHidden = !collapseMode
-        isModeCollapsed = collapseMode
-
-        var x = Self.inset
-        for view in leading {
-            place(view, x: x)
-            x += view.intrinsicContentSize.width + Self.buttonSpacing
+        if pathWidth < Self.compactPathWidth {
+            pathWidth += groupWidth(modes) + gap
+            modes = []
         }
-        x += Self.groupSpacing - Self.buttonSpacing
-
-        let trailing = trailingViews(stage: stage)
-        var right = bounds.width - Self.inset
-        for index in trailing.indices.reversed() {
-            right -= trailing[index].intrinsicContentSize.width
-            place(trailing[index], x: right)
-            if index > 0 { right -= index == 1 ? Self.modeSpacing : Self.buttonSpacing }
+        modeSwitcher.isHidden = isModeCollapsed
+        modeMenuButton.isHidden = !isModeCollapsed || modes.isEmpty
+        for button in leading.reversed() {
+            button.isHidden = pathWidth < Self.compactPathWidth
+            if button.isHidden {
+                navigation.removeLast()
+                pathWidth += button.intrinsicContentSize.width
+                if navigation.isEmpty { pathWidth += 2 * Self.padding + gap }
+            }
         }
-        right -= Self.groupSpacing
-        let pathHeight: CGFloat = 26
-        pathBar.frame = NSRect(x: x, y: ((bounds.height - pathHeight) / 2).rounded(), width: max(right - x, 0), height: pathHeight)
+
+        let right = bounds.width - inset
+        let actionX = right - groupWidth(actions)
+        place(actions, on: actionSurface, x: actionX)
+        place(modes, on: modeSurface, x: actionX - gap - groupWidth(modes))
+        place(navigation, on: navigationSurface, x: inset)
+
+        let pathX = navigation.isEmpty ? inset : navigationSurface.frame.maxX + gap
+        // 창보다 작은 분할 칸에서도 입력 필드의 내부 여백 제약을 지킨다.
+        pathBar.isHidden = pathWidth < 24
+        pathBar.frame = frame(x: pathX, width: max(24, pathWidth))
     }
 
-    private func place(_ view: NSView, x: CGFloat) {
-        let size = view.intrinsicContentSize
-        view.frame = NSRect(x: x, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+    private func groupWidth(_ controls: [NSView]) -> CGFloat {
+        guard !controls.isEmpty else { return 0 }
+        return controls.reduce(Self.padding * 2) { $0 + $1.intrinsicContentSize.width }
     }
 
-    /// 오른쪽 무리(보기 방식 + 보이는 접을 단추 + 고정 단추). 보기 방식과 단추 사이는 `modeSpacing`만큼 띄운다.
-    private func trailingViews(stage: Int) -> [NSView] {
-        let mode = stage >= 3 ? modeMenuButton : modeSwitcher
-        let shown = collapsible.enumerated().filter { $0.offset >= min(stage, collapsible.count) }.map(\.element)
-        return [mode] + shown.reversed() + pinned
+    private func frame(x: CGFloat, width: CGFloat) -> NSRect {
+        NSRect(x: x, y: ((bounds.height - Self.groupHeight) / 2).rounded(), width: width, height: Self.groupHeight)
     }
 
-    private func trailingWidth(stage: Int) -> CGFloat {
-        let views = trailingViews(stage: stage)
-        return width(of: views) + (views.count > 1 ? Self.modeSpacing - Self.buttonSpacing : 0)
-    }
-
-    private func width(of views: [NSView]) -> CGFloat {
-        let widths = views.map(\.intrinsicContentSize.width)
-        return widths.reduce(0, +) + Self.buttonSpacing * CGFloat(max(widths.count - 1, 0))
-    }
-
-    // MARK: - 그리기
-
-    override func draw(_ dirtyRect: NSRect) {
-        Theme.separator.setFill()
-        NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
+    private func place(_ controls: [NSView], on surface: ChromeSurface, x: CGFloat) {
+        surface.isHidden = controls.isEmpty
+        guard !controls.isEmpty else { return }
+        surface.frame = frame(x: x, width: groupWidth(controls))
+        var left = x + Self.padding
+        for control in controls {
+            let size = control.intrinsicContentSize
+            control.frame = NSRect(x: left, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+            left += size.width
+        }
     }
 }

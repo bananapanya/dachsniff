@@ -90,6 +90,8 @@ import Foundation
         sandbox.queue.cancel(pending)
 
         #expect(await waitUntil { cancelled.values == [.cancelled] })
+        // 대기 작업의 취소 콜백은 앞 작업이 충돌을 묻기 전에도 올 수 있다.
+        try #require(await waitUntil { gate.wasAsked })
         gate.open()
         #expect(await waitUntil { self.sandbox.queue.snapshots.isEmpty })
         #expect(sandbox.names(in: "dest").isEmpty)

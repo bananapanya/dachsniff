@@ -12,6 +12,11 @@ extension FileOperationEngine {
 
     func performRestore(_ items: [TrashedItem]) throws {
         try forEachItem(items, url: \.originalURL) { item in
+            if let entry = item.entry {
+                try entry.validate()
+            } else {
+                try requireOwnItem(item.trashURL, placedBy: .trashed(original: item.originalURL, trashURL: item.trashURL))
+            }
             try restore(item)
             resultURLs.append(item.originalURL)
             context.addCompleted(items: 1)
@@ -21,7 +26,6 @@ extension FileOperationEngine {
     /// 휴지통의 항목을 원래 자리로. 원래 자리가 차 있거나 원래 폴더가 사라졌으면 실패한다.
     /// 엔진이 휴지통으로 보낸 항목이면, 그 휴지통 이름에 지금 있는 것이 바로 그 항목일 때만 꺼낸다.
     private func restore(_ item: TrashedItem) throws {
-        try requireOwnItem(item.trashURL, placedBy: .trashed(original: item.originalURL, trashURL: item.trashURL))
         guard !FileSystemPrimitives.exists(item.originalURL) else {
             throw FileOperationError(.alreadyExists, url: item.originalURL)
         }
@@ -42,14 +46,20 @@ extension FileOperationEngine {
         let displaced = displacedItems(in: ordered)
         var leftover: [Int] = []
         defer {
-            unreverted = leftover.sorted(by: >).map { ordered[$0] }
+            unreverted = leftover.isEmpty ? nil : record.remainder(reversedIndices: leftover)
             resultURLs = effects.compactMap(\.resultingURL).filter { FileSystemPrimitives.exists($0) }
         }
         for (index, effect) in ordered.enumerated() {
             do {
                 try context.checkpoint()
                 context.setCurrentItem(effect.primaryURL)
-                try requireDisplacedItemRestorable(before: effect, at: index, displaced: displaced, in: ordered)
+                try requireDisplacedItemRestorable(before: effect, at: index, displaced: displaced, in: ordered, record: record)
+                if let placed = effect.placedURL, !record.matches(placed, reversedIndex: index) {
+                    if case .moved = effect, FileSystemPrimitives.exists(placed) {
+                        throw FileOperationError(.itemChanged, url: placed)
+                    }
+                    throw FileOperationError(.notFound, url: placed)
+                }
                 try revert(effect)
             } catch let error as FileOperationCancelled {
                 leftover.append(contentsOf: index..<ordered.count)
@@ -80,7 +90,8 @@ extension FileOperationEngine {
         before effect: FileEffect,
         at index: Int,
         displaced: [String: Int],
-        in ordered: [FileEffect]
+        in ordered: [FileEffect],
+        record: FileOperationRecord
     ) throws {
         let vacated: URL
         switch effect {
@@ -90,8 +101,7 @@ extension FileOperationEngine {
         }
         guard let later = displaced[vacated.standardizedFileURL.path], later > index,
               case .trashed(_, let trashURL) = ordered[later] else { return }
-        guard FileSystemPrimitives.exists(trashURL),
-              FileIdentityLedger.shared.matches(ordered[later], placedAt: trashURL) else {
+        guard record.matches(trashURL, reversedIndex: later) else {
             throw FileOperationError(.notFound, url: trashURL)
         }
     }
@@ -99,7 +109,6 @@ extension FileOperationEngine {
     private func revert(_ effect: FileEffect) throws {
         switch effect {
         case .created(let url):
-            try requireOwnItem(url, placedBy: effect)
             try trash(url)
         case .moved(let from, let to):
             try requireExists(to)
@@ -116,7 +125,6 @@ extension FileOperationEngine {
         case .trashed(let original, let trashURL):
             try restore(TrashedItem(trashURL: trashURL, originalURL: original))
         case .restored(let original, _):
-            try requireOwnItem(original, placedBy: effect)
             try trash(original)
         case .removedEmptyFolder(let url):
             guard !FileSystemPrimitives.exists(url) else { throw FileOperationError(.alreadyExists, url: url) }
@@ -124,10 +132,11 @@ extension FileOperationEngine {
             record(.createdEmptyFolder(url))
         case .createdEmptyFolder(let url):
             try requireExists(url)
-            guard (try fileManager.contentsOfDirectory(atPath: url.path)).isEmpty else {
-                throw FileOperationError(.alreadyExists, url: url)
+            // 검사 뒤 다른 앱이 파일을 넣어도 재귀 삭제하지 않는다.
+            guard rmdir(url.path) == 0 else {
+                if errno == ENOTEMPTY { throw FileOperationError(.alreadyExists, url: url) }
+                throw FileSystemPrimitives.posixError(errno, url: url)
             }
-            try fileManager.removeItem(at: url)
             record(.removedEmptyFolder(url))
         case .deletedPermanently:
             // 되돌릴 수 없다. 조용히 넘어간다.

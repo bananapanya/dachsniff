@@ -10,11 +10,26 @@ import DachsniffCore
 
 extension FileListViewController {
     func show(_ newItems: [FileItem], keepingState: Bool) {
+        if !keepingState { cancelSizeRequest() }
+        defer { cancelStaleSizeRequest() }
         if interactions.isRenaming {
             deferredShow = (newItems, keepingState || deferredShow?.keepingState == true)
             return
         }
+        if let filterBar {
+            sourceItems = newItems
+            filterBar.refresh()
+            if filterBar.matches != nil { return }
+            redrawFilter()
+            return
+        }
         guard keepingState else {
+            expandedContents.removeAll()
+            expandedSizePaths.removeAll()
+            childRequests.values.forEach { $0.cancel() }
+            childRequests.removeAll()
+            restorationAttempts.removeAll()
+            deferredTreeRefresh = false
             sourceItems = newItems
             rows = makeRows(newItems)
             tableView.reloadData()
@@ -30,6 +45,7 @@ extension FileListViewController {
         }
         sourceItems = newItems
         let newRows = makeRows(newItems)
+        pruneTree(using: newRows)
         if let changes = RowChanges.between(old: rows.rowKeys, new: newRows.rowKeys) {
             refreshCounts.rowUpdates += 1
             applyRowChanges(changes, newRows: newRows, updated: diff.updated)
@@ -53,6 +69,7 @@ extension FileListViewController {
             tableView.rowHeight = Self.rowHeight(forTextSize: settings.textSize)
         }
         if old.sortKey != settings.sortKey || old.sortAscending != settings.sortAscending || old.grouping != settings.grouping {
+            filterBar?.invalidateOrder()
             reloadKeepingState(makeRows(sourceItems))
         } else if old.textSize != settings.textSize {
             tableView.reloadData()
@@ -65,6 +82,7 @@ extension FileListViewController {
         viewSettings.listColumns = layout
         if old.sortKey != layout.sortKey || old.sortAscending != layout.sortAscending {
             viewSettings.setSort(layout.sortKey, ascending: layout.sortAscending)
+            filterBar?.invalidateOrder()
             reloadKeepingState(makeRows(sourceItems))
             layoutReport.cancel()
             onViewSettingsChange?(viewSettings)
@@ -77,9 +95,12 @@ extension FileListViewController {
     }
 
     func makeRows(_ items: [FileItem]) -> SectionedRows {
-        SectionedRows(sections: ItemGrouper.sections(
-            for: items, grouping: viewSettings.grouping,
-            sortKey: viewSettings.sortKey, ascending: viewSettings.sortAscending))
+        SectionedRows(sections: filterBar?.orderedSections ?? ItemGrouper.sections(
+            for: filterBar?.matches ?? items, grouping: viewSettings.grouping,
+            sortKey: viewSettings.sortKey, ascending: viewSettings.sortAscending)) { folder in
+                guard filterBar?.matches == nil, !showsItemLocations, let nested = expandedContents[folder.url] else { return [] }
+                return FileItemSorter.sorted(nested, by: viewSettings.sortKey, ascending: viewSettings.sortAscending)
+            }
     }
 
     // MARK: - 내부
@@ -103,7 +124,7 @@ extension FileListViewController {
     }
 
     /// 다시 그리되 선택(URL로)과 스크롤 위치를 지킨다.
-    private func reloadKeepingState(_ newRows: SectionedRows) {
+    func reloadKeepingState(_ newRows: SectionedRows) {
         let selected = selectedItems.map(\.url)
         let scrollOrigin = tableView.enclosingScrollView?.contentView.bounds.origin
         rows = newRows

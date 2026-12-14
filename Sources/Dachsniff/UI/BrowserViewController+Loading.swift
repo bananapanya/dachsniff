@@ -20,26 +20,45 @@ import DachsniffCore
 // 폴더를 여는 길은 색인 잠금을 기다리지 않는다: 색인을 고치는 중이면 목록을 크기 없이 먼저 보이고 곧바로 다시 채운다.
 
 extension BrowserViewController {
+    /// 검색 결과와 컬럼은 별도 목록을 갖는다. 이전 폴더의 전체 배열과 크기 조회를 붙들지 않는다.
+    func discardFolderListing() {
+        loadGeneration += 1
+        folderLoad?.cancel()
+        folderLoad = nil
+        isLoadingFolder = false
+        shownFolder = nil
+        displayedSizePath = nil
+        statusBar.folderBytes = nil
+    }
+
     /// 목록을 백그라운드에서 읽는다. 읽는 동안 위치가 바뀌면 결과를 버린다.
     func loadFolder() {
         let url = history.current
         let includeHidden = settings.showHiddenFiles
         let loader = self.loader
-        let sizes = searchIndex?.folderSizes.table
+        let sizes = visibleSizeTable()
 
         loadGeneration += 1
         let generation = loadGeneration
+        folderLoad?.cancel()
+        let token = SearchCancellation()
+        folderLoad = token
         isLoadingFolder = true
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let loaded = Result { try loader.load(url, includeHidden: includeHidden) }
+            let loaded = Result { try loader.load(url, includeHidden: includeHidden, isCancelled: { token.isCancelled }) }
                 .map { Self.fillingFolderSizes($0, in: url, from: sizes, waiting: false) }
+            guard !token.isCancelled else { return }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
+                self.folderLoad = nil
                 self.isLoadingFolder = false
+                self.displayedSizePath = (try? loaded.get())?.path
                 self.statusBar.folderBytes = (try? loaded.get())?.folderBytes
                 self.apply(loaded.map(\.items), for: url)
-                if (try? loaded.get())?.isComplete == false { self.refreshFolderSizes() }
+                if self.deferredFolderSizes || (try? loaded.get())?.isComplete == false || sizes !== self.searchIndex?.folderSizes.table {
+                    self.refreshFolderSizes()
+                }
             }
         }
     }
@@ -52,12 +71,15 @@ extension BrowserViewController {
         interactions.folderURL = url
         switch result {
         case .success(let items):
+            if !isSameFolder { BrowserLibrary.shared.remember(url, as: .folders) }
             shownFolder = (url, items)
             activeView.show(items, keepingState: isSameFolder)
+            restorePositionIfReady()
             applyPendingSelection()
             updateStatus()
             if !isSameFolder { updatePreviewPane() }
         case .failure(let error):
+            pendingPosition = nil
             shownFolder = (url, [])
             activeView.show([], keepingState: false)
             statusLabel.stringValue = error.localizedDescription
@@ -72,7 +94,7 @@ extension BrowserViewController {
         } else if let columns = columnView {
             watcher.watch(columns.columnDirectories)
         } else {
-            watcher.watch([currentURL])
+            watcher.watch([currentURL] + ((activeView as? FileListViewController)?.expandedFolders ?? []))
         }
     }
 
@@ -82,12 +104,13 @@ extension BrowserViewController {
         if change.directoryChanged {
             interactions.decorations.invalidateAll(in: folder)
         } else {
-            interactions.decorations.invalidate(change.changedNames.map { folder.appendingPathComponent($0) })
+            interactions.decorations.invalidate(change.changedNames.map { folder.appendingPathComponent($0, isDirectory: false) })
         }
         if let columns = columnView {
             columns.reloadColumn(folder)
             return
         }
+        if let list = activeView as? FileListViewController, list.reloadChild(folder) { return }
         guard ItemListDiff.key(for: folder) == ItemListDiff.key(for: currentURL),
               shownFolder?.url.path == currentURL.path else { return }
         // 폴더 전체를 읽는 중이면 그 결과가 이 변경 전의 것일 수 있어 처음부터 다시 읽는다.
@@ -107,7 +130,7 @@ extension BrowserViewController {
         let url = currentURL
         let includeHidden = settings.showHiddenFiles
         let loader = self.loader
-        let sizes = searchIndex?.folderSizes.table
+        let sizes = visibleSizeTable()
         let generation = loadGeneration
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var found: [String: FileItem] = [:]
@@ -121,44 +144,93 @@ extension BrowserViewController {
                       let shown = self.shownFolder, shown.url.path == url.path else { return }
                 let patched = ItemListPatch.applying(names, to: shown.items, in: url) { found[ItemListDiff.key(for: $0)] }
                 self.apply(.success(patched), for: url)
-                if !filled.isComplete { self.refreshFolderSizes() }
+                if !filled.isComplete || sizes !== self.searchIndex?.folderSizes.table { self.refreshFolderSizes() }
             }
         }
     }
 
     // MARK: - 폴더 크기
 
+    /// 화면에서 빠진 탭은 파일 변경을 받아도 색인 조회를 탭 복귀 때까지 미룬다.
+    func visibleSizeTable() -> FolderSizeTable? {
+        guard let table = searchIndex?.folderSizes.table else { return nil }
+        guard isViewLoaded, view.superview != nil else {
+            deferredFolderSizes = true
+            return nil
+        }
+        return table
+    }
+
     /// 색인으로 센 크기를 폴더 항목에 채우고, 폴더 전체의 크기(상태 줄)도 센다. 백그라운드에서 부른다(경로 풀기와 색인 잠금).
     /// `waiting`이 false면 색인을 고치는 중일 때 기다리지 않고 크기 없이 돌려준다(`isComplete`가 false).
     /// 그러면 부른 쪽이 목록을 먼저 보인 뒤 `refreshFolderSizes`로 다시 채운다.
     static func fillingFolderSizes(
         _ items: [FileItem], in folder: URL, from table: FolderSizeTable?, waiting: Bool = true
-    ) -> (items: [FileItem], folderBytes: Int64?, isComplete: Bool) {
-        guard let table else { return (items, nil, true) }
+    ) -> (items: [FileItem], folderBytes: Int64?, isComplete: Bool, path: String?) {
+        guard let table else { return (items, nil, true, nil) }
         let path = SearchIndexService.canonicalPath(folder)
-        guard let filled = table.filling(items, inFolderAt: path, waiting: waiting) else { return (items, nil, false) }
-        return (filled.items, filled.folderBytes, true)
+        guard let filled = table.filling(items, inFolderAt: path, waiting: waiting) else { return (items, nil, false, path) }
+        return (filled.items, filled.folderBytes, true, path)
     }
 
     /// 새로 센 폴더 크기를 보이는 목록과 상태 줄에 채운다. 목록은 바뀐 크기가 있을 때만 다시 그린다(선택·스크롤은 그대로).
     /// 색인이 바뀌었다는 것은 디스크가 바뀌었다는 뜻이라 남은 공간도 다시 읽는다.
-    func refreshFolderSizes() {
-        guard !isShowingSearchResults, columnView == nil, !isLoadingFolder, let shown = shownFolder,
-              let table = searchIndex?.folderSizes.table else { return }
+    func refreshFolderSizes(changed: Set<String>? = nil) {
+        guard !isShowingSearchResults, columnView == nil, let table = searchIndex?.folderSizes.table else { return }
+        guard isViewLoaded, view.superview != nil, !isLoadingFolder, let shown = shownFolder else {
+            deferredFolderSizes = true
+            return
+        }
+        let paths = deferredFolderSizes ? nil : changed
+        deferredFolderSizes = false
+        (activeView as? FileListViewController)?.refreshExpandedSizes(changed: paths)
+        if let paths, let displayedSizePath, !paths.contains(displayedSizePath) { return }
         statusBar.loadVolume(for: shown.url)
         let generation = loadGeneration
+        let cachedPath = displayedSizePath
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let filled = Self.fillingFolderSizes(shown.items, in: shown.url, from: table)
+            let path = cachedPath ?? SearchIndexService.canonicalPath(shown.url)
+            guard let filled = table.filling(shown.items, inFolderAt: path, waiting: true) else { return }
+            let updates = zip(shown.items, filled.items).compactMap { $0.size == $1.size ? nil : $1 }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation, !self.isLoadingFolder,
-                      let current = self.shownFolder, current.url == shown.url, current.items == shown.items else { return }
+                      self.searchIndex?.folderSizes.table === table, let current = self.shownFolder,
+                      current.url == shown.url, current.items == shown.items else { return }
+                self.displayedSizePath = path
                 self.statusBar.folderBytes = filled.folderBytes
-                if filled.items != shown.items {
-                    self.apply(.success(filled.items), for: shown.url)
-                } else {
-                    self.updateStatus()
+                if !updates.isEmpty {
+                    if let list = self.activeView as? FileListViewController, list.sourceItems == shown.items,
+                       list.updateSizeCells(updates, source: filled.items) {
+                        self.shownFolder = (shown.url, filled.items)
+                    } else {
+                        self.apply(.success(filled.items), for: shown.url)
+                        return
+                    }
                 }
+                self.updateStatus()
             }
         }
+    }
+
+    func updateStatus() {
+        let selection = activeView.selectedItems
+        toolbar.setShareEnabled(!selection.isEmpty)
+        guard !isShowingSearchResults else {
+            statusLabel.stringValue = searchStatusText(selected: selection)
+            return
+        }
+        let total = activeView.itemCount
+        // 컬럼 보기에서는 앞 컬럼에서 고른 폴더(지금 폴더 자신)를 세지 않는다.
+        let selected: [FileItem]
+        if columnView != nil, let first = selection.first {
+            // 컬럼 보기에서 선택 항목은 한 컬럼에만 속한다.
+            let parent = first.url.deletingLastPathComponent()
+            selected = ColumnChain.isSame(parent, currentURL) ? selection : []
+        } else {
+            selected = selection
+        }
+        statusLabel.stringValue = BrowserStatusText.items(
+            total: total, selected: selected.count, selectedBytes: BrowserStatusText.selectedBytes(selected),
+            folderBytes: columnView == nil && folderFilter?.matches == nil ? statusBar.folderBytes : nil)
     }
 }

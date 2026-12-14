@@ -45,8 +45,6 @@ final class ConflictComparisonView: NSView {
     private func column(
         title: String, item: ConflictPromptModel.Item, side: ConflictPromptModel.Side, model: ConflictPromptModel
     ) -> NSView {
-        let card = CardView()
-
         let icon = NSImageView(image: Self.icon(for: item))
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false
@@ -55,7 +53,7 @@ final class ConflictComparisonView: NSView {
             icon.heightAnchor.constraint(equalToConstant: 24),
         ])
         let header = NSStackView(views: [
-            icon, label(title, font: .systemFont(ofSize: 12, weight: .semibold), color: .secondaryLabelColor),
+            icon, label(title, font: .systemFont(ofSize: 13, weight: .semibold), color: .labelColor),
         ])
         header.orientation = .horizontal
         header.alignment = .centerY
@@ -63,39 +61,30 @@ final class ConflictComparisonView: NSView {
 
         let sizeText = item.size.map(OperationProgressFormatter.byteString) ?? (item.isDirectory ? "폴더" : "--")
         let dateText = item.modified.map(Self.dateFormatter.string(from:)) ?? "--"
-        let body = NSStackView(views: [
+        return PanelSection.group([
+            header,
             detail("크기", sizeText, badge: model.largerSide == side ? "더 큼" : nil),
             detail("수정일", dateText, badge: model.newerSide == side ? "더 최신" : nil),
         ])
-        body.orientation = .vertical
-        body.alignment = .leading
-        body.spacing = 6
-
-        let content = NSStackView(views: [header, body])
-        content.orientation = .vertical
-        content.alignment = .leading
-        content.spacing = 10
-        content.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(content)
-        NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: card.topAnchor, constant: 10),
-            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -10),
-            content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 10),
-            content.trailingAnchor.constraint(lessThanOrEqualTo: card.trailingAnchor, constant: -10),
-        ])
-        return card
     }
 
     /// 이름표 줄("크기", 해당하면 옆에 "더 큼" 표시) 아래에 값을 둔다.
     private func detail(_ name: String, _ value: String, badge: String?) -> NSView {
-        var titleViews: [NSView] = [label(name, font: .systemFont(ofSize: 10), color: .tertiaryLabelColor)]
+        var titleViews: [NSView] = [label(name, font: .systemFont(ofSize: 11), color: .secondaryLabelColor)]
         if let badge {
-            titleViews.append(label(badge, font: .systemFont(ofSize: 10, weight: .semibold), color: .systemGreen))
+            let text = label(badge, font: .systemFont(ofSize: 10, weight: .semibold), color: .labelColor)
+            let mark = ComparisonMark(views: [text])
+            mark.edgeInsets = NSEdgeInsets(top: 1, left: 6, bottom: 1, right: 6)
+            mark.widthAnchor.constraint(equalToConstant: text.intrinsicContentSize.width + 12).isActive = true
+            titleViews.append(mark)
         }
         let titleRow = NSStackView(views: titleViews)
         titleRow.orientation = .horizontal
         titleRow.spacing = 6
-        let valueLabel = label(value, font: .systemFont(ofSize: 12), color: .labelColor)
+        titleRow.setHuggingPriority(.required, for: .horizontal)
+        titleRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 16).isActive = true
+        let valueLabel = label(value, font: .monospacedDigitSystemFont(ofSize: 12, weight: .medium), color: .labelColor)
+        valueLabel.toolTip = value
         let stack = NSStackView(views: [titleRow, valueLabel])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -120,24 +109,11 @@ final class ConflictComparisonView: NSView {
     }
 }
 
-/// 둥근 테두리 카드. 레이어 색은 외관이 바뀔 때 `updateLayer`에서 다시 정한다.
-private final class CardView: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = 8
-        layer?.borderWidth = 1
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.borderColor = NSColor.separatorColor.cgColor
-            layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.04).cgColor
-        }
+/// 더 큰 파일이나 최신 파일이 반드시 남길 대상은 아니므로, 성공·경고색 대신 테마색으로 차이만 표시한다.
+private final class ComparisonMark: NSStackView {
+    override func draw(_ dirtyRect: NSRect) {
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        Theme.indicator.withAlphaComponent(dark ? 0.24 : 0.15).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).fill()
     }
 }

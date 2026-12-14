@@ -29,7 +29,7 @@ final class InfoSummaryWindowController: InfoWindowBase {
         let checkboxes = NSStackView(views: [lockedBox, hiddenBox])
         checkboxes.spacing = 12
         let grid = InfoForm.grid([
-            ("종류:", kindField), ("크기:", sizeField), ("위치:", locationField), ("", checkboxes),
+            ("종류", kindField), ("크기", sizeField), ("위치", locationField), ("", checkboxes),
         ])
         install([header, tags.tokenField, InfoSectionView(title: "일반", key: "summary-general", content: grid)])
 

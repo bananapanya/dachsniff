@@ -25,7 +25,12 @@ extension DebugSearchScenario {
     func makeSteps() -> [(title: String, action: (@escaping () -> Void) -> Void)] {
         [
             ("색인(임시 폴더만)이 준비될 때까지 기다림", { next in
-                self.searchIndex?.start(after: 0)
+                guard self.searchIndex?.status.state == .idle, self.searchIndex?.isStarted == false else {
+                    DebugSnapshot.log("확인 실패 · 퀵서치 전 색인이 시작됨")
+                    return next()
+                }
+                Self.quickSearch?.show(activate: false)
+                Self.quickSearch?.close()
                 self.wait("색인 준비", until: { self.searchIndex?.status.state == .ready }) {
                     let status = self.searchIndex?.status
                     DebugSnapshot.log("  색인 루트: \(self.searchIndex?.engine.configuration.roots.joined(separator: ", ") ?? "없음"), 항목 \(status?.entryCount ?? 0)개")
@@ -153,6 +158,7 @@ extension DebugSearchScenario {
                     if let hit = quickSearch.resultHits.first { quickSearch.onReveal?(hit.url) }
                     quickSearch.close()
                     self.after(0.5) {
+                        if !quickSearch.resultHits.isEmpty { DebugSnapshot.log("확인 실패 · 닫힌 퀵서치 결과 보관") }
                         self.logList()
                         next()
                     }
@@ -165,6 +171,7 @@ extension DebugSearchScenario {
                     if let hit = quickSearch.resultHits.first(where: \.isDirectory) { quickSearch.onOpenFolder?(hit.url) }
                     quickSearch.close()
                     self.after(0.5) {
+                        if !quickSearch.resultHits.isEmpty { DebugSnapshot.log("확인 실패 · 닫힌 퀵서치 결과 보관") }
                         self.logList()
                         next()
                     }

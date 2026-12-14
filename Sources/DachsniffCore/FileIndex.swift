@@ -56,6 +56,16 @@ public final class FileIndex {
         }
     }
 
+    /// 디스크와 대조만 한 경우에는 화면 갱신이나 스냅샷 저장을 예약하지 않는다.
+    func writeIfChanged<T>(_ body: (IndexStore, inout Bool) -> T) -> T {
+        lock.write {
+            var changed = false
+            let result = body(store, &changed)
+            if changed { changeCounter &+= 1 }
+            return result
+        }
+    }
+
     // MARK: - 조회
 
     /// 루트를 뺀 항목 수.

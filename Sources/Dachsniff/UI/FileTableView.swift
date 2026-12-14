@@ -23,6 +23,7 @@ enum FileListKeyCommand {
 
 final class FileTableView: NSTableView {
     /// 처리했으면 true. false면 기본 동작으로 넘긴다.
+    var onTreeKey: ((Bool) -> Bool)?
     var onKeyCommand: ((FileListKeyCommand) -> Bool)?
     /// 이미 혼자 선택된 행을 다시 누르고 두 번 누르기 간격이 지났을 때(Finder의 "천천히 두 번 누르기").
     /// 인자는 행과 누른 점(표 좌표). 이름 글자 위인지는 받는 쪽이 판단한다.
@@ -34,6 +35,9 @@ final class FileTableView: NSTableView {
 
     override func keyDown(with event: NSEvent) {
         cancelPendingRename()
+        if (event.keyCode == 123 || event.keyCode == 124),
+           event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty,
+           onTreeKey?(event.keyCode == 124) == true { return }
         if let command = FileListKeyCommand(event: event), onKeyCommand?(command) == true {
             return
         }
@@ -63,26 +67,60 @@ final class FileTableView: NSTableView {
         DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
     }
 
-    /// 테마일 때 행이 없는 아래쪽까지 테마의 줄무늬를 이어 그린다(행 자체는 `ThemedTableRowView`가 그린다).
+    /// 항목이 있는 행에만 `ThemedTableRowView`가 줄무늬를 그린다. 빈 공간은 한 색으로 남긴다.
     override func drawBackground(inClipRect clipRect: NSRect) {
-        guard ThemeManager.shared.isCustom else { return super.drawBackground(inClipRect: clipRect) }
         Theme.content.setFill()
         clipRect.fill()
-        let height = rowHeight + intercellSpacing.height
-        guard usesAlternatingRowBackgroundColors, height > 0 else { return }
-        Theme.stripe.setFill()
-        var index = max(Int((clipRect.minY / height).rounded(.down)), 0)
-        while CGFloat(index) * height < clipRect.maxY {
-            if index % 2 == 1 {
-                NSRect(x: clipRect.minX, y: CGFloat(index) * height, width: clipRect.width, height: height).fill()
-            }
-            index += 1
-        }
     }
 
     /// 기다리는 천천히 두 번 누르기를 버린다(두 번째 누름, 키 입력, 선택 변경, 끌기).
     func cancelPendingRename() {
         pendingSlowClick?.cancel()
         pendingSlowClick = nil
+    }
+}
+
+/// 일부 macOS에서는 양방향 스크롤 시 표가 고정 스크롤 막대와 그 사이 모서리 밑까지 그려진다.
+/// 시스템이 정한 여백에만 표의 바탕을 깐다. 겹쳐서 나타나는 막대의 동작과 표의 크기는 그대로 둔다.
+final class FileTableScrollView: NSScrollView {
+    private let backdrop = ScrollerBackdrop()
+
+    override func tile() {
+        super.tile()
+        let insets = contentView.contentInsets
+        backdrop.isHidden = scrollerStyle != .legacy || (insets.right == 0 && insets.left == 0 && insets.bottom == 0)
+        guard !backdrop.isHidden else { return }
+        if backdrop.superview == nil { addSubview(backdrop, positioned: .above, relativeTo: contentView) }
+        backdrop.frame = contentView.frame
+        backdrop.insets = insets
+    }
+}
+
+private final class ScrollerBackdrop: NSView {
+    var insets = NSEdgeInsets() {
+        didSet { if !NSEdgeInsetsEqual(oldValue, insets) { needsDisplay = true } }
+    }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        Theme.content.setFill()
+        bounds.divided(atDistance: insets.bottom, from: .maxYEdge).slice.fill()
+        bounds.divided(atDistance: insets.right, from: .maxXEdge).slice.fill()
+        bounds.divided(atDistance: insets.left, from: .minXEdge).slice.fill()
+    }
+}
+
+/// 기본 머리글의 명암·정렬 화살표·열 이동은 그대로 두고 색조만 목록에 맞춘다.
+final class FileTableHeaderView: NSTableHeaderView {
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard ThemeManager.shared.isCustom, let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        context.setBlendMode(.color)
+        context.setFillColor(Theme.content.cgColor)
+        context.fill(dirtyRect)
+        context.restoreGState()
     }
 }

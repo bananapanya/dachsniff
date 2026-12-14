@@ -47,7 +47,7 @@ final class QuickSearchFilterBar: NSView {
         let stack = NSStackView(views: [kindControl, spacer, sortLabel, sortControl])
         stack.orientation = .horizontal
         stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 2, left: 12, bottom: 6, right: 12)
+        stack.edgeInsets = NSEdgeInsets(top: 9, left: 4, bottom: 9, right: 4)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([

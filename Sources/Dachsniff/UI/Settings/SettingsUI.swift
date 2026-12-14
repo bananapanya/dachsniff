@@ -2,6 +2,30 @@ import AppKit
 
 /// 설정 탭들이 함께 쓰는 작은 도우미.
 enum SettingsUI {
+    static let contentWidth: CGFloat = 464
+    static let sectionInset: CGFloat = 14
+    static var sectionWidth: CGFloat { contentWidth - sectionInset * 2 }
+
+    static func heading(_ text: String) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        return label
+    }
+
+    /// 관련된 항목은 구분선을 긋지 않고 한 바탕에 모은다.
+    static func section(_ views: [NSView], spacing: CGFloat = 12, width: CGFloat = contentWidth) -> NSStackView {
+        let stack = PanelSection.group(views, inset: sectionInset, spacing: spacing)
+        stack.widthAnchor.constraint(equalToConstant: width).isActive = true
+        return stack
+    }
+
+    static func row(_ title: NSView, trailing: NSView) -> NSStackView {
+        let row = NSStackView(views: [title])
+        row.addView(trailing, in: .trailing)
+        row.widthAnchor.constraint(equalToConstant: sectionWidth).isActive = true
+        return row
+    }
+
     /// 보조 설명용 작은 회색 글자. 여러 줄로 줄바꿈한다.
     static func note(_ text: String) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
@@ -13,7 +37,7 @@ enum SettingsUI {
 
     /// 안쪽 여백을 두고 내용을 고정 너비로 감싼 뷰.
     static func container(_ content: NSView, width: CGFloat) -> NSView {
-        let view = NSView()
+        let view = PanelBackground()
         content.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(content)
         NSLayoutConstraint.activate([

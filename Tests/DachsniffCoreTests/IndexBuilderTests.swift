@@ -24,6 +24,25 @@ import Foundation
         return (index, report)
     }
 
+    @Test func finalReportCannotOvertakeLastWorkerProgress() throws {
+        let tiny = try TemporaryTree("last-progress")
+        try tiny.makeFile("only.txt")
+        let builder = IndexBuilder(index: FileIndex(), exclusions: .none, threadCount: 1)
+        builder.progressInterval = 0
+        let caller = Thread.current
+        let workerDone = DispatchSemaphore(value: 0)
+        let report = builder.build(roots: [tiny.path]) { _ in
+            if Thread.current === caller {
+                #expect(workerDone.wait(timeout: .now()) == .success)
+            } else {
+                // 작업자의 마지막 알림이 늦어져도 최종 보고가 먼저 나가면 안 된다.
+                Thread.sleep(forTimeInterval: 0.05)
+                workerDone.signal()
+            }
+        }
+        #expect(report.progress.entries == 1)
+    }
+
     @Test func indexesNamesTypesSizesAndDates() throws {
         let (index, report) = build()
 

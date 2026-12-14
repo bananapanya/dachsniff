@@ -22,6 +22,23 @@ struct PaneLayoutActiveTests {
         #expect(F.urls(layout) == [F.a, F.c, F.b])
     }
 
+    @Test func topRightFollowsSplitsAndClosingPanesWithoutFollowingFocus() throws {
+        var layout = PaneLayout(url: F.a)
+        let left = layout.activePaneID
+        #expect(layout.topRightPaneID == left)
+        let top = try layout.requireSplit(left, axis: .sideBySide, url: F.b)
+        let bottom = try layout.requireSplit(top, axis: .stacked, url: F.c)
+        #expect(layout.activePaneID == bottom)
+        #expect(layout.topRightPaneID == top)
+        let corner = try layout.requireSplit(top, axis: .sideBySide, url: F.a)
+        layout.activatePane(left)
+        #expect(layout.topRightPaneID == corner)
+        layout.closePane(corner)
+        #expect(layout.topRightPaneID == top)
+        layout.closePane(top)
+        #expect(layout.topRightPaneID == bottom)
+    }
+
     @Test func cycleForwardWraps() throws {
         var (layout, a, b, c) = try nested()
         #expect(layout.activatePane(a) == true)

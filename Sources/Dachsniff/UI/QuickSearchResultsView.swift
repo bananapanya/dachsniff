@@ -40,7 +40,7 @@ final class QuickSearchResultsView: NSView {
     /// 결과의 아이콘. 스크롤 중에 행마다 디스크를 읽으면 멈출 수 있어 백그라운드에서 읽고, 늦으면 종류 아이콘을 쓴다.
     private static func icon(for hit: SearchHit) -> NSImage {
         let url = URL(fileURLWithPath: hit.path, isDirectory: hit.isDirectory)
-        return MetadataLookup.icons.value(forPath: hit.path) {
+        return MetadataLookup.icons.value(forPath: hit.path, waitForResult: false) {
             BoundedLookup<NSImage>.typeIcon(for: url, isDirectory: hit.isDirectory, isBrowsable: hit.isDirectory && url.pathExtension.isEmpty)
         }
     }
@@ -51,7 +51,7 @@ final class QuickSearchResultsView: NSView {
         let visible = tableView.rows(in: tableView.visibleRect)
         for row in visible.lowerBound..<visible.upperBound where hits.indices.contains(row) {
             let hit = hits[row]
-            guard keys.contains(ItemListDiff.key(for: URL(fileURLWithPath: hit.path))),
+            guard keys.contains(ItemListDiff.key(for: URL(fileURLWithPath: hit.path, isDirectory: hit.isDirectory))),
                   let cell = tableView.view(atColumn: column, row: row, makeIfNecessary: false) as? QuickSearchNameCellView else { continue }
             cell.show(name: hit.name, highlighting: highlightText, icon: Self.icon(for: hit))
         }
@@ -112,7 +112,10 @@ final class QuickSearchResultsView: NSView {
     // MARK: - 구성
 
     private func setUp() {
-        tableView.style = .fullWidth
+        tableView.style = .inset
+        tableView.headerView = FileTableHeaderView()
+        tableView.backgroundColor = Theme.content
+        tableView.intercellSpacing = NSSize(width: 6, height: tableView.intercellSpacing.height)
         tableView.rowHeight = 22
         tableView.allowsMultipleSelection = true
         tableView.usesAlternatingRowBackgroundColors = true
@@ -126,7 +129,7 @@ final class QuickSearchResultsView: NSView {
         tableView.setDraggingSourceOperationMask(.every, forLocal: true)
 
         let specs: [(Column, String, CGFloat, CGFloat)] = [
-            (.name, "이름", 280, 120), (.location, "위치", 200, 100), (.size, "크기", 70, 50), (.modified, "수정일", 160, 140),
+            (.name, "이름", 250, 120), (.location, "위치", 200, 100), (.size, "크기", 80, 50), (.modified, "수정일", 160, 140),
         ]
         for (column, title, width, minWidth) in specs {
             let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(column.rawValue))
@@ -208,7 +211,7 @@ extension QuickSearchResultsView: NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        QuickSearchRowView()
+        QuickSearchRowView(table: tableView)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -222,6 +225,11 @@ extension QuickSearchResultsView: NSTableViewDelegate {
 final class QuickSearchTableView: NSTableView {
     var onKey: ((NSEvent) -> Bool)?
 
+    override func drawBackground(inClipRect clipRect: NSRect) {
+        Theme.content.setFill()
+        clipRect.fill()
+    }
+
     override func keyDown(with event: NSEvent) {
         if onKey?(event) == true { return }
         super.keyDown(with: event)
@@ -229,7 +237,7 @@ final class QuickSearchTableView: NSTableView {
 }
 
 /// 포커스가 검색 필드에 있어도 선택 행을 강조색으로 그린다(입력하면서 고르는 창이므로).
-private final class QuickSearchRowView: NSTableRowView {
+private final class QuickSearchRowView: ThemedTableRowView {
     override var isEmphasized: Bool {
         get { true }
         set {}

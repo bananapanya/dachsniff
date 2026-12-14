@@ -29,6 +29,9 @@ final class BoundedLookup<Value> {
     private var stalled: Set<String> = []
     /// 자리 표시로 돌려준 경로. 읽히면 알린다.
     private var placeheld: Set<String> = []
+    // 직렬 읽기가 멎거나 빠르게 스크롤해도 지나간 경로마다 작업을 쌓지 않는다.
+    private let deferred = LRUCache<String, Bool>(countLimit: 1_024)
+    private var pressure: Observation?
     /// 늦게 도착해 알릴 경로(`ItemListDiff.key`). 한 번에 모아 알린다.
     private var arrived: Set<String> = []
 
@@ -38,6 +41,10 @@ final class BoundedLookup<Value> {
             countLimit: countLimit,
             resolve: { Entry(value: resolve($0)) })
         cache.onChange = { [weak self] path in self?.didResolve(path) }
+        pressure = CachePressure.shared.observers.add { [weak self] critical in
+            self?.cache.trim(toCount: critical ? 128 : countLimit / 2)
+            self?.deferred.trim(toCount: critical ? 128 : 512)
+        }
     }
 
     /// 자리 표시로 그렸다가 늦게 읽힌 경로들(`ItemListDiff.key`). 메인 스레드에서 불린다. 반환값을 들고 있는 동안만 불린다.
@@ -45,11 +52,16 @@ final class BoundedLookup<Value> {
         observers.add(handler)
     }
 
-    /// 지금 쓸 값. 캐시에 없으면 읽기를 맡기고 잠깐 기다린다. 늦으면 `placeholder`를 돌려준다.
-    func value(forPath path: String, placeholder: () -> Value) -> Value {
+    /// 행마다 대기 시간이 누적되지 않도록 갱신 알림을 받는 목록에서는 기다리지 않는다.
+    func value(forPath path: String, waitForResult: Bool = true, placeholder: () -> Value) -> Value {
         if let entry = cache.value(for: path) { return entry.value }
+        if !waitForResult, placeheld.count >= 32, !placeheld.contains(path) {
+            deferred.insert(true, for: path)
+            return placeholder()
+        }
+        deferred.remove(path)
         cache.request(path)
-        if stalled.isEmpty {
+        if waitForResult, stalled.isEmpty {
             let limit = DebugSnapshot.isActive ? Self.snapshotWaitLimit : Self.waitLimit
             if !cache.wait(for: [path], timeout: limit) {
                 stalled.insert(path)
@@ -64,10 +76,15 @@ final class BoundedLookup<Value> {
     private func didResolve(_ path: String) {
         stalled.remove(path)
         guard placeheld.remove(path) != nil else { return }
+        while placeheld.count < 32, let next = deferred.mostRecentKey {
+            deferred.remove(next)
+            if cache.request(next) || cache.isPending(next) { placeheld.insert(next) }
+        }
         let isFirst = arrived.isEmpty
-        arrived.insert(ItemListDiff.key(for: URL(fileURLWithPath: path)))
+        arrived.insert(ItemListDiff.key(for: URL(fileURLWithPath: path, isDirectory: false)))
         guard isFirst else { return }
-        DispatchQueue.main.async { [weak self] in
+        // 빠르게 이어지는 아이콘 갱신을 한 프레임에 모아 보이는 행을 한 번만 훑는다.
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16)) { [weak self] in
             guard let self else { return }
             let keys = self.arrived
             self.arrived = []
@@ -94,7 +111,9 @@ enum MetadataLookup {
 extension BoundedLookup where Value == NSImage {
     /// 파일 아이콘. 늦으면 디스크를 읽지 않는 종류 아이콘(확장자·폴더·앱).
     func icon(for item: FileItem) -> NSImage {
-        value(forPath: item.url.path) { Self.typeIcon(for: item.url, isDirectory: item.isDirectory, isBrowsable: item.isBrowsable) }
+        value(forPath: item.url.path, waitForResult: false) {
+            Self.typeIcon(for: item.url, isDirectory: item.isDirectory, isBrowsable: item.isBrowsable)
+        }
     }
 
     static func typeIcon(for url: URL, isDirectory: Bool, isBrowsable: Bool) -> NSImage {

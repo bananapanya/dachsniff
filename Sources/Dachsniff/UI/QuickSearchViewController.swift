@@ -28,6 +28,7 @@ final class QuickSearchViewController: NSViewController {
     /// 진행 중인 검색. 검색어를 지우면 취소한다.
     private var currentSearch: SearchCancellation?
     private var statusObservation: Observation?
+    private var lastSelection: String?
     private var lastEntryCount = 0
     private let refreshDebouncer = Debouncer(delay: 0.7)
     private static let lastQueryKey = "quickSearchLastQuery"
@@ -49,11 +50,12 @@ final class QuickSearchViewController: NSViewController {
 
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
-        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 20, weight: .regular)
-        icon.contentTintColor = .secondaryLabelColor
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+        icon.contentTintColor = Theme.indicator
 
-        field.font = .systemFont(ofSize: 24, weight: .light)
+        field.font = .systemFont(ofSize: 21, weight: .regular)
         field.placeholderString = "파일 이름 검색"
+        field.setAccessibilityLabel("파일 이름 검색")
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -66,20 +68,30 @@ final class QuickSearchViewController: NSViewController {
         let header = NSStackView(views: [icon, field])
         header.orientation = .horizontal
         header.spacing = 10
-        header.edgeInsets = NSEdgeInsets(top: 18, left: 18, bottom: 10, right: 18)
+        header.edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
+        let surface = ChromeSurface(style: .field)
+        surface.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(surface)
 
-        let stack = NSStackView(views: [header, filterBar, separator(), results, separator(), statusBar])
+        let stack = NSStackView(views: [header, filterBar, results, statusBar])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 0
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 10, bottom: 0, right: 10)
         stack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(stack)
         for view in stack.arrangedSubviews {
-            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -20).isActive = true
         }
+        Theme.roundContent(results)
         results.setContentHuggingPriority(.init(1), for: .vertical)
         results.setContentCompressionResistancePriority(.init(1), for: .vertical)
         NSLayoutConstraint.activate([
+            header.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            surface.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            surface.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            surface.topAnchor.constraint(equalTo: header.topAnchor),
+            surface.bottomAnchor.constraint(equalTo: header.bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             stack.topAnchor.constraint(equalTo: root.topAnchor),
@@ -95,20 +107,30 @@ final class QuickSearchViewController: NSViewController {
         results.onSelectionChange = { [weak self] in self?.previewService.refresh() }
         previewService.urlsProvider = { [weak self] in self?.results.selectedHits.map(\.url) ?? [] }
         previewService.keyHandler = { [weak self] event in self?.handlePreviewKey(event) ?? false }
-        statusObservation = service.observeStatus { [weak self] status in self?.statusChanged(status) }
-    }
-
-    private func separator() -> NSView {
-        let box = NSBox()
-        box.boxType = .separator
-        return box
     }
 
     /// 창을 띄울 때. 필드에 포커스를 주고 지난 검색어를 모두 선택해 바로 새로 칠 수 있게 하며, 결과를 새로 고친다.
     func prepareForShow() {
+        if statusObservation == nil {
+            statusObservation = service.observeStatus { [weak self] status in self?.statusChanged(status) }
+        }
         view.window?.makeFirstResponder(field)
         field.currentEditor()?.selectAll(nil)
         runSearch(keepingSelection: true)
+    }
+
+    /// 색인은 트리에서도 쓰므로 유지한다. 닫힌 창의 검색·알림과 누적된 결과 페이지만 정리한다.
+    func prepareForClose() {
+        guard statusObservation != nil else { return }
+        statusObservation = nil
+        refreshDebouncer.cancel()
+        currentSearch?.cancel()
+        currentSearch = nil
+        lastSelection = results.selectedHit?.path
+        totalCount = 0
+        nextOffset = 0
+        isLoadingMore = false
+        results.show([], highlighting: "")
     }
 
     /// 검색어를 바꾸고 검색한다(통합·스냅샷용).
@@ -149,7 +171,8 @@ final class QuickSearchViewController: NSViewController {
             statusBar.show(totalCount: nil, elapsed: nil)
             return
         }
-        let keep = keepingSelection ? results.selectedHit?.path : nil
+        let keep = keepingSelection ? (results.selectedHit?.path ?? lastSelection) : nil
+        lastSelection = nil
         currentSearch = service.searchLatest(query(offset: 0)) { [weak self] page in
             guard let self else { return }
             self.totalCount = page.totalCount
@@ -206,7 +229,7 @@ private final class QuickSearchBackgroundView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        layer?.backgroundColor = Theme.surface.cgColor
     }
 }
 

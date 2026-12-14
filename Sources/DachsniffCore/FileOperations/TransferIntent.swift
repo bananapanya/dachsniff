@@ -36,7 +36,7 @@ public struct PendingTransfer: Equatable {
         FileOperation.transfer(urls, into: folder, intent: intent)
     }
 
-    /// 이동은 한 번만 붙여넣을 수 있다. 복사는 여러 번 붙여넣을 수 있다.
+    /// 이동이 성공한 항목은 잘라내기 표시에서 뺀다. 복사는 여러 번 붙여넣을 수 있다.
     public var clearsAfterPaste: Bool { intent == .move }
 
     /// 이미 사라진 항목을 뺀다. 모두 사라졌으면 nil(붙여넣기 메뉴를 끈다).

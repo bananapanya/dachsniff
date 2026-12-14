@@ -7,6 +7,8 @@ final class ColumnPreviewView: NSView {
 
     let item: FileItem
     private let imageView = NSImageView()
+    private var hasThumbnail = false
+    private var request: ThumbnailRequest?
     private let nameLabel = NSTextField(wrappingLabelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let infoStack = NSStackView()
@@ -32,8 +34,14 @@ final class ColumnPreviewView: NSView {
         dirtyRect.fill()
     }
 
-    private func configure() {
+    /// 늦게 도착한 아이콘이 이미 표시한 썸네일을 덮지 않게 한다.
+    func refreshIcon() {
+        guard !hasThumbnail else { return }
         imageView.image = MetadataLookup.icons.icon(for: item)
+    }
+
+    private func configure() {
+        refreshIcon()
         imageView.imageScaling = .scaleProportionallyUpOrDown
         nameLabel.stringValue = item.name
         nameLabel.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
@@ -78,8 +86,9 @@ final class ColumnPreviewView: NSView {
     private func load() {
         let side = Self.imageSide
         let scale = NSScreen.main?.backingScaleFactor ?? 2
-        FilePreviewImages.provider(item.url, CGSize(width: side, height: side), scale) { [weak self] image in
-            guard let self, let image else { return }
+        request = FilePreviewImages.request(item, side: side, scale: scale) { [weak self] image in
+            guard let self else { return }
+            self.hasThumbnail = true
             self.imageView.image = image
         }
         FileDetailsLoader.load(item.url) { [weak self] details in

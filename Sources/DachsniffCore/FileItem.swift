@@ -1,10 +1,11 @@
 import Foundation
 
 /// 디렉터리 항목 하나의 표시용 스냅샷.
-public struct FileItem: Equatable {
+public struct FileItem: Equatable, Sendable {
     public let url: URL
     public let name: String
     public let isDirectory: Bool
+    public let isLink: Bool
     public let isPackage: Bool
     public let isHidden: Bool
     public let size: Int64?
@@ -16,6 +17,7 @@ public struct FileItem: Equatable {
         url: URL,
         name: String,
         isDirectory: Bool,
+        isLink: Bool = false,
         isPackage: Bool = false,
         isHidden: Bool = false,
         size: Int64? = nil,
@@ -26,6 +28,7 @@ public struct FileItem: Equatable {
         self.url = url
         self.name = name
         self.isDirectory = isDirectory
+        self.isLink = isLink
         self.isPackage = isPackage
         self.isHidden = isHidden
         self.size = size

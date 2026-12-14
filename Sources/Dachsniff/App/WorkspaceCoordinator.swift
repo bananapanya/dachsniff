@@ -14,6 +14,9 @@ final class WorkspaceCoordinator {
     let fileOperations: FileOperationCoordinator
     private let saveDebouncer = Debouncer(delay: 1.0)
     private(set) var controllers: [BrowserWindowController] = []
+    var updateBadge: UpdateBadge? {
+        didSet { for controller in controllers { controller.paneArea.updateBadge = updateBadge } }
+    }
     /// 마지막으로 닫은 창의 상태. 창이 모두 닫힌 뒤 다시 열 때 쓴다.
     private(set) var lastClosedWindow: WindowState?
     var unmountObservation: NotificationObservation?
@@ -128,6 +131,7 @@ final class WorkspaceCoordinator {
             transferredBrowsers: browsers
         )
         controller.tabTransfer = self
+        controller.paneArea.updateBadge = updateBadge
         controller.onStateChange = { [weak self] in
             self?.scheduleSave()
         }

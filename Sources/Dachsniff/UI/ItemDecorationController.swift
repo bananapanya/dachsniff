@@ -15,15 +15,29 @@ final class ItemDecorationController {
     /// 장식이 바뀐 항목의 키(`ItemListDiff.key`).
     var onUpdate: ((Set<String>) -> Void)?
 
-    private var cache: [String: ItemDecoration] = [:]
-    private var urls: [String: URL] = [:]
+    private final class Entry {
+        let url: URL
+        var decoration: ItemDecoration?
+        init(_ url: URL) { self.url = url }
+    }
+
+    private let limit = 1_024
+    private lazy var cache = LRUCache<String, Entry>(countLimit: limit)
+    var retainedCount: Int { cache.count }
+    var waitingCount: Int { queue.waitingCount }
     private var queue = DecorationRequestQueue<String>(batchSize: 64)
     private var flushScheduled = false
-    private var isLoading = false
-    private var generation = 0
+    private var loading: BlockOperation?
+    private var cloudMenu: (keys: Set<String>, ready: ([CloudSyncInfo]) -> Void)?
     private var observations: [Any] = []
-    private let loader = ItemDecorationLoader()
-    private static let workQueue = DispatchQueue(label: "local.dachsniff.decorations", qos: .utility)
+    // 응답 없는 볼륨 하나 때문에 다른 탭과 새 폴더의 장식까지 기다리지 않게 한다.
+    private static let workQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "local.dachsniff.decorations"
+        queue.qualityOfService = .utility
+        queue.maxConcurrentOperationCount = 3
+        return queue
+    }()
 
     init() {
         observations = [TagCenter.didChangeNotification, InfoWindowPresenter.attributesDidChangeNotification].map { name in
@@ -32,52 +46,93 @@ final class ItemDecorationController {
                 self?.invalidate(changed)
             })
         }
+        observations.append(CachePressure.shared.observers.add { [weak self] critical in
+            self?.trim(toCount: critical ? 128 : 512)
+        })
     }
+
+    private func trim(toCount count: Int) {
+        cache.trim(toCount: count)
+        queue.retainWaiting { cache.peek($0) != nil }
+    }
+
+    deinit { loading?.cancel() }
 
     // MARK: - 조회
 
     /// 아는 장식. 모르면 nil을 돌려주고 읽기를 예약한다.
     func decoration(for url: URL) -> ItemDecoration? {
         let key = ItemListDiff.key(for: url)
-        if let known = cache[key] { return known }
-        urls[key] = url
-        queue.request([key])
+        if let entry = cache.value(for: key) { return entry.decoration }
+        cache.insert(Entry(url), for: key)
+        queue.invalidate([key])
+        if queue.waitingCount > limit + 256 { trim(toCount: limit) }
         scheduleFlush()
         return nil
     }
 
     /// 읽어 둔 장식만(예약하지 않는다). 메뉴처럼 바로 답해야 하는 곳에서 쓴다.
     func cachedDecoration(for url: URL) -> ItemDecoration? {
-        cache[ItemListDiff.key(for: url)]
+        cache.value(for: ItemListDiff.key(for: url))?.decoration
     }
 
-    /// 메뉴가 바로 답해야 할 때의 iCloud 상태. 읽어 둔 것을 쓰고, 없으면 그 자리에서 읽어 기억한다
-    /// (메뉴 대상은 보통 몇 개뿐이다. `syncLimit`개가 넘으면 읽지 않은 항목은 iCloud 아님으로 본다).
-    func cloudStates(for targets: [URL], syncLimit: Int = 50) -> [CloudSyncInfo] {
-        var budget = syncLimit
-        return targets.map { url in
+    /// 갱신 대기 중인 항목이 하나라도 있으면 메뉴가 최신 태그를 따로 읽도록 한다.
+    func cachedTagSelection(for targets: [URL]) -> TagSelection? {
+        var tags: [[FinderTag]] = []
+        for url in targets {
             let key = ItemListDiff.key(for: url)
-            if let known = cache[key] { return known.cloud }
-            guard budget > 0 else { return .notInCloud }
-            budget -= 1
-            var decoration = loader.load([url])[url] ?? .empty
-            if let cloud = Self.cloudOverride?(url) { decoration = ItemDecoration(tags: decoration.tags, cloud: cloud) }
-            cache[key] = decoration
-            urls[key] = url
-            return decoration.cloud
+            guard let decoration = cache.value(for: key)?.decoration, !queue.isPending(key) else { return nil }
+            tags.append(decoration.tags)
         }
+        return TagSelection(tags)
     }
+
+    /// 메뉴는 캐시로 바로 열고, 모르는 항목은 화면과 같은 읽기를 공유한다.
+    /// 전체 선택으로 폴더 전체를 읽지 않도록 메뉴만을 위한 추가 조회는 50개로 제한한다.
+    func menuCloudStates(for targets: [URL], whenReady: @escaping ([CloudSyncInfo]) -> Void) -> [CloudSyncInfo] {
+        cloudMenu = nil
+        var download: CloudSyncInfo?
+        var evict: CloudSyncInfo?
+        var pending = Set<String>()
+        var missing: [String: URL] = [:]
+        for url in targets {
+            let key = ItemListDiff.key(for: url)
+            if queue.isPending(key), cache.value(for: key) != nil {
+                pending.insert(key)
+            } else if let cloud = cache.value(for: key)?.decoration?.cloud {
+                if cloud.canDownload { download = cloud }
+                if cloud.canEvict { evict = cloud }
+                if let download, let evict { return [download, evict] }
+            } else if missing.count < 50 {
+                pending.insert(key)
+                missing[key] = url
+            }
+        }
+        if !pending.isEmpty {
+            cloudMenu = (pending, whenReady)
+        }
+        if !missing.isEmpty {
+            for (key, url) in missing { cache.insert(Entry(url), for: key) }
+            queue.invalidate(Array(missing.keys))
+            if queue.waitingCount > limit + 256 { trim(toCount: limit) }
+            scheduleFlush()
+        }
+        return [download, evict].compactMap { $0 }
+    }
+
+    func cancelCloudMenu() { cloudMenu = nil }
 
     // MARK: - 무효화
 
     /// 이 항목들을 다시 읽는다(태그·속성이 바뀌었거나 실시간 갱신이 알린 이름).
     func invalidate(_ changed: [URL]) {
-        guard !changed.isEmpty else { return }
-        let keys = changed.map { url -> String in
+        // 알림은 모든 탭에 온다. 아직 보지 않은 항목은 화면에 나타날 때 처음 읽는다.
+        guard !changed.isEmpty, cache.count > 0 else { return }
+        let keys = changed.compactMap { url -> String? in
             let key = ItemListDiff.key(for: url)
-            urls[key] = url
-            return key
+            return cache.peek(key) == nil ? nil : key
         }
+        guard !keys.isEmpty else { return }
         queue.invalidate(keys)
         scheduleFlush()
     }
@@ -87,7 +142,7 @@ final class ItemDecorationController {
     func invalidateAll(in folder: URL? = nil) {
         let prefix = folder.map { ItemListDiff.key(for: $0) }
         let keys = cache.keys.filter { key in
-            guard let prefix, let url = urls[key] else { return prefix == nil }
+            guard let prefix, let url = cache.peek(key)?.url else { return prefix == nil }
             return ItemListDiff.key(for: url.deletingLastPathComponent()) == prefix
         }
         queue.invalidate(Array(keys))
@@ -96,10 +151,12 @@ final class ItemDecorationController {
 
     /// 다른 폴더로 갔을 때. 기억과 기다리던 예약을 버린다(보이는 칸이 다시 묻는다).
     func reset() {
-        generation += 1
+        loading?.cancel()
+        loading = nil
+        cloudMenu = nil
         cache.removeAll()
-        urls.removeAll()
-        queue.cancelWaiting()
+        // 이전 폴더에서 읽던 키도 잊어야 바로 뒤로 갔을 때 같은 항목을 다시 예약할 수 있다.
+        queue = DecorationRequestQueue(batchSize: queue.batchSize)
     }
 
     // MARK: - 읽기
@@ -114,37 +171,42 @@ final class ItemDecorationController {
     }
 
     private func loadNextBatch() {
-        guard !isLoading else { return }
+        guard loading == nil else { return }
+        if queue.waitingCount > limit { queue.retainWaiting { cache.peek($0) != nil } }
         let keys = queue.nextBatch()
         guard !keys.isEmpty else { return }
-        isLoading = true
-        let requested = keys.compactMap { key in urls[key].map { (key, $0) } }
-        let loader = self.loader
-        let current = generation
-        Self.workQueue.async { [weak self] in
-            let loaded = loader.load(requested.map(\.1))
-            DispatchQueue.main.async {
-                self?.receive(loaded, requested: requested, keys: keys, generation: current)
+        let requested = keys.compactMap { key in cache.peek(key).map { (key, $0.url) } }
+        let operation = BlockOperation()
+        loading = operation
+        operation.addExecutionBlock { [weak self, weak operation] in
+            guard let operation else { return }
+            let loaded = ItemDecorationLoader().load(requested.map(\.1), isCancelled: { operation.isCancelled })
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.loading === operation else { return }
+                self.receive(loaded, requested: requested, keys: keys)
             }
         }
+        Self.workQueue.addOperation(operation)
     }
 
-    private func receive(_ loaded: [URL: ItemDecoration], requested: [(String, URL)], keys: [String], generation: Int) {
-        isLoading = false
+    private func receive(_ loaded: [URL: ItemDecoration], requested: [(String, URL)], keys: [String]) {
+        loading = nil
         queue.finish(keys)
-        if generation == self.generation {
-            var changed = Set<String>()
-            for (key, url) in requested {
-                guard var decoration = loaded[url] else { continue }
-                if let cloud = Self.cloudOverride?(url) {
-                    decoration = ItemDecoration(tags: decoration.tags, cloud: cloud)
-                }
-                // 처음 읽은 항목이 장식 없음이면 칸은 이미 빈 채로 그려져 있다.
-                if (cache[key] ?? .empty) != decoration { changed.insert(key) }
-                cache[key] = decoration
+        var changed = Set<String>()
+        var menuStates = [CloudSyncInfo]()
+        for (key, url) in requested where !queue.isPending(key) {
+            guard let entry = cache.peek(key), var decoration = loaded[url] else { continue }
+            if let cloud = Self.cloudOverride?(url) {
+                decoration = ItemDecoration(tags: decoration.tags, cloud: cloud)
             }
-            if !changed.isEmpty { onUpdate?(changed) }
+            // 처음 읽은 항목이 장식 없음이면 칸은 이미 빈 채로 그려져 있다.
+            if (entry.decoration ?? .empty) != decoration { changed.insert(key) }
+            entry.decoration = decoration
+            if cloudMenu?.keys.remove(key) != nil { menuStates.append(decoration.cloud) }
         }
+        if !menuStates.isEmpty { cloudMenu?.ready(menuStates) }
+        if cloudMenu?.keys.isEmpty == true { cloudMenu = nil }
+        if !changed.isEmpty { onUpdate?(changed) }
         if !queue.isIdle { loadNextBatch() }
     }
 }

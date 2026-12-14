@@ -16,6 +16,7 @@ final class FolderDisplayCache {
         /// 폴더(또는 폴더로 가는 링크)가 있는지.
         let exists: Bool
         let icon: NSImage
+        let checkedAt = ProcessInfo.processInfo.systemUptime
 
         /// 다시 그릴 필요가 있는지만 본다. 아이콘은 읽을 때마다 새 객체라 비교하지 않는다.
         static func == (lhs: Info, rhs: Info) -> Bool {
@@ -45,6 +46,13 @@ final class FolderDisplayCache {
         if let info = cache.value(for: path) { return info }
         cache.request(path)
         return nil
+    }
+
+    /// 첫 조회가 늦어도 단축키를 막지 않는다. 메뉴 검사 때마다 같은 경로를 읽지 않고 오래된 값만 갱신한다.
+    func existsForMenu(_ url: URL) -> Bool {
+        guard let info = info(for: url) else { return true }
+        if ProcessInfo.processInfo.systemUptime - info.checkedAt >= 5 { cache.refresh(Self.key(url)) }
+        return info.exists
     }
 
     /// 표시 이름. 아직 읽지 않았으면 마지막 경로 요소를 돌려주고 읽기를 시작한다(읽히면 `observe`로 알린다).

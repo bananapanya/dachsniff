@@ -59,8 +59,11 @@ final class OperationRowView: NSView {
 
     func apply(_ model: OperationRowModel) {
         isPaused = model.isPaused
-        titleLabel.stringValue = model.title
+        let held = model.state == .paused || model.state == .pending
+        titleLabel.stringValue = held && model.isTransfer && model.title.hasSuffix(" 중")
+            ? String(model.title.dropLast(2)) : model.title
         detailLabel.stringValue = model.detailText
+        detailLabel.allowsExpansionToolTips = true
         itemLabel.stringValue = model.currentItemName ?? ""
 
         switch model.barMode {
@@ -76,12 +79,15 @@ final class OperationRowView: NSView {
         }
 
         let pauseSymbol = model.isPaused ? "play.circle.fill" : "pause.circle.fill"
-        let pauseHelp = model.isPaused ? "재개" : "일시 정지"
+        let pauseHelp = model.isPaused ? "재개" : (model.state == .pending ? "시작 전 일시 정지" : "일시 정지")
         pauseButton.image = Self.symbol(pauseSymbol, description: pauseHelp)
         pauseButton.toolTip = pauseHelp
         pauseButton.setAccessibilityLabel(pauseHelp)
         pauseButton.isEnabled = model.canTogglePause
         cancelButton.isEnabled = model.canCancel
+        if model.isTransfer {
+            cancelButton.toolTip = "전송 취소 · 완료한 항목은 남고 복사 중인 임시 파일은 지워집니다."
+        }
     }
 
     // MARK: - 구성

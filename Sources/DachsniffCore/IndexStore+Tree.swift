@@ -8,6 +8,7 @@ extension IndexStore {
         guard isLive(id) else { return }
         unlink(id)
         if entryFlags(id).contains(.root) {
+            sizeChanges?.invalidateAll()
             roots.removeAll { $0 == id }
         }
         var stack: [ID] = [id]
@@ -50,6 +51,7 @@ extension IndexStore {
 
     func rename(_ id: ID, to name: UnsafeBufferPointer<UInt8>) {
         guard isLive(id) else { return }
+        if entryFlags(id).contains(.directory) { sizeChanges?.insert(parent[Int(id)]) }
         discardName(id)
         storeName(id, name: name)
         setSelfHidden(id, name.first == UInt8(ascii: "."))
@@ -57,24 +59,29 @@ extension IndexStore {
     }
 
     /// 크기·수정일·종류를 고친다. 숨김이 바뀌면 아래 항목의 숨김 상태도 다시 계산한다.
+    @discardableResult
     func setAttributes(
         _ id: ID, kind: EntryFlags, size newSize: Int64, allocated newAllocated: Int64, modified date: Int64
-    ) {
-        guard isLive(id) else { return }
+    ) -> Bool {
+        guard isLive(id) else { return false }
         let index = Int(id)
+        let mask: EntryFlags = [.directory, .symlink, .selfHidden]
+        var current = entryFlags(id)
+        guard size[index] != newSize || allocated[index] != newAllocated || modified[index] != date
+            || current.intersection(mask) != kind.intersection(mask) else { return false }
         let oldOwn = ownAllocated(index)
         size[index] = newSize
         allocated[index] = newAllocated
         modified[index] = date
-        var current = entryFlags(id)
         let wasHidden = current.contains(.selfHidden)
-        current.subtract([.directory, .symlink, .selfHidden])
-        current.formUnion(kind.intersection([.directory, .symlink, .selfHidden]))
+        current.subtract(mask)
+        current.formUnion(kind.intersection(mask))
         flags[index] = current.rawValue
         addToAncestors(from: id, ownAllocated(index) - oldOwn)
         if wasHidden != current.contains(.selfHidden) {
             refreshInheritedState(id)
         }
+        return true
     }
 
     private func setSelfHidden(_ id: ID, _ hidden: Bool) {
@@ -138,6 +145,7 @@ extension IndexStore {
         bytes = compacted
         garbageBytes = 0
         trimCapacity()
+        nextGrowth = slotCount
     }
 
     /// 배열이 자라며 남긴 여유 용량을 돌려준다(전체 색인 직후 30~40%).
@@ -163,6 +171,26 @@ extension IndexStore {
         depth = trimmed(depth)
         charMask = trimmed(charMask)
         freeList = trimmed(freeList)
+    }
+
+    /// 초기 색인에서는 기본 성장률을 쓴다. 정리·복원 직후부터는 새 파일 몇 개 때문에
+    /// 수백만 항목짜리 배열들이 한꺼번에 두 배가 되지 않도록 조금씩 늘린다.
+    func reserveForUpdates() {
+        nextGrowth = slotCount + max(256, slotCount / 8)
+        parent.reserveCapacity(nextGrowth)
+        firstChild.reserveCapacity(nextGrowth)
+        nextSibling.reserveCapacity(nextGrowth)
+        nameOffset.reserveCapacity(nextGrowth)
+        nameLength.reserveCapacity(nextGrowth)
+        foldOffset.reserveCapacity(nextGrowth)
+        foldLength.reserveCapacity(nextGrowth)
+        size.reserveCapacity(nextGrowth)
+        allocated.reserveCapacity(nextGrowth)
+        subtreeAllocated.reserveCapacity(nextGrowth)
+        modified.reserveCapacity(nextGrowth)
+        flags.reserveCapacity(nextGrowth)
+        depth.reserveCapacity(nextGrowth)
+        charMask.reserveCapacity(nextGrowth)
     }
 
     /// 배열이 차지하는 대략의 바이트 수.

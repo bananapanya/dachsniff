@@ -62,6 +62,7 @@ public struct IndexExclusions: Equatable {
 
     /// `path`가 제외 폴더의 안(자신은 빼고)에 있는지. 제외 폴더 안에 루트가 있으면 그 루트 아래는 제외가 아니다.
     func coversContents(_ path: String, roots: [String]) -> Bool {
+        guard !paths.isEmpty else { return false }
         var ancestor = CanonicalPath.parent(of: path)
         while let current = ancestor, current != "/" {
             if paths.contains(current) {

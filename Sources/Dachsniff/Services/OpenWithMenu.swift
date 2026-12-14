@@ -76,9 +76,12 @@ final class OpenWithMenu: NSMenu, NSMenuDelegate {
 
     private func open(with appURL: URL) {
         let onError = onError
+        let urls = self.urls
         NSWorkspace.shared.open(urls, withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-            guard let error else { return }
-            DispatchQueue.main.async { onError(error) }
+            DispatchQueue.main.async {
+                if let error { onError(error) }
+                else { for url in urls { BrowserLibrary.shared.remember(url, as: .files) } }
+            }
         }
     }
 

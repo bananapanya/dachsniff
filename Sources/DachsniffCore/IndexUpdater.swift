@@ -142,8 +142,13 @@ public final class IndexUpdater {
             !blocked.covers(path) && !rescanRoots.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
                 && !lost.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
         }
-        applyRenames(&changes, outcome: &outcome)
-        applyItemChanges(changes, outcome: &outcome)
+        if changes.count == 1, directoryRescanThreshold > 1, let path = changes.keys.first {
+            upsert(path, outcome: &outcome)
+        } else if !changes.isEmpty {
+            applyRenames(&changes, outcome: &outcome)
+            applyItemChanges(changes, outcome: &outcome)
+        }
+        if rescanRoots.isEmpty { return outcome }
         // 루트나 큰 하위 트리를 다시 훑으라면(FSEvents가 그 사이 변경을 합쳐 버린 경우) 한 폴더씩 맞추는 것보다
         // 병렬로 다시 색인하는 편이 몇 배 빠르다(실제 디스크: `/` 전체를 맞추기 몇 분 대 다시 색인 35초).
         // 떼어 낼 수 있는 루트 쪽은 그 루트만 다시 색인하게 넘긴다.
@@ -179,7 +184,7 @@ public final class IndexUpdater {
                   let newParentPath = CanonicalPath.parent(of: newPath) else { continue }
             if attributes.kind.contains(.directory), exclusions.excludesDirectory(path: newPath) { continue }
             let newName = Array(CanonicalPath.lastComponent(of: newPath).utf8)
-            let moved: Bool = index.write { store in
+            let moved: Bool = index.writeIfChanged { store, changed in
                 guard let id = store.lookup(path: oldPath), !store.entryFlags(id).contains(.root),
                       store.lookup(path: newPath) == nil,
                       let newParent = store.lookup(path: newParentPath),
@@ -188,6 +193,7 @@ public final class IndexUpdater {
                 }
                 newName.withUnsafeBufferPointer { store.move(id, to: newParent, name: $0) }
                 store.setAttributes(id, attributes)
+                changed = true
                 return true
             }
             guard moved else { continue }
@@ -231,7 +237,7 @@ public final class IndexUpdater {
             attributes = found
         case .missing:
             outcome.appliedPaths += 1
-            index.write { store in
+            index.writeIfChanged { store, changed in
                 guard let id = store.lookup(path: path) else { return }
                 if store.entryFlags(id).contains(.root) {
                     if detachableRoots.contains(path) {
@@ -241,6 +247,7 @@ public final class IndexUpdater {
                     }
                 } else {
                     store.removeSubtree(id)
+                    changed = true
                 }
             }
             return
@@ -249,21 +256,23 @@ public final class IndexUpdater {
         let isDirectory = attributes.kind.contains(.directory)
         if isDirectory, exclusions.excludesDirectory(path: path) { return }
         guard let parentPath = CanonicalPath.parent(of: path) else { return }
-        var listing = DirectoryListing()
-        listing.append(
-            name: CanonicalPath.lastComponent(of: path), kind: attributes.kind,
-            size: attributes.size, allocated: attributes.allocated, modified: attributes.modified
-        )
-        let newDirectory: IndexStore.ID? = index.write { store in
+        let newDirectory: IndexStore.ID? = index.writeIfChanged { store, changed in
             if let id = store.lookup(path: path) {
                 if store.entryFlags(id).contains(.directory) == isDirectory {
-                    store.setAttributes(id, attributes)
+                    changed = store.setAttributes(id, attributes)
                     return nil
                 }
                 store.removeSubtree(id)
+                changed = true
             }
+            var listing = DirectoryListing()
+            listing.append(
+                name: CanonicalPath.lastComponent(of: path), kind: attributes.kind,
+                size: attributes.size, allocated: attributes.allocated, modified: attributes.modified
+            )
             guard let parent = store.lookup(path: parentPath), store.entryFlags(parent).contains(.directory),
                   let id = store.insert(listing, parent: parent).first else { return nil }
+            changed = true
             return isDirectory ? id : nil
         }
         if let newDirectory {

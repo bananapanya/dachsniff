@@ -53,7 +53,9 @@ final class SearchSettingsBinding: SearchSettingsControlling {
         observation = index.observeStatus { [weak self] _ in self?.onIndexStatusChange?() }
     }
 
-    var indexStatusText: String { IndexStatusText.describe(index.status) }
+    var indexStatusText: String {
+        index.isStarted ? IndexStatusText.describe(index.status) : "대기 중 · 퀵서치를 열면 시작"
+    }
     var indexedVolumesText: String? {
         IndexStatusText.indexedVolumes(index.status, name: index.volumeDisplayName(forPath:))
     }
