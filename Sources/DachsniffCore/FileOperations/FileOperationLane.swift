@@ -69,7 +69,7 @@ final class FileOperationTask {
     }
 
     var snapshot: FileOperationSnapshot {
-        FileOperationSnapshot(id: id, operation: operation, state: state, progress: progress)
+        FileOperationSnapshot(id: id, operation: operation, state: state, progress: progress, hasStarted: hasStarted)
     }
 }
 

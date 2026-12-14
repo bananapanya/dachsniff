@@ -24,6 +24,8 @@ final class OperationProgressWindowController: NSObject, NSWindowDelegate {
         panel = Self.makePanel(content: listView)
         super.init()
         panel.delegate = self
+        listView.onPauseTransfers = { [weak self] in self?.queue.pauseTransfers() }
+        listView.onResumeTransfers = { [weak self] in self?.queue.resumeTransfers() }
         listView.onCancel = { [weak self] id in
             guard let id = id.base as? FileOperationID else { return }
             self?.queue.cancel(id)
@@ -62,7 +64,7 @@ final class OperationProgressWindowController: NSObject, NSWindowDelegate {
             estimator.record(snapshot.progress, state: snapshot.state, at: now)
             current[snapshot.id] = estimator
             let remaining = snapshot.state == .running ? estimator.remaining(for: snapshot.progress) : nil
-            return OperationRowModel(snapshot: snapshot, remainingSeconds: remaining)
+            return OperationRowModel(snapshot: snapshot, remainingSeconds: remaining, bytesPerSecond: estimator.bytesPerSecond)
         }
         estimators = current
         apply(rows: rows)

@@ -29,7 +29,7 @@ final class FileListViewController: NSViewController, PaneContentView {
     var rows = SectionedRows()
     var expandedContents: [URL: [FileItem]] = [:]
     var expandedSizePaths: [URL: String] = [:]
-    var childRequests: [URL: UUID] = [:]
+    var childRequests: [URL: SearchCancellation] = [:]
     var restorationAttempts: Set<URL> = []
     var folderSizeTable: (() -> FolderSizeTable?)?
     var onTreeChange: (() -> Void)?
@@ -61,7 +61,10 @@ final class FileListViewController: NSViewController, PaneContentView {
         fatalError("init(coder:) is not supported")
     }
 
-    deinit { sizeRequest?.task.cancel() }
+    deinit {
+        sizeRequest?.task.cancel()
+        childRequests.values.forEach { $0.cancel() }
+    }
 
     // MARK: - 조회
 

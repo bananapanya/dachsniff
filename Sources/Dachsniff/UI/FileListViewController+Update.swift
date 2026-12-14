@@ -26,6 +26,7 @@ extension FileListViewController {
         guard keepingState else {
             expandedContents.removeAll()
             expandedSizePaths.removeAll()
+            childRequests.values.forEach { $0.cancel() }
             childRequests.removeAll()
             restorationAttempts.removeAll()
             deferredTreeRefresh = false

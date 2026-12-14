@@ -126,6 +126,11 @@ extension DebugSystemScenario {
                 done()
             }),
             ("다중 태그 편집과 변경 알림", { done in self.checkBatchTags(done) }),
+            ("대용량 폴더와 전송 대기열", { done in
+                self.checkScrollMemory()
+                self.checkTransfers()
+                self.checkThumbnails(done)
+            }),
             ("꺼내기(가로챔) → 해제 알림 → 볼륨을 보던 탭은 홈으로", { done in self.eject(done) }),
         ]
     }

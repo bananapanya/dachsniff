@@ -50,6 +50,7 @@ public struct FileOperationSnapshot: Equatable {
     public let operation: FileOperation
     public var state: State
     public var progress: FileOperationProgress
+    public var hasStarted = true
 
     public var title: String { operation.progressTitle }
 }

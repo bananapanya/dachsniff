@@ -20,6 +20,17 @@ import DachsniffCore
 // 폴더를 여는 길은 색인 잠금을 기다리지 않는다: 색인을 고치는 중이면 목록을 크기 없이 먼저 보이고 곧바로 다시 채운다.
 
 extension BrowserViewController {
+    /// 검색 결과와 컬럼은 별도 목록을 갖는다. 이전 폴더의 전체 배열과 크기 조회를 붙들지 않는다.
+    func discardFolderListing() {
+        loadGeneration += 1
+        folderLoad?.cancel()
+        folderLoad = nil
+        isLoadingFolder = false
+        shownFolder = nil
+        displayedSizePath = nil
+        statusBar.folderBytes = nil
+    }
+
     /// 목록을 백그라운드에서 읽는다. 읽는 동안 위치가 바뀌면 결과를 버린다.
     func loadFolder() {
         let url = history.current
@@ -29,13 +40,18 @@ extension BrowserViewController {
 
         loadGeneration += 1
         let generation = loadGeneration
+        folderLoad?.cancel()
+        let token = SearchCancellation()
+        folderLoad = token
         isLoadingFolder = true
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let loaded = Result { try loader.load(url, includeHidden: includeHidden) }
+            let loaded = Result { try loader.load(url, includeHidden: includeHidden, isCancelled: { token.isCancelled }) }
                 .map { Self.fillingFolderSizes($0, in: url, from: sizes, waiting: false) }
+            guard !token.isCancelled else { return }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
+                self.folderLoad = nil
                 self.isLoadingFolder = false
                 self.displayedSizePath = (try? loaded.get())?.path
                 self.statusBar.folderBytes = (try? loaded.get())?.folderBytes

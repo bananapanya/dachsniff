@@ -69,12 +69,16 @@ public final class FileOperationQueue {
         )
         let id = task.id
         context.onProgress = { [weak self] progress in
-            self?.mutate(id) { $0.progress = progress }
+            self?.mutate(id) { task in
+                task.progress = task.state == .paused ? task.context.currentProgress : progress
+            }
         }
         context.onStateChange = { [weak self] state in
             self?.mutate(id) { task in
                 // 취소 중이라는 표시는 끝날 때까지 유지한다.
-                if task.state != .cancelling { task.state = state }
+                guard task.state != .cancelling else { return }
+                if state == .running && task.state == .paused { return }
+                task.state = state
             }
         }
         lock.lock()
@@ -133,13 +137,33 @@ public final class FileOperationQueue {
         return unfinishedCount > 0
     }
 
-    /// 도는 작업만 멈출 수 있다. 다음 항목(큰 파일이면 다음 조각)에서 멈춘다.
-    public func pause(_ id: FileOperationID) {
-        runningTask(id)?.context.setPaused(true)
-    }
+    /// 대기 중인 전송은 작업 스레드를 점유하지 않는다. 실행 중이면 다음 조각에서 멈춘다.
+    public func pause(_ id: FileOperationID) { setPaused(true, id: id) }
+    public func resume(_ id: FileOperationID) { setPaused(false, id: id) }
 
-    public func resume(_ id: FileOperationID) {
-        runningTask(id)?.context.setPaused(false)
+    /// 현재 복사·복제·이동 작업만 함께 제어한다. 나중에 추가되는 작업에는 적용하지 않는다.
+    public func pauseTransfers() { setPaused(true, id: nil) }
+    public func resumeTransfers() { setPaused(false, id: nil) }
+
+    private func setPaused(_ value: Bool, id: FileOperationID?) {
+        lock.lock()
+        for task in tasks {
+            if let id {
+                guard task.id == id else { continue }
+            } else if !task.operation.isTransfer { continue }
+            if task.hasStarted {
+                guard task.state == (value ? .running : .paused),
+                      let progress = task.context.setPaused(value) else { continue }
+                task.progress = progress
+                task.state = value ? .paused : .running
+            } else if task.operation.isTransfer {
+                task.state = value ? .paused : .pending
+            }
+        }
+        let ready = value ? [] : takeStartableTasks()
+        lock.unlock()
+        ready.forEach(start)
+        schedulePublish()
     }
 
     // MARK: - 관찰
@@ -161,55 +185,14 @@ public final class FileOperationQueue {
         completionObservers.add(handler)
     }
 
-    // MARK: - 실행 취소
-
-    /// 마지막 작업을 되돌린다. 되돌릴 것이 없으면 nil. 결과는 실행 복귀 목록에 들어간다.
-    @discardableResult
-    public func undo(
-        options: FileOperationOptions = FileOperationOptions(),
-        completion: ((FileOperationResult) -> Void)? = nil
-    ) -> FileOperationID? {
-        guard let record = undoStack.popUndo() else { return nil }
-        return revert(record, options: options, completion: completion) { [undoStack] result in
-            if let remaining = result.unreverted { undoStack.pushUndo(remaining) }
-            undoStack.pushRedo(result.record)
-        }
-    }
-
-    /// 마지막으로 되돌린 작업을 다시 한다. 결과는 실행 취소 목록에 들어간다(복귀 목록은 유지).
-    @discardableResult
-    public func redo(
-        options: FileOperationOptions = FileOperationOptions(),
-        completion: ((FileOperationResult) -> Void)? = nil
-    ) -> FileOperationID? {
-        guard let record = undoStack.popRedo() else { return nil }
-        return revert(record, options: options, completion: completion) { [undoStack] result in
-            if let remaining = result.unreverted { undoStack.pushRedo(remaining) }
-            undoStack.pushUndo(result.record)
-        }
-    }
-
-    private func revert(
-        _ record: FileOperationRecord,
-        options: FileOperationOptions,
-        completion: ((FileOperationResult) -> Void)?,
-        register: @escaping (FileOperationResult) -> Void
-    ) -> FileOperationID {
-        var options = options
-        options.registersUndo = false
-        return add(.revert(record), options: options) { result in
-            register(result)
-            completion?(result)
-        }
-    }
-
     // MARK: - 실행
 
-    /// 잠금 아래에서 부른다. 시작할 수 있는 작업을 고르고 시작 표시를 한다.
+    /// 잠금 아래에서 부른다. 시작 전 정지는 건너뛰고 복사 도중의 정지는 임시 파일과 실행 순서를 유지한다.
     private func takeStartableTasks() -> [FileOperationTask] {
         var busy = Set(tasks.filter(\.hasStarted).map(\.lane))
         var ready: [FileOperationTask] = []
         for task in tasks where !task.hasStarted {
+            if task.state == .paused { continue }
             if task.lane != .immediate {
                 guard !busy.contains(task.lane) else { continue }
                 busy.insert(task.lane)
@@ -249,12 +232,6 @@ public final class FileOperationQueue {
         unfinishedCount -= 1
         lock.unlock()
         schedulePublish()
-    }
-
-    private func runningTask(_ id: FileOperationID) -> FileOperationTask? {
-        lock.lock()
-        defer { lock.unlock() }
-        return tasks.first { $0.id == id && $0.hasStarted }
     }
 
     private func mutate(_ id: FileOperationID, _ change: (FileOperationTask) -> Void) {

@@ -15,8 +15,16 @@ final class ItemDecorationController {
     /// 장식이 바뀐 항목의 키(`ItemListDiff.key`).
     var onUpdate: ((Set<String>) -> Void)?
 
-    private var cache: [String: ItemDecoration] = [:]
-    private var urls: [String: URL] = [:]
+    private final class Entry {
+        let url: URL
+        var decoration: ItemDecoration?
+        init(_ url: URL) { self.url = url }
+    }
+
+    private let limit = 1_024
+    private lazy var cache = LRUCache<String, Entry>(countLimit: limit)
+    var retainedCount: Int { cache.count }
+    var waitingCount: Int { queue.waitingCount }
     private var queue = DecorationRequestQueue<String>(batchSize: 64)
     private var flushScheduled = false
     private var loading: BlockOperation?
@@ -38,6 +46,14 @@ final class ItemDecorationController {
                 self?.invalidate(changed)
             })
         }
+        observations.append(CachePressure.shared.observers.add { [weak self] critical in
+            self?.trim(toCount: critical ? 128 : 512)
+        })
+    }
+
+    private func trim(toCount count: Int) {
+        cache.trim(toCount: count)
+        queue.retainWaiting { cache.peek($0) != nil }
     }
 
     deinit { loading?.cancel() }
@@ -47,16 +63,17 @@ final class ItemDecorationController {
     /// 아는 장식. 모르면 nil을 돌려주고 읽기를 예약한다.
     func decoration(for url: URL) -> ItemDecoration? {
         let key = ItemListDiff.key(for: url)
-        if let known = cache[key] { return known }
-        urls[key] = url
-        queue.request([key])
+        if let entry = cache.value(for: key) { return entry.decoration }
+        cache.insert(Entry(url), for: key)
+        queue.invalidate([key])
+        if queue.waitingCount > limit + 256 { trim(toCount: limit) }
         scheduleFlush()
         return nil
     }
 
     /// 읽어 둔 장식만(예약하지 않는다). 메뉴처럼 바로 답해야 하는 곳에서 쓴다.
     func cachedDecoration(for url: URL) -> ItemDecoration? {
-        cache[ItemListDiff.key(for: url)]
+        cache.value(for: ItemListDiff.key(for: url))?.decoration
     }
 
     /// 갱신 대기 중인 항목이 하나라도 있으면 메뉴가 최신 태그를 따로 읽도록 한다.
@@ -64,7 +81,7 @@ final class ItemDecorationController {
         var tags: [[FinderTag]] = []
         for url in targets {
             let key = ItemListDiff.key(for: url)
-            guard let decoration = cache[key], !queue.isPending(key) else { return nil }
+            guard let decoration = cache.value(for: key)?.decoration, !queue.isPending(key) else { return nil }
             tags.append(decoration.tags)
         }
         return TagSelection(tags)
@@ -80,9 +97,9 @@ final class ItemDecorationController {
         var missing: [String: URL] = [:]
         for url in targets {
             let key = ItemListDiff.key(for: url)
-            if queue.isPending(key) {
+            if queue.isPending(key), cache.value(for: key) != nil {
                 pending.insert(key)
-            } else if let cloud = cache[key]?.cloud {
+            } else if let cloud = cache.value(for: key)?.decoration?.cloud {
                 if cloud.canDownload { download = cloud }
                 if cloud.canEvict { evict = cloud }
                 if let download, let evict { return [download, evict] }
@@ -95,8 +112,9 @@ final class ItemDecorationController {
             cloudMenu = (pending, whenReady)
         }
         if !missing.isEmpty {
-            urls.merge(missing) { _, new in new }
-            queue.request(Array(missing.keys))
+            for (key, url) in missing { cache.insert(Entry(url), for: key) }
+            queue.invalidate(Array(missing.keys))
+            if queue.waitingCount > limit + 256 { trim(toCount: limit) }
             scheduleFlush()
         }
         return [download, evict].compactMap { $0 }
@@ -109,12 +127,10 @@ final class ItemDecorationController {
     /// 이 항목들을 다시 읽는다(태그·속성이 바뀌었거나 실시간 갱신이 알린 이름).
     func invalidate(_ changed: [URL]) {
         // 알림은 모든 탭에 온다. 아직 보지 않은 항목은 화면에 나타날 때 처음 읽는다.
-        guard !changed.isEmpty, !urls.isEmpty else { return }
+        guard !changed.isEmpty, cache.count > 0 else { return }
         let keys = changed.compactMap { url -> String? in
             let key = ItemListDiff.key(for: url)
-            guard urls[key] != nil else { return nil }
-            urls[key] = url
-            return key
+            return cache.peek(key) == nil ? nil : key
         }
         guard !keys.isEmpty else { return }
         queue.invalidate(keys)
@@ -125,8 +141,8 @@ final class ItemDecorationController {
     /// `folder`가 nil이면 읽어 둔 것 전부.
     func invalidateAll(in folder: URL? = nil) {
         let prefix = folder.map { ItemListDiff.key(for: $0) }
-        let keys = urls.keys.filter { key in
-            guard let prefix, let url = urls[key] else { return prefix == nil }
+        let keys = cache.keys.filter { key in
+            guard let prefix, let url = cache.peek(key)?.url else { return prefix == nil }
             return ItemListDiff.key(for: url.deletingLastPathComponent()) == prefix
         }
         queue.invalidate(Array(keys))
@@ -139,7 +155,6 @@ final class ItemDecorationController {
         loading = nil
         cloudMenu = nil
         cache.removeAll()
-        urls.removeAll()
         // 이전 폴더에서 읽던 키도 잊어야 바로 뒤로 갔을 때 같은 항목을 다시 예약할 수 있다.
         queue = DecorationRequestQueue(batchSize: queue.batchSize)
     }
@@ -157,9 +172,10 @@ final class ItemDecorationController {
 
     private func loadNextBatch() {
         guard loading == nil else { return }
+        if queue.waitingCount > limit { queue.retainWaiting { cache.peek($0) != nil } }
         let keys = queue.nextBatch()
         guard !keys.isEmpty else { return }
-        let requested = keys.compactMap { key in urls[key].map { (key, $0) } }
+        let requested = keys.compactMap { key in cache.peek(key).map { (key, $0.url) } }
         let operation = BlockOperation()
         loading = operation
         operation.addExecutionBlock { [weak self, weak operation] in
@@ -179,13 +195,13 @@ final class ItemDecorationController {
         var changed = Set<String>()
         var menuStates = [CloudSyncInfo]()
         for (key, url) in requested where !queue.isPending(key) {
-            guard var decoration = loaded[url] else { continue }
+            guard let entry = cache.peek(key), var decoration = loaded[url] else { continue }
             if let cloud = Self.cloudOverride?(url) {
                 decoration = ItemDecoration(tags: decoration.tags, cloud: cloud)
             }
             // 처음 읽은 항목이 장식 없음이면 칸은 이미 빈 채로 그려져 있다.
-            if (cache[key] ?? .empty) != decoration { changed.insert(key) }
-            cache[key] = decoration
+            if (entry.decoration ?? .empty) != decoration { changed.insert(key) }
+            entry.decoration = decoration
             if cloudMenu?.keys.remove(key) != nil { menuStates.append(decoration.cloud) }
         }
         if !menuStates.isEmpty { cloudMenu?.ready(menuStates) }

@@ -28,6 +28,7 @@ final class PreviewPaneViewController: NSViewController {
     private let formatter = FileDetailsFormatter()
 
     private var generation = 0
+    private var thumbnailRequest: ThumbnailRequest?
     private(set) var shownURLs: [URL] = []
 
     /// Quick Look 보기를 만든 적이 있는지. 지연 생성 속성을 정리할 때 새로 만들지 않기 위해 둔다.
@@ -45,6 +46,7 @@ final class PreviewPaneViewController: NSViewController {
     func show(_ items: [FileItem], folder: URL) {
         _ = view
         generation += 1
+        thumbnailRequest = nil
         clearInfo()
         shownURLs = items.isEmpty ? [folder] : items.map(\.url)
         if items.count > 1 {
@@ -150,7 +152,7 @@ final class PreviewPaneViewController: NSViewController {
         subtitleLabel.stringValue = formatter.subtitle(info)
         if !info.isDirectory || info.isPackage {
             if details.pixelSize != nil {
-                showThumbnail(info.url)
+                showThumbnail(info)
             } else {
                 showQuickLook(info.url)
             }
@@ -159,12 +161,14 @@ final class PreviewPaneViewController: NSViewController {
     }
 
     /// 그림은 Quick Look 보기 대신 큰 썸네일을 쓴다(더 빨리 뜨고, 확대·재생할 것이 없다).
-    private func showThumbnail(_ url: URL) {
+    private func showThumbnail(_ info: FileInfo) {
         let current = generation
         let side = max(previewArea.bounds.width, Self.preferredWidth) * 1.5
         let scale = view.window?.backingScaleFactor ?? 2
-        FilePreviewImages.provider(url, CGSize(width: side, height: side), scale) { [weak self] image in
-            guard let self, self.generation == current, let image else { return }
+        let item = FileItem(url: info.url, name: info.fileName, isDirectory: info.isDirectory,
+                            isPackage: info.isPackage, size: info.size, modifiedAt: info.modifiedAt, createdAt: info.createdAt)
+        thumbnailRequest = FilePreviewImages.request(item, side: side, scale: scale) { [weak self] image in
+            guard let self, self.generation == current else { return }
             self.imageView.image = image
         }
     }

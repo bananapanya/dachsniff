@@ -59,6 +59,13 @@ public struct RemainingTimeEstimator {
         lastCompleted = measured.completed
     }
 
+    /// 일시 정지·확인 대기 중이나 표본이 모이기 전에는 전송 속도를 표시하지 않는다.
+    public var bytesPerSecond: Int64? {
+        guard unit == .bytes, lastDate != nil, observed >= warmUp, let rate,
+              rate >= 1, rate < Double(Int64.max) else { return nil }
+        return Int64(rate.rounded())
+    }
+
     /// 남은 시간(초). 아직 모르면 nil.
     public func remaining(for progress: FileOperationProgress) -> TimeInterval? {
         guard let measured = Self.measure(progress), measured.unit == unit,

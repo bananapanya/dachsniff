@@ -19,6 +19,12 @@ public struct DecorationRequestQueue<Key: Hashable> {
     public var isIdle: Bool { waiting.isEmpty && inFlight.isEmpty }
     public var waitingCount: Int { waiting.count }
 
+    /// 화면에서 멀어져 캐시에서도 빠진 항목은 디스크를 읽기 전에 예약에서 뺀다.
+    public mutating func retainWaiting(where keep: (Key) -> Bool) {
+        waiting = ArraySlice(waiting.filter(keep))
+        waitingSet = Set(waiting)
+    }
+
     public func isPending(_ key: Key) -> Bool {
         waitingSet.contains(key) || inFlight.contains(key)
     }

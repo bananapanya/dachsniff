@@ -159,6 +159,7 @@ extension BrowserViewController {
     /// 컬럼을 현재 폴더에 맞춘다. 이미 그 폴더까지 보이면 그 컬럼만 다시 읽는다(선택 유지).
     func reloadColumns() {
         guard let columns = columnView else { return }
+        discardFolderListing()
         let url = currentURL
         if columns.columnDirectories.last.map({ ColumnChain.isSame($0, url) }) == true {
             columns.reloadColumn(url)

@@ -50,6 +50,9 @@ final class BrowserViewController: NSViewController {
     var history: NavigationHistory
     var pendingPosition: NavigationHistory.Position?
     var loadGeneration = 0
+    var folderLoad: SearchCancellation?
+
+    deinit { folderLoad?.cancel() }
     /// 폴더 전체를 읽는 중인지. 그동안 온 실시간 변경은 다시 읽기로 처리한다.
     var isLoadingFolder = false
     var observations: [Any] = []

@@ -30,6 +30,7 @@ final class FileOperationContext {
     private let condition = NSCondition()
     private var cancelled = false
     private var paused = false
+    private var asking = false
     private var progress = FileOperationProgress()
     private var lastPublished = Date.distantPast
     private var memory = ConflictMemory()
@@ -78,22 +79,27 @@ final class FileOperationContext {
         onStateChange?(.cancelling)
     }
 
-    func setPaused(_ value: Bool) {
+    /// 큐의 잠금 아래에서 호출한다. 큐로 콜백하지 않고 현재 진행률을 함께 반환한다.
+    func setPaused(_ value: Bool) -> FileOperationProgress? {
         condition.lock()
-        guard !cancelled, paused != value else {
-            condition.unlock()
-            return
-        }
+        defer { condition.unlock() }
+        guard !cancelled, !asking, paused != value else { return nil }
         paused = value
-        condition.broadcast()
-        condition.unlock()
-        onStateChange?(value ? .paused : .running)
+        if !value { condition.broadcast() }
+        return progress
     }
 
     /// 항목 사이와 복사 조각 사이에서 부른다. 일시 정지 중이면 기다리고, 취소됐으면 던진다.
     func checkpoint() throws {
         condition.lock()
         defer { condition.unlock() }
+        if paused, !cancelled {
+            // 마지막 조각이 0.1초 알림 간격 안에 들어가도 실제 멈춘 위치를 보여 준다.
+            let snapshot = progress
+            condition.unlock()
+            onProgress?(snapshot)
+            condition.lock()
+        }
         while paused, !cancelled {
             condition.wait()
         }
@@ -121,8 +127,10 @@ final class FileOperationContext {
     }
 
     private func ask(_ present: @escaping (@escaping (Answer) -> Void) -> Void) throws -> Answer {
-        try checkpoint()
         condition.lock()
+        while paused && !cancelled { condition.wait() }
+        guard !cancelled else { condition.unlock(); throw FileOperationCancelled() }
+        asking = true
         questionToken += 1
         let token = questionToken
         pendingAnswer = nil
@@ -150,11 +158,11 @@ final class FileOperationContext {
         pendingAnswer = nil
         questionToken += 1
         let wasCancelled = cancelled
-        let isPaused = paused
+        asking = false
         condition.unlock()
 
         guard let answer, !wasCancelled else { throw FileOperationCancelled() }
-        onStateChange?(isPaused ? .paused : .running)
+        onStateChange?(.running)
         return answer
     }
 

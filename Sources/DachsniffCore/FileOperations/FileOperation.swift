@@ -28,6 +28,13 @@ public enum FileOperation: Equatable {
     /// 실행 취소·복귀. 기록의 효과를 거꾸로 되돌린다. 보통은 `FileOperationQueue.undo()`가 만든다.
     case revert(FileOperationRecord)
 
+    var isTransfer: Bool {
+        switch self {
+        case .copy, .move, .duplicate: return true
+        default: return false
+        }
+    }
+
     var revertRecord: FileOperationRecord? {
         if case .revert(let record) = self { return record }
         return nil

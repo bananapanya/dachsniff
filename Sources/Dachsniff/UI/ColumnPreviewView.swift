@@ -8,6 +8,7 @@ final class ColumnPreviewView: NSView {
     let item: FileItem
     private let imageView = NSImageView()
     private var hasThumbnail = false
+    private var request: ThumbnailRequest?
     private let nameLabel = NSTextField(wrappingLabelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
     private let infoStack = NSStackView()
@@ -85,8 +86,8 @@ final class ColumnPreviewView: NSView {
     private func load() {
         let side = Self.imageSide
         let scale = NSScreen.main?.backingScaleFactor ?? 2
-        FilePreviewImages.provider(item.url, CGSize(width: side, height: side), scale) { [weak self] image in
-            guard let self, let image else { return }
+        request = FilePreviewImages.request(item, side: side, scale: scale) { [weak self] image in
+            guard let self else { return }
             self.hasThumbnail = true
             self.imageView.image = image
         }

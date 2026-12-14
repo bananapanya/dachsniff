@@ -55,7 +55,7 @@ extension FileListViewController {
     func toggleTree(_ item: FileItem) {
         guard canExpand(item), !interactions.isRenaming, row(of: item.url) != nil else { return }
         if expandedContents.removeValue(forKey: item.url) != nil {
-            childRequests[item.url] = nil
+            childRequests.removeValue(forKey: item.url)?.cancel()
             expandedSizePaths[item.url] = nil
             redrawTree()
         } else {
@@ -69,15 +69,16 @@ extension FileListViewController {
     @discardableResult
     func reloadChild(_ folder: URL) -> Bool {
         guard !showsItemLocations, let url = expandedContents.keys.first(where: { ItemListDiff.key(for: $0) == ItemListDiff.key(for: folder) }) else { return false }
-        let request = UUID()
-        childRequests[url] = request
+        let request = SearchCancellation()
+        childRequests.updateValue(request, forKey: url)?.cancel()
         let sizes = folderSizeTable?()
         let hidden = BrowserSettings().showHiddenFiles
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let loaded = Result { try DirectoryLoader().load(url, includeHidden: hidden) }
+            let loaded = Result { try DirectoryLoader().load(url, includeHidden: hidden) { request.isCancelled } }
                 .map { BrowserViewController.fillingFolderSizes($0, in: url, from: sizes, waiting: false) }
+            guard !request.isCancelled else { return }
             DispatchQueue.main.async {
-                guard let self, self.childRequests[url] == request else { return }
+                guard let self, self.childRequests[url] === request else { return }
                 self.childRequests[url] = nil
                 switch loaded {
                 case .success(let filled):
@@ -137,7 +138,7 @@ extension FileListViewController {
             if let row = visible.row(of: url), let item = visible.item(at: row), canExpand(item) { continue }
             expandedSizePaths[url] = nil
             expandedContents[url] = nil
-            childRequests[url] = nil
+            childRequests.removeValue(forKey: url)?.cancel()
         }
     }
 

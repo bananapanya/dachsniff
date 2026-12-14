@@ -8,7 +8,7 @@ enum FilePreflight {
     }
 
     /// 항목 자신과 그 안의 모든 항목. 심볼릭 링크는 따라가지 않는다. 바이트는 일반 파일의 논리 크기 합.
-    static func measure(_ url: URL, isCancelled: () -> Bool = { false }) -> Totals {
+    static func measure(_ url: URL, checkpoint: () throws -> Void) throws -> Totals {
         var totals = Totals(items: 1, bytes: FileSystemPrimitives.fileSize(url))
         guard FileSystemPrimitives.isDirectory(url) else { return totals }
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
@@ -19,14 +19,21 @@ enum FilePreflight {
             errorHandler: { _, _ in true }
         ) else { return totals }
 
-        for case let child as URL in enumerator {
-            totals.items += 1
-            if let values = try? child.resourceValues(forKeys: Set(keys)), values.isRegularFile == true {
-                totals.bytes = adding(totals.bytes, Int64(values.fileSize ?? 0))
+        let requested = Set(keys)
+        while true {
+            try checkpoint()
+            let finished = autoreleasepool {
+                for _ in 0..<128 {
+                    guard let child = enumerator.nextObject() as? URL else { return true }
+                    totals.items += 1
+                    if let values = try? child.resourceValues(forKeys: requested), values.isRegularFile == true {
+                        totals.bytes = adding(totals.bytes, Int64(values.fileSize ?? 0))
+                    }
+                }
+                return false
             }
-            if totals.items % 512 == 0, isCancelled() { break }
+            if finished { return totals }
         }
-        return totals
     }
 
     static func prepare(_ operation: FileOperation, context: FileOperationContext) throws {
@@ -44,7 +51,7 @@ enum FilePreflight {
                 for child in children { try include(child, in: folder, moving: moving) }
                 return
             }
-            let part = measure(url) { context.isCancelled }
+            let part = try measure(url, checkpoint: context.checkpoint)
             totals.items += part.items
             totals.bytes = adding(totals.bytes, part.bytes)
             guard part.bytes > 0, let device = FileSystemPrimitives.device(folder) else { return }

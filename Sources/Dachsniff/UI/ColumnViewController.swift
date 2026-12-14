@@ -96,8 +96,12 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     static let maxColumnWidth: CGFloat = 640
 
     /// - Parameter loader: 폴더를 읽는 함수. 백그라운드 스레드에서 불린다.
-    init(loader: @escaping BrowserColumn.Loader = { try DirectoryLoader().load($0, includeHidden: $1) },
-         interactions: FileItemInteractions? = nil) {
+    init(
+        loader: @escaping BrowserColumn.Loader = { url, hidden, token in
+            try DirectoryLoader().load(url, includeHidden: hidden) { token.isCancelled }
+        },
+        interactions: FileItemInteractions? = nil
+    ) {
         self.loader = loader
         self.interactions = interactions ?? FileItemInteractions()
         super.init(nibName: nil, bundle: nil)

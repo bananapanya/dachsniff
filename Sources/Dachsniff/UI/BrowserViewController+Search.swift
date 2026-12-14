@@ -192,6 +192,7 @@ extension BrowserViewController {
             rememberPosition()
             pendingPosition = nil
             search.savedSelection = activeView.selectedItems.map(\.url)
+            discardFolderListing()
             interactions.folderURL = nil      // 빈 곳에 놓기를 끈다.
             activeView.showsItemLocations = true
         }

@@ -4,6 +4,10 @@ import DachsniffCore
 // MARK: - NSTableViewDataSource, NSTableViewDelegate
 
 extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
+    static func rowHeight(for font: NSFont) -> CGFloat {
+        max(20, ceil(font.pointSize) + 8)
+    }
+
     func numberOfRows(in tableView: NSTableView) -> Int {
         items.count
     }
