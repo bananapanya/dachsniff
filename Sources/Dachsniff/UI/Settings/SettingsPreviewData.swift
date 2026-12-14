@@ -18,7 +18,7 @@ enum SettingsPreviewData {
     final class FakeUpdates: UpdateControlling {
         var isAutomatic = true
         var problem: String?
-        var canCheck = true
+        var buttonTitle = "지금 확인"
         var statusText = "지금 버전 0.3.0"
         var onChange: (() -> Void)?
         func checkNow() {}

@@ -1,132 +1,202 @@
 import AppKit
 import DachsniffCore
 
-/// 자동 업데이트. 앱에 하나만 두고 메인 스레드에서만 쓴다.
-///
-/// 하루에 한 번 새 릴리스를 확인해, 있으면 백그라운드에서 내려받고 서명을 확인해 둔다(`UpdateInstaller`).
-/// 준비되면 한 번 알린다. "지금 다시 열기"면 바로, 아니면 다음에 앱을 종료할 때 설치한다.
-/// 자동 확인의 실패는 알리지 않는다(다음 날 다시 한다). 메뉴나 설정에서 직접 확인했을 때만 결과를 모두 알린다.
+/// 자동 확인 중 직접 확인을 눌러도 같은 요청의 진행 상황과 결과를 보여 준다.
+/// 상태는 메인 스레드에서 바꾸고 다운로드와 압축 해제, 검증은 백그라운드에서 한다.
 final class UpdateService: UpdateControlling {
     enum State: Equatable {
         case idle
         case checking
-        case downloading(version: String)
+        case downloading(String)
+        case verifying(String)
+        case current(String)
+        case newerInstalled(String)
+        case requiresSystem(version: String, minimum: String)
+        case manual(String)
         case ready(PreparedUpdate)
+        case failed(String)
+
+        var isWorking: Bool {
+            switch self {
+            case .checking, .downloading, .verifying: return true
+            default: return false
+            }
+        }
     }
 
     private enum Key {
         static let automatic = "automaticUpdates"
-        static let lastCheck = "lastUpdateCheck"
+        static let installFailure = "updateInstallFailure"
     }
 
     private(set) var state = State.idle {
-        didSet { if state != oldValue { onChange?() } }
+        didSet {
+            if state != oldValue {
+                onChange?()
+                refreshPanel()
+            }
+        }
     }
-    /// 설정 창이 상태 문구를 갱신하려고 쓴다.
     var onChange: (() -> Void)?
-    /// 파일 작업이 진행 중인지. 작업 중에는 다시 열지 않는다.
     var isBusy: () -> Bool = { false }
 
     private let defaults: UserDefaults
+    let schedule: UpdateSchedule
     private let client = UpdateClient(feed: UpdateClient.releaseFeed)
     private let installer = UpdateEnvironment.installer
     private var timer: Timer?
-    private var activationObserver: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
+    private var announceOnActivation = false
+    private var requestedByUser = false
     private var relaunchesAfterQuit = false
+    private var panel: UpdatePanel?
 
     init(defaults: UserDefaults = AppStorage.defaults) {
         self.defaults = defaults
+        schedule = UpdateSchedule(defaults: defaults)
         defaults.register(defaults: [Key.automatic: true])
     }
 
-    // MARK: - 설정 화면
+    deinit {
+        timer?.invalidate()
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+    }
 
     var isAutomatic: Bool {
         get { defaults.bool(forKey: Key.automatic) }
         set {
+            guard isAutomatic != newValue else { return }
             defaults.set(newValue, forKey: Key.automatic)
-            if newValue { checkIfDue() }
+            let previous = state
+            if newValue {
+                checkIfDue()
+            } else {
+                timer?.invalidate()
+                announceOnActivation = false
+            }
+            if previous == state {
+                onChange?()
+                refreshPanel()
+            }
         }
     }
 
     var problem: String? { UpdateEnvironment.problem }
 
-    var canCheck: Bool {
-        switch state {
-        case .idle, .ready: return true
-        case .checking, .downloading: return false
-        }
-    }
-
-    var statusText: String {
-        let current = "지금 버전 \(UpdateEnvironment.currentVersion?.description ?? "?")"
-        switch state {
-        case .idle: return current
-        case .checking: return "\(current) · 확인하는 중…"
-        case .downloading(let version): return "\(current) · \(version) 내려받는 중…"
-        case .ready(let update): return "\(current) · \(update.version)을(를) 종료할 때 설치합니다."
-        }
-    }
-
     // MARK: - 자동 확인
 
-    /// 자동 확인을 시작한다. 시작 직후의 색인과 겹치지 않게 잠시 뒤에 처음 확인한다.
     func start() {
-        guard problem == nil, timer == nil else { return }
-        // 앱이 몇 주씩 떠 있고 Mac이 잠들기도 하므로, 하루짜리 타이머 대신 자주 깨어 하루가 지났는지 본다.
-        let timer = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in self?.checkIfDue() }
-        timer.tolerance = 600
+        guard problem == nil, wakeObserver == nil else { return }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.checkIfDue() }
+        if let failure = defaults.string(forKey: Key.installFailure) {
+            defaults.removeObject(forKey: Key.installFailure)
+            state = .failed(failure)
+            announceWhenActive()
+        } else if schedule.lastFailure != nil {
+            state = .failed("지난번에 업데이트를 확인하지 못했습니다.")
+        }
+        // 시작 직후의 색인과 겹치지 않게 잠시 기다린다.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.checkIfDue() }
+    }
+
+    func applicationDidBecomeActive() {
+        guard wakeObserver != nil else { return }
+        if announceOnActivation { showPanel() }
+        if timer?.isValid == true, schedule.delay(now: Date()) == 0 { checkIfDue() }
+    }
+
+    private func scheduleCheck(after delay: TimeInterval) {
+        timer?.invalidate()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in self?.checkIfDue() }
+        timer.tolerance = min(delay * 0.05, 60)
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.checkIfDue() }
     }
 
     private func checkIfDue() {
-        guard problem == nil, isAutomatic, state == .idle,
-              UpdateSchedule.isDue(lastCheck: defaults.object(forKey: Key.lastCheck) as? Date, now: Date()) else { return }
-        run(userInitiated: false)
+        guard isAutomatic, problem == nil, !state.isWorking else { return }
+        if case .ready = state { return }
+        let delay = schedule.delay(now: Date())
+        if delay > 0 { scheduleCheck(after: delay) }
+        else { run() }
     }
 
     // MARK: - 직접 확인
 
-    /// 메뉴 "업데이트 확인…"과 설정의 "지금 확인". 결과를 모두 알린다.
+    /// 자동 확인 중에 눌러도 같은 창에서 진행 상황과 결과를 볼 수 있다.
     func checkNow() {
-        if let problem {
-            return showDownloadPageAlert(message: "자동으로 업데이트할 수 없습니다", detail: problem)
+        if case .ready = state { return showPanel() }
+        if UpdateEnvironment.currentVersion == nil {
+            NSWorkspace.shared.open(UpdateClient.downloadPage)
+            return
         }
-        switch state {
-        case .idle: run(userInitiated: true)
-        case .ready(let update): showReady(update)
-        case .checking, .downloading: break
-        }
+        if !state.isWorking { run() }
+        requestedByUser = true
+        showPanel()
     }
 
-    private func run(userInitiated: Bool) {
+    private func run() {
+        guard let current = UpdateEnvironment.currentVersion else { return }
+        timer?.invalidate()
+        requestedByUser = false
         state = .checking
         Task { @MainActor in
             do {
                 let manifest = try await client.fetchManifest()
-                defaults.set(Date(), forKey: Key.lastCheck)
-                guard let current = UpdateEnvironment.currentVersion,
-                      manifest.isUpdate(for: current, system: UpdateEnvironment.systemVersion) else {
-                    state = .idle
-                    if userInitiated { showUpToDate() }
-                    return
+                switch manifest.availability(for: current, system: UpdateEnvironment.systemVersion) {
+                case .upToDate:
+                    finish(.current(manifest.version))
+                case .newerInstalled:
+                    finish(.newerInstalled(manifest.version))
+                case .requiresSystem(let minimum):
+                    finish(.requiresSystem(version: manifest.version, minimum: minimum))
+                case .available:
+                    // 설치 조건을 충족하지 못하는 사본도 직접 확인하면 버전 비교까지는 보여 준다.
+                    guard problem == nil else {
+                        state = .manual(manifest.version)
+                        return
+                    }
+                    schedule.markPending()
+                    guard isAutomatic || requestedByUser else {
+                        state = .idle
+                        return
+                    }
+                    state = .downloading(manifest.version)
+                    let update = try await prepare(manifest)
+                    state = .ready(update)
+                    NSApp.dockTile.badgeLabel = "↑"
+                    if isAutomatic && !requestedByUser { announceWhenActive() }
                 }
-                state = .downloading(version: manifest.version)
-                let update = try await prepare(manifest)
-                state = .ready(update)
-                if userInitiated { showReady(update) } else { announceWhenActive(update) }
             } catch {
-                // 실패해도 확인한 것으로 쳐서 한 시간마다 되풀이하지 않는다.
-                defaults.set(Date(), forKey: Key.lastCheck)
-                state = .idle
                 NSLog("Dachsniff: 업데이트 실패: %@", error.localizedDescription)
-                if userInitiated {
-                    showDownloadPageAlert(message: "업데이트하지 못했습니다", detail: error.localizedDescription)
-                }
+                if problem == nil { schedule.failed(at: Date()) }
+                state = .failed(failureDetail(error))
             }
+            checkIfDue()
         }
+    }
+
+    private func failureDetail(_ error: Error) -> String {
+        let stage: String
+        switch state {
+        case .downloading(let version): stage = "버전 \(version) 다운로드 실패"
+        case .verifying(let version): stage = "버전 \(version) 검증 실패"
+        default: stage = "새 버전 확인 실패"
+        }
+        let reason: String
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet: reason = "인터넷에 연결되어 있지 않습니다."
+        case .timedOut: reason = "서버 응답 시간이 초과되었습니다."
+        default: reason = error.localizedDescription
+        }
+        return "\(stage)\n\(reason)"
+    }
+
+    private func finish(_ result: State) {
+        if problem == nil { schedule.succeeded(at: Date()) }
+        state = result
     }
 
     private func prepare(_ manifest: UpdateManifest) async throws -> PreparedUpdate {
@@ -136,6 +206,7 @@ final class UpdateService: UpdateControlling {
             try installer.reset()
             do {
                 try await client.download(manifest, to: installer.archive)
+                await MainActor.run { self.state = .verifying(manifest.version) }
                 return try installer.prepare(manifest)
             } catch {
                 installer.cleanUp()
@@ -146,24 +217,26 @@ final class UpdateService: UpdateControlling {
 
     // MARK: - 설치
 
-    /// 종료할 때(`applicationWillTerminate`) 부른다. 준비된 것이 있으면 설치하고, "지금 다시 열기"였으면 앱을 다시 연다.
     func installBeforeQuit() {
-        if case .ready(let update) = state {
-            do {
-                try installer.install(update)
-            } catch {
-                NSLog("Dachsniff: 업데이트 설치 실패: %@", error.localizedDescription)
-            }
+        guard case .ready(let update) = state, isAutomatic || relaunchesAfterQuit else { return }
+        do {
+            try installer.install(update)
+            schedule.succeeded(at: Date())
+        } catch {
+            NSLog("Dachsniff: 업데이트 설치 실패: %@", error.localizedDescription)
+            schedule.failed(at: Date())
+            defaults.set("Dachsniff \(update.version) 설치 실패\n\(error.localizedDescription)", forKey: Key.installFailure)
         }
         if relaunchesAfterQuit { Self.relaunch(Bundle.main.bundleURL) }
     }
 
     private func installAndRelaunch() {
+        guard case .ready = state else { return }
         if isBusy() {
             let alert = NSAlert()
             alert.messageText = "파일 작업이 진행 중입니다"
-            alert.informativeText = "작업이 끝난 뒤 앱 메뉴의 \"업데이트 확인…\"을 다시 누르거나, 앱을 종료하면 설치됩니다."
-            show(alert) { _ in }
+            alert.informativeText = "파일 작업이 끝난 뒤 다시 설치를 눌러 주세요."
+            if let panel { alert.beginSheetModal(for: panel.window) }
             return
         }
         relaunchesAfterQuit = true
@@ -183,59 +256,22 @@ final class UpdateService: UpdateControlling {
 
     // MARK: - 알림
 
-    /// 다른 앱을 쓰는 중이면 Dachsniff로 돌아왔을 때 알린다.
-    private func announceWhenActive(_ update: PreparedUpdate) {
-        guard !NSApp.isActive else { return showReady(update) }
-        activationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            guard let self else { return }
-            if let observer = self.activationObserver { NotificationCenter.default.removeObserver(observer) }
-            self.activationObserver = nil
-            // 창이 다시 열리는 처리가 끝난 뒤에 띄운다.
-            DispatchQueue.main.async { if self.state == .ready(update) { self.showReady(update) } }
-        }
+    private func announceWhenActive() {
+        if NSApp.isActive { showPanel() }
+        else { announceOnActivation = true }
     }
 
-    private func showReady(_ update: PreparedUpdate) {
-        let alert = NSAlert()
-        alert.messageText = "Dachsniff \(update.version)을(를) 설치할 준비가 되었습니다"
-        alert.informativeText = "지금 다시 열면 바로 설치됩니다. 열려 있던 창과 탭은 그대로 복원됩니다. 나중을 고르면 앱을 종료할 때 설치합니다."
-        alert.addButton(withTitle: "지금 다시 열기")
-        alert.addButton(withTitle: "나중에")
-        show(alert) { [weak self] response in
-            if response == .alertFirstButtonReturn { self?.installAndRelaunch() }
+    private func showPanel() {
+        announceOnActivation = false
+        if panel == nil {
+            panel = UpdatePanel(onRetry: { [weak self] in self?.checkNow() },
+                                onInstall: { [weak self] in self?.installAndRelaunch() })
         }
+        panel?.update(self)
+        panel?.show()
     }
 
-    private func showUpToDate() {
-        let alert = NSAlert()
-        alert.messageText = "최신 버전입니다"
-        alert.informativeText = statusText
-        show(alert) { _ in }
-    }
-
-    private func showDownloadPageAlert(message: String, detail: String) {
-        let alert = NSAlert()
-        alert.messageText = message
-        alert.informativeText = detail
-        alert.addButton(withTitle: "확인")
-        alert.addButton(withTitle: "다운로드 페이지 열기")
-        show(alert) { response in
-            if response == .alertSecondButtonReturn { NSWorkspace.shared.open(UpdateClient.downloadPage) }
-        }
-    }
-
-    /// 앞 창에 시트로 붙인다(다른 창은 계속 쓸 수 있다). 붙일 창이 없으면 따로 띄운다.
-    private func show(_ alert: NSAlert, completion: @escaping (NSApplication.ModalResponse) -> Void) {
-        let window = NSApp.keyWindow ?? NSApp.mainWindow
-        if let window, window.isVisible, window.attachedSheet == nil, !window.isSheet, !(window is NSPanel) {
-            alert.beginSheetModal(for: window) { response in
-                // 시트가 닫힌 뒤에 이어 간다(시트가 남아 있으면 종료가 막힌다).
-                DispatchQueue.main.async { completion(response) }
-            }
-        } else {
-            completion(alert.runModal())
-        }
+    private func refreshPanel() {
+        if panel?.window.isVisible == true { panel?.update(self) }
     }
 }

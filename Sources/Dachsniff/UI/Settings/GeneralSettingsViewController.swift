@@ -168,7 +168,7 @@ final class GeneralSettingsViewController: NSViewController {
         updateCheckbox.state = updates.isAutomatic ? .on : .off
         updateCheckbox.isEnabled = updates.problem == nil
         updateNote.stringValue = [updates.statusText, updates.problem].compactMap { $0 }.joined(separator: "\n")
-        updateButton.isEnabled = updates.problem == nil && updates.canCheck
+        updateButton.title = updates.buttonTitle
     }
 
     // MARK: - 동작

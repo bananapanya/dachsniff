@@ -52,6 +52,14 @@ struct UpdateInstaller {
     func install(_ update: PreparedUpdate) throws {
         // 풀어 둔 뒤 시간이 지났을 수 있으므로 다시 확인한다.
         try verify(update)
+        // 기다리는 동안 사용자가 더 최신 앱을 직접 설치했을 수 있다.
+        guard let installed = InstallMover.version(of: target), let incoming = AppVersion(update.version) else {
+            throw UpdateError.wrongVersion
+        }
+        guard incoming > installed else {
+            cleanUp()
+            return
+        }
         let files = FileManager.default
         // 바꾸기는 같은 볼륨에서만 한 번에 된다.
         let staging = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)

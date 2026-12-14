@@ -31,10 +31,24 @@ public struct UpdateManifest: Codable, Equatable {
         return manifest
     }
 
-    /// 지금 버전보다 새롭고 이 macOS에서 돌아가는지.
+    public enum Availability: Equatable {
+        case upToDate
+        case newerInstalled
+        case requiresSystem(String)
+        case available
+    }
+
+    /// 새 버전이 있어도 이 Mac에서 실행할 수 없다면 그 이유를 따로 안내한다.
+    public func availability(for current: AppVersion, system: AppVersion) -> Availability {
+        guard let release = AppVersion(version), release != current else { return .upToDate }
+        guard release > current else { return .newerInstalled }
+        if let minimum = minimumSystemVersion.flatMap(AppVersion.init), minimum > system {
+            return .requiresSystem(minimum.description)
+        }
+        return .available
+    }
+
     public func isUpdate(for current: AppVersion, system: AppVersion) -> Bool {
-        guard let version = AppVersion(version), version > current else { return false }
-        guard let minimum = minimumSystemVersion.flatMap(AppVersion.init) else { return true }
-        return minimum <= system
+        availability(for: current, system: system) == .available
     }
 }
