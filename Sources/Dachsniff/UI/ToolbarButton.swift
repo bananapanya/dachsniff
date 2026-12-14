@@ -35,6 +35,11 @@ class ToolbarButton: NSButton {
         }
     }
     var onHoverChange: ((Bool) -> Void)?
+    var contextMenuProvider: (() -> NSMenu?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        contextMenuProvider?() ?? super.menu(for: event)
+    }
 
     init(symbol: String, label: String, pointSize: CGFloat = 13, weight: NSFont.Weight = .regular, size: NSSize = NSSize(width: 28, height: 26)) {
         fixedSize = size

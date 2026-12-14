@@ -19,7 +19,10 @@ extension BrowserViewController {
 
     func configureSearch() {
         search.bar.isHidden = true
-        search.bar.onChange = { [weak self] criteria in self?.searchCriteriaChanged(criteria) }
+        search.bar.onChange = { [weak self] criteria in
+            guard self?.isSearchBarVisible == true else { return }
+            self?.searchCriteriaChanged(criteria)
+        }
         search.bar.onSubmit = { [weak self] _ in self?.focusSearchResults() }
         search.bar.onMoveDown = { [weak self] in self?.focusSearchResults() }
         search.bar.onSave = { [weak self] in self?.saveSmartFolder() }
@@ -29,6 +32,10 @@ extension BrowserViewController {
 
     /// 화면에서 Esc: 검색 막대가 떠 있으면 검색을 닫는다. 처리했으면 true.
     func cancelFromContent() -> Bool {
+        if folderFilter != nil {
+            closeFolderFilter()
+            return true
+        }
         guard isSearchBarVisible else { return false }
         closeSearch()
         return true
@@ -38,6 +45,7 @@ extension BrowserViewController {
 
     /// ⌘F. 막대가 없으면 내리고, 있으면 검색 필드로 포커스를 옮긴다.
     @objc func findInPane(_ sender: Any?) {
+        closeFolderFilter()
         search.bar.currentFolderName = FolderDisplayCache.shared.name(for: currentURL)
         setSearchBarVisible(true, animated: true)
         search.bar.focus()
@@ -63,6 +71,7 @@ extension BrowserViewController {
     /// 사이드바의 태그를 눌렀을 때: 이 Mac에서 그 태그가 붙은 항목을 결과 모드로 보여 준다(Spotlight `kMDItemUserTags`).
     /// 막대에 "태그: 이름"이 보이고, 낱말을 더 넣으면 둘 다 맞는 항목만 남는다. 닫으면 폴더 목록으로 돌아간다.
     func showItems(taggedWith tag: FinderTag) {
+        closeFolderFilter()
         search.bar.currentFolderName = FolderDisplayCache.shared.name(for: currentURL)
         search.bar.filterTag = tag
         search.bar.criteria = SearchBarView.Criteria(text: "", scope: .thisMac, includesContent: false)
@@ -96,6 +105,7 @@ extension BrowserViewController {
 
     /// 다른 곳으로 갈 때(`showCurrentDirectory`) 부른다. 선택을 되돌리지 않고 검색을 끝낸다.
     func endSearchForNavigation() {
+        closeFolderFilter(restoreSelection: false)
         guard isSearchBarVisible || isShowingSearchResults else { return }
         let hadFocusInBar = isFirstResponderInSearchBar
         let wasShowingResults = isShowingSearchResults
@@ -152,6 +162,7 @@ extension BrowserViewController {
     }
 
     func openSmartFolder(_ smart: SmartFolder) {
+        closeFolderFilter()
         if let folder = smart.folder, folder.path != currentURL.path { navigate(to: folder) }
         search.bar.currentFolderName = FolderDisplayCache.shared.name(for: currentURL)
         search.bar.filterTag = smart.tag

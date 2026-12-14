@@ -5,11 +5,11 @@ extension FileListViewController {
     var expandedFolders: [URL] { Array(expandedContents.keys) }
 
     func canExpand(_ item: FileItem) -> Bool {
-        !showsItemLocations && item.isBrowsable && !item.isLink
+        filterBar?.matches == nil && !showsItemLocations && item.isBrowsable && !item.isLink
     }
 
     func handleTreeKey(right: Bool) -> Bool {
-        guard !showsItemLocations, !interactions.isRenaming,
+        guard filterBar?.matches == nil, !showsItemLocations, !interactions.isRenaming,
               selectedItems.count == 1, let item = selectedItems.first else { return false }
         if right {
             guard canExpand(item) else { return false }
@@ -68,6 +68,7 @@ extension FileListViewController {
     }
 
     func pruneTree(using visible: SectionedRows) {
+        guard filterBar?.matches == nil else { return }
         for url in expandedFolders {
             if let row = visible.row(of: url), let item = visible.item(at: row), canExpand(item) { continue }
             expandedContents[url] = nil
@@ -78,6 +79,7 @@ extension FileListViewController {
     func redrawTree() {
         deferredTreeRefresh = interactions.isRenaming
         guard !deferredTreeRefresh else { return }
+        guard filterBar?.matches == nil else { return }
         let updated = makeRows(sourceItems)
         pruneTree(using: updated)
         reloadKeepingState(updated)

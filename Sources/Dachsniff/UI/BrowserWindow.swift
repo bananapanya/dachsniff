@@ -15,6 +15,13 @@ final class BrowserWindow: NSWindow {
     var onControlTab: ((_ backwards: Bool) -> Void)?
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.charactersIgnoringModifiers == "/",
+           event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+           let browser = fallbackActionTarget?() as? BrowserViewController, browser.isFocusInContent,
+           !browser.isEditingText, !browser.isShowingSearchResults, !browser.interactions.isRenaming {
+            browser.filterCurrentFolder(nil)
+            return
+        }
         let isMouseDown = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
         if isMouseDown { onMouseDown?(event.locationInWindow) }
         super.sendEvent(event)

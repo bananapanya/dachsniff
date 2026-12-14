@@ -31,6 +31,8 @@ final class BrowserViewController: NSViewController {
     var statusLabel: NSTextField { statusBar.itemsLabel }
     /// 이 탭의 칸 안 검색(막대, 결과).
     let search = PaneSearchController()
+    var folderFilter: FolderFilterBar?
+    let header = NSStackView()
     /// 보고 있는 폴더(컬럼 보기면 보이는 모든 컬럼)의 실시간 갱신.
     let watcher = FolderWatchController()
 
@@ -152,7 +154,8 @@ final class BrowserViewController: NSViewController {
 
     private func layoutContents() {
         // 경로 줄 아래에 검색 막대(⌘F)가 내려온다. 숨긴 막대는 쌓인 뷰가 자리를 접는다.
-        let header = NSStackView(views: [toolbar.view, search.bar])
+        header.addArrangedSubview(toolbar.view)
+        header.addArrangedSubview(search.bar)
         header.orientation = .vertical
         header.alignment = .leading
         header.spacing = 0
@@ -195,6 +198,7 @@ final class BrowserViewController: NSViewController {
         toolbar.onModeChange = { [weak self] mode in
             self?.changeViewSettings { $0.mode = mode }
         }
+        bindHistoryMenus()
         bindInteractions()
         interactions.decorations.onUpdate = { [weak self] keys in
             self?.activeView.refreshDecorations(keys)
@@ -243,7 +247,7 @@ final class BrowserViewController: NSViewController {
     }
 
     func updateNavigationButtons() {
-        toolbar.updateNavigation(canGoBack: history.canGoBack, canGoForward: history.canGoForward, canGoUp: hasParent(currentURL))
+        toolbar.updateNavigation(canGoBack: history.canGoBack || folderFilter != nil, canGoForward: history.canGoForward, canGoUp: hasParent(currentURL))
     }
 
     /// 지금 폴더를 다시 읽는다. 검색 결과면 같은 조건으로 다시 묻고, 컬럼 보기면 컬럼을 맞춘다.
@@ -275,22 +279,6 @@ final class BrowserViewController: NSViewController {
             statusLabel.stringValue = error.localizedDescription
             return false
         }
-    }
-
-    func updateStatus() {
-        toolbar.setShareEnabled(!activeView.selectedItems.isEmpty)
-        guard !isShowingSearchResults else {
-            statusLabel.stringValue = searchStatusText
-            return
-        }
-        let total = activeView.itemCount
-        // 컬럼 보기에서는 앞 컬럼에서 고른 폴더(지금 폴더 자신)를 세지 않는다.
-        let here = ItemListDiff.key(for: currentURL)
-        let selected = columnView == nil ? activeView.selectedItems
-            : activeView.selectedItems.filter { ItemListDiff.key(for: $0.url.deletingLastPathComponent()) == here }
-        statusLabel.stringValue = BrowserStatusText.items(
-            total: total, selected: selected.count, selectedBytes: BrowserStatusText.selectedBytes(selected),
-            folderBytes: columnView == nil ? statusBar.folderBytes : nil)
     }
 
     func hasParent(_ url: URL) -> Bool {

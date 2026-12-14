@@ -17,7 +17,9 @@ final class BrowserColumn: NSObject {
     /// 처음 읽은 뒤 너비를 내용에 맞출지. 한 번 맞추거나 사용자가 너비를 바꾸면 false.
     var autoSizesWidth = true
 
-    private(set) var items: [FileItem] = []
+    var items: [FileItem] = []
+    var unfiltered: [FileItem]?
+    weak var filterBar: FolderFilterBar?
     private(set) var isLoaded = false
     private(set) var loadError: Error?
 
@@ -133,12 +135,13 @@ final class BrowserColumn: NSObject {
         let wasLoaded = isLoaded
         let before = isLoaded ? selectedItems.map { Self.key($0.url) } : pendingSelection.map(Self.key)
         if wasLoaded, loadError == nil, case .success(let loaded) = result,
-           ItemListDiff.between(items, loaded).isEmpty, !pendingSelectFirst {
+           ItemListDiff.between(unfiltered ?? items, loaded).isEmpty, !pendingSelectFirst {
             pendingSelection = []
             onLoad?(self, false)
             return
         }
         let scrollOrigin = scrollView.contentView.bounds.origin
+        let visible = unfiltered == nil ? nil : items
         switch result {
         case .success(let loaded):
             items = FileItemSorter.sorted(loaded, by: sort.key, ascending: sort.ascending)
@@ -148,11 +151,15 @@ final class BrowserColumn: NSObject {
             loadError = error
         }
         isLoaded = true
+        if let visible {
+            unfiltered = items
+            items = visible
+        }
         tableView.reloadData()
 
         let wanted = pendingSelection
         pendingSelection = []
-        setSelection(rows: IndexSet(wanted.compactMap(row(for:))))
+        setSelection(rows: matchingRows(wanted))
         if pendingSelectFirst, tableView.selectedRowIndexes.isEmpty, !items.isEmpty {
             setSelection(rows: IndexSet(integer: 0))
         }
@@ -185,7 +192,10 @@ final class BrowserColumn: NSObject {
             pendingSelection = urls
             return
         }
-        let rows = IndexSet(urls.compactMap(row(for:)))
+        select(rows: matchingRows(urls), notify: notify)
+    }
+
+    func select(rows: IndexSet, notify: Bool) {
         if notify {
             tableView.selectRowIndexes(rows, byExtendingSelection: false)
         } else {
@@ -228,7 +238,7 @@ final class BrowserColumn: NSObject {
         let selected = selectedItems.map(\.url)
         items = FileItemSorter.sorted(items, by: sort.key, ascending: sort.ascending)
         tableView.reloadData()
-        setSelection(rows: IndexSet(selected.compactMap(row(for:))))
+        setSelection(rows: matchingRows(selected))
     }
 
     func reloadKeepingSelection() {

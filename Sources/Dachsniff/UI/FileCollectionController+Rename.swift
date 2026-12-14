@@ -56,6 +56,7 @@ extension FileCollectionController {
     }
 
     private func renamingDidEnd() {
+        defer { filterBar?.resumeAfterRename() }
         renameFieldDidEnd()
         if let deferred = deferredShow {
             deferredShow = nil

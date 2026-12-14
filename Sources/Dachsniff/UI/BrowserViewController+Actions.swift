@@ -38,6 +38,11 @@ extension BrowserViewController {
 
     /// 검색 막대가 떠 있으면 검색을 닫고 폴더로 돌아간다(Finder에서 검색이 이력 한 칸인 것과 같다).
     @objc func goBack(_ sender: Any?) {
+        if folderFilter != nil {
+            closeFolderFilter()
+            focus()
+            return
+        }
         if isSearchBarVisible {
             closeSearch()
             return
@@ -45,6 +50,31 @@ extension BrowserViewController {
         let from = history.current
         guard history.goBack() != nil else { return }
         showCurrentDirectory(selecting: from)
+    }
+
+    func bindHistoryMenus() {
+        toolbar.backButton.toolTip = "뒤로 · 우클릭으로 방문 기록 보기"
+        toolbar.forwardButton.toolTip = "앞으로 · 우클릭으로 방문 기록 보기"
+        toolbar.backButton.contextMenuProvider = { [weak self] in self?.historyMenu(.back) }
+        toolbar.forwardButton.contextMenuProvider = { [weak self] in self?.historyMenu(.forward) }
+    }
+
+    func historyMenu(_ direction: NavigationHistory.Direction) -> NSMenu? {
+        let destinations = history.destinations(direction)
+        guard !destinations.isEmpty else { return nil }
+        let menu = NSMenu()
+        for (index, url) in destinations.enumerated() {
+            let item = NSMenuItem(title: url.path, action: nil, keyEquivalent: "")
+            MenuItemClosureTarget.attach(to: item) { [weak self] in
+                guard let self, self.history.destinations(direction).dropFirst(index).first == url else { return }
+                let previous = self.currentURL
+                self.history.jump(direction, steps: index + 1)
+                self.showCurrentDirectory(selecting: direction == .back ? previous : nil)
+                self.focus()
+            }
+            menu.addItem(item)
+        }
+        return menu
     }
 
     @objc func goForward(_ sender: Any?) {
@@ -165,7 +195,9 @@ extension BrowserViewController: NSMenuItemValidation {
 
         switch action {
         case #selector(goBack(_:)):
-            return history.canGoBack || isSearchBarVisible
+            return history.canGoBack || isSearchBarVisible || folderFilter != nil
+        case #selector(filterCurrentFolder(_:)):
+            return !isEditingText && !interactions.isRenaming && !isShowingSearchResults
         case #selector(findInPane(_:)):
             return true
         case #selector(revealInEnclosingFolder(_:)):

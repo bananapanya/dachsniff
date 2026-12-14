@@ -163,4 +163,20 @@ extension BrowserViewController {
             }
         }
     }
+
+    func updateStatus() {
+        toolbar.setShareEnabled(!activeView.selectedItems.isEmpty)
+        guard !isShowingSearchResults else {
+            statusLabel.stringValue = searchStatusText
+            return
+        }
+        let total = activeView.itemCount
+        // 컬럼 보기에서는 앞 컬럼에서 고른 폴더(지금 폴더 자신)를 세지 않는다.
+        let here = ItemListDiff.key(for: currentURL)
+        let selected = columnView == nil ? activeView.selectedItems
+            : activeView.selectedItems.filter { ItemListDiff.key(for: $0.url.deletingLastPathComponent()) == here }
+        statusLabel.stringValue = BrowserStatusText.items(
+            total: total, selected: selected.count, selectedBytes: BrowserStatusText.selectedBytes(selected),
+            folderBytes: columnView == nil && folderFilter?.matches == nil ? statusBar.folderBytes : nil)
+    }
 }

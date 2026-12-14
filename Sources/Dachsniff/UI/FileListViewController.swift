@@ -34,6 +34,7 @@ final class FileListViewController: NSViewController, PaneContentView {
     var deferredTreeRefresh = false
     /// 받은 항목(정렬 전). 정렬·그룹이 바뀌면 이것으로 줄을 다시 만든다.
     var sourceItems: [FileItem] = []
+    weak var filterBar: FolderFilterBar?
     var viewSettings: ViewSettings
     private(set) lazy var columns = FileListColumns(tableView: tableView, layout: viewSettings.listColumns)
     /// 이름을 고치는 동안 받은 새 목록. 편집이 끝나면 반영한다(편집 중인 칸이 사라지지 않게).

@@ -13,6 +13,12 @@ extension FileCollectionController {
             deferredShow = (items, keepingState || deferredShow?.keepingState == true)
             return
         }
+        if let filterBar {
+            allItems = items
+            filterBar.refresh()
+            if filterBar.matches == nil { redrawFilter() }
+            return
+        }
         guard keepingState else {
             allItems = items
             rebuildSections()
@@ -72,11 +78,12 @@ extension FileCollectionController {
     // MARK: - 구간
 
     func rebuildSections() {
-        sections = makeSections(allItems)
+        let displayed = filterBar?.matches ?? allItems
+        sections = filterBar?.orderedSections ?? makeSections(displayed)
         indexByPath = [:]
-        indexByPath.reserveCapacity(allItems.count)
+        indexByPath.reserveCapacity(displayed.count)
         displayOrder = []
-        displayOrder.reserveCapacity(allItems.count)
+        displayOrder.reserveCapacity(displayed.count)
         for (sectionIndex, section) in sections.enumerated() {
             for (itemIndex, item) in section.items.enumerated() {
                 let path = IndexPath(item: itemIndex, section: sectionIndex)
@@ -96,7 +103,7 @@ extension FileCollectionController {
     }
 
     /// 다시 배치하되 선택·기준 항목(URL로)과 스크롤 위치를 지킨다. 선택이 줄었을 때만 알린다.
-    private func reloadKeepingState() {
+    func reloadKeepingState() {
         let selectedURLs = selectedItems.map(\.url)
         let cursorURL = cursor.flatMap(item(at:))?.url
         let origin = scrollView.contentView.bounds.origin

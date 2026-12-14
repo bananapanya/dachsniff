@@ -59,6 +59,11 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         add("오려두기", #selector(BrowserViewController.cut(_:)))
         add("복사하기", #selector(BrowserViewController.copy(_:)))
         add("붙여넣기", #selector(BrowserViewController.paste(_:)))
+        if !targets.isEmpty, let owner = window?.windowController as? BrowserWindowController,
+           owner.layout.paneCount > 1, owner.activeBrowser === browser {
+            menu.addItem(withTitle: "다른 칸에 복사", action: #selector(BrowserWindowController.copyToOtherPane(_:)), keyEquivalent: "").target = owner
+            menu.addItem(withTitle: "다른 칸으로 이동", action: #selector(BrowserWindowController.moveToOtherPane(_:)), keyEquivalent: "").target = owner
+        }
         menu.addItem(.separator())
         menu.addItem(Self.disabledUnless(plan.enablesItemCommands, ShareMenu.submenuItem(for: targets)))
         if plan.showsCloudSection || plan.ejectTitle != nil {

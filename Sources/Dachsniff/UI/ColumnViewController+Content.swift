@@ -24,10 +24,11 @@ extension ColumnViewController {
         let parent = BrowserColumn.key(first.deletingLastPathComponent())
         guard let index = columns.firstIndex(where: { BrowserColumn.key($0.directory) == parent }) else { return false }
         let column = columns[index]
-        let siblings = urls.filter { column.row(for: $0) != nil }
-        guard column.isLoaded, !siblings.isEmpty else { return false }
+        guard column.isLoaded else { return false }
+        let rows = column.matchingRows(urls)
+        guard !rows.isEmpty else { return false }
         removeColumns(after: index)
-        column.select(siblings, notify: false)
+        column.select(rows: rows, notify: false)
         if case .preview(let item) = ColumnFollower(selection: column.selectedItems), showsPreviewColumn {
             addPreview(item)
         }
@@ -78,6 +79,7 @@ extension ColumnViewController {
 
     private func renamingDidEnd() {
         columns.forEach { $0.applyDeferred() }
+        columns.last?.filterBar?.resumeAfterRename()
         if !isFocusInside { focus() }
     }
 }

@@ -39,6 +39,7 @@ extension BrowserViewController {
 
     /// 설정을 화면에 반영한다. `populate`면 보기 방식을 바꿀 때 새 화면을 지금 항목과 선택으로 채운다.
     func applyViewSettings(_ settings: ViewSettings, populate: Bool) {
+        if settings.mode != viewSettings.mode || columnView != nil { closeFolderFilter() }
         viewSettings = settings
         toolbar.showMode(settings.mode)
         syncContentMode(populate: populate)
@@ -128,7 +129,7 @@ extension BrowserViewController {
         content.previewSelection(activeView.selectedItems.map(\.url), folder: currentURL)
     }
 
-    private var isFocusInContent: Bool {
+    var isFocusInContent: Bool {
         guard let responder = view.window?.firstResponder as? NSView else { return false }
         return responder.isDescendant(of: content.view)
     }

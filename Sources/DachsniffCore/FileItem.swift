@@ -1,7 +1,7 @@
 import Foundation
 
 /// 디렉터리 항목 하나의 표시용 스냅샷.
-public struct FileItem: Equatable {
+public struct FileItem: Equatable, Sendable {
     public let url: URL
     public let name: String
     public let isDirectory: Bool

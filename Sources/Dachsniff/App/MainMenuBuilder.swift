@@ -82,6 +82,8 @@ struct MainMenuBuilder {
         let moveHere = item("항목을 여기로 이동", #selector(BrowserViewController.moveCopiedItemsHere(_:)), "v", [.command, .option])
         moveHere.isAlternate = true
         menu.addItem(moveHere)
+        menu.addItem(item("다른 칸에 복사", #selector(BrowserWindowController.copyToOtherPane(_:)), "c", [.control, .command]))
+        menu.addItem(item("다른 칸으로 이동", #selector(BrowserWindowController.moveToOtherPane(_:)), "m", [.control, .command]))
         menu.addItem(item("전체 선택", #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(.separator())
         menu.addItem(item("경로 복사", #selector(BrowserViewController.copyPath(_:)), "c", [.command, .option]))

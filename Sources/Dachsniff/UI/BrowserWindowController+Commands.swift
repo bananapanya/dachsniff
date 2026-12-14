@@ -95,6 +95,8 @@ extension BrowserWindowController: NSMenuItemValidation {
         guard let action = menuItem.action else { return true }
 
         switch action {
+        case #selector(copyToOtherPane(_:)), #selector(moveToOtherPane(_:)):
+            return validatePaneTransfer(menuItem)
         case #selector(reopenClosedTab(_:)):
             return !closedTabs.isEmpty
         case #selector(showNextBrowserTab(_:)), #selector(showPreviousBrowserTab(_:)):

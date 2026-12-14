@@ -14,6 +14,13 @@ extension FileListViewController {
             deferredShow = (newItems, keepingState || deferredShow?.keepingState == true)
             return
         }
+        if let filterBar {
+            sourceItems = newItems
+            filterBar.refresh()
+            if filterBar.matches != nil { return }
+            redrawFilter()
+            return
+        }
         guard keepingState else {
             expandedContents.removeAll()
             childRequests.removeAll()
@@ -57,6 +64,7 @@ extension FileListViewController {
             tableView.rowHeight = Self.rowHeight(forTextSize: settings.textSize)
         }
         if old.sortKey != settings.sortKey || old.sortAscending != settings.sortAscending || old.grouping != settings.grouping {
+            filterBar?.invalidateOrder()
             reloadKeepingState(makeRows(sourceItems))
         } else if old.textSize != settings.textSize {
             tableView.reloadData()
@@ -69,6 +77,7 @@ extension FileListViewController {
         viewSettings.listColumns = layout
         if old.sortKey != layout.sortKey || old.sortAscending != layout.sortAscending {
             viewSettings.setSort(layout.sortKey, ascending: layout.sortAscending)
+            filterBar?.invalidateOrder()
             reloadKeepingState(makeRows(sourceItems))
             layoutReport.cancel()
             onViewSettingsChange?(viewSettings)
@@ -81,10 +90,10 @@ extension FileListViewController {
     }
 
     func makeRows(_ items: [FileItem]) -> SectionedRows {
-        SectionedRows(sections: ItemGrouper.sections(
-            for: items, grouping: viewSettings.grouping,
+        SectionedRows(sections: filterBar?.orderedSections ?? ItemGrouper.sections(
+            for: filterBar?.matches ?? items, grouping: viewSettings.grouping,
             sortKey: viewSettings.sortKey, ascending: viewSettings.sortAscending)) { folder in
-                guard !showsItemLocations, let nested = expandedContents[folder.url] else { return [] }
+                guard filterBar?.matches == nil, !showsItemLocations, let nested = expandedContents[folder.url] else { return [] }
                 return FileItemSorter.sorted(nested, by: viewSettings.sortKey, ascending: viewSettings.sortAscending)
             }
     }

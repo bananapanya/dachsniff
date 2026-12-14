@@ -27,6 +27,7 @@ extension MainMenuBuilder {
         menu.addItem(item("훑어보기", #selector(BrowserViewController.togglePreview(_:)), "y"))
         menu.addItem(.separator())
         // ⌘F는 칸 안 Spotlight 검색(Finder의 찾기), ⌥⌘F는 앱 전체의 퀵서치 창(파일명 색인).
+        menu.addItem(item("현재 폴더 필터링", #selector(BrowserViewController.filterCurrentFolder(_:)), "/", []))
         menu.addItem(item("찾기", #selector(BrowserViewController.findInPane(_:)), "f"))
         menu.addItem(item("퀵서치", #selector(AppDelegate.toggleQuickSearch(_:)), "f", [.command, .option]))
         menu.addItem(item("상위 폴더에서 보기", #selector(BrowserViewController.revealInEnclosingFolder(_:)), "r", [.command, .shift]))

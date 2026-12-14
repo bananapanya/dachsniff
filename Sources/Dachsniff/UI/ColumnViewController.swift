@@ -168,7 +168,8 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
 
     /// 가장 깊은 폴더 컬럼의 항목. 사용자가 그 오른쪽을 고른 상태에서도 선택이 깊은 쪽부터 보인다.
     var selectedItems: [FileItem] {
-        columns.last(where: { !$0.selectedItems.isEmpty })?.selectedItems ?? []
+        if let last = columns.last, last.filterBar != nil { return last.selectedItems }
+        return columns.last(where: { !$0.selectedItems.isEmpty })?.selectedItems ?? []
     }
 
     var itemCount: Int { columns.last?.items.count ?? 0 }

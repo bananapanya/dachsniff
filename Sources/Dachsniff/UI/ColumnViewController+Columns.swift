@@ -72,6 +72,7 @@ extension ColumnViewController {
         }
         column.onLoad = { [weak self] column, selectionChanged in
             guard let self, self.columns.contains(where: { $0 === column }) else { return }
+            column.filterBar?.refresh()
             if let error = column.loadError {
                 self.onLoadError?(column.directory, error)
             }

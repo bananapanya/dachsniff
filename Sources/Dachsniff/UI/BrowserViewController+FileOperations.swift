@@ -74,6 +74,7 @@ extension BrowserViewController {
         let shownKeys = Set(folders.map(FileOperationCoordinator.folderKey))
         let visible = urls.filter { shownKeys.contains(FileOperationCoordinator.folderKey($0.deletingLastPathComponent())) }
         guard let first = visible.first else { return }
+        closeFolderFilter(restoreSelection: false)
         // 컬럼 보기에서는 결과가 든 컬럼 하나에서 고른다.
         let parent = FileOperationCoordinator.folderKey(first.deletingLastPathComponent())
         let siblings = visible.filter { FileOperationCoordinator.folderKey($0.deletingLastPathComponent()) == parent }
@@ -114,7 +115,9 @@ extension BrowserViewController {
             }
         }
         guard keys.contains(FileOperationCoordinator.folderKey(currentURL)) else { return }
-        reload()
+        // 위에서 변경된 하위 폴더만 갱신했다. 펼쳐 둔 다른 폴더는 다시 읽지 않는다.
+        statusBar.loadVolume(for: currentURL)
+        loadFolder()
     }
 }
 
