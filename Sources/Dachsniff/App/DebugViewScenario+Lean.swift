@@ -84,6 +84,17 @@ extension DebugViewScenario {
                 }
             }))
         }
+        steps.append(("색인 전 트리 펼치기", { next in
+            self.switchMode(.list)
+            self.browser.navigate(to: Self.root)
+            self.wait("문서 폴더", until: { self.treeItem("문서") != nil }) {
+                self.expand("문서")
+                self.wait("프로젝트 폴더", until: { self.treeItem("문서/프로젝트 A") != nil }) {
+                    self.check(self.treeItem("문서/프로젝트 A")?.size == nil, "색인 전에는 미집계")
+                    next()
+                }
+            }
+        }))
         steps.append(("퀵서치 전 수동 재색인 확인", { next in
             guard let service = self.browser.searchIndex else { return next() }
             self.check(!service.isStarted && service.status.state == .idle, "탐색하는 동안 색인 없음")
@@ -93,7 +104,57 @@ extension DebugViewScenario {
                 next()
             }
         }))
+        steps.append(("색인 전후에 펼친 트리의 용량과 검색", { next in
+            let project = "문서/프로젝트 A"
+            let design = project + "/디자인"
+            self.wait("이미 펼친 트리 용량", until: { self.hasIndexedSize(project) }) {
+                self.check(self.hasIndexedSize(project), "색인 준비 후 용량 표시")
+                self.expand(project)
+                self.wait("새로 펼친 트리 용량", until: { self.hasIndexedSize(design) }) {
+                    self.check(self.hasIndexedSize(design), "여러 단계 아래 용량 표시")
+                    self.capture("tree-size")
+                    self.testTreeChange(in: design, next)
+                }
+            }
+        }))
         return steps
+    }
+
+    private func treeItem(_ path: String) -> FileItem? {
+        guard let list = browser.activeView as? FileListViewController,
+              let row = list.row(of: folder(path)) else { return nil }
+        return list.item(at: row)
+    }
+
+    private func expand(_ path: String) {
+        guard let list = browser.activeView as? FileListViewController else { return check(false, "목록 보기") }
+        check(list.select([folder(path)]) && list.handleTreeKey(right: true), "\(path) 펼치기")
+    }
+
+    private func hasIndexedSize(_ path: String) -> Bool {
+        guard let size = treeItem(path)?.size, size > 0 else { return false }
+        return size == browser.searchIndex?.folderSizes.table?.size(ofFolderAt: SearchIndexService.canonicalPath(folder(path)))
+    }
+
+    private func testTreeChange(in path: String, _ next: @escaping () -> Void) {
+        guard let old = treeItem(path)?.size, let service = browser.searchIndex else {
+            check(false, "크기 비교 준비")
+            return next()
+        }
+        let file = folder(path).appendingPathComponent("용량확인.txt")
+        do {
+            try Data(repeating: 1, count: 131_072).write(to: file)
+        } catch {
+            check(false, "용량 확인 파일 생성")
+            return next()
+        }
+        wait("하위 파일 변경 반영", timeout: 14, until: { (self.treeItem(path)?.size ?? 0) > old }) {
+            self.check((self.treeItem(path)?.size ?? 0) > old && self.hasIndexedSize(path), "트리 용량 실시간 갱신")
+            service.search(SearchQuery(text: "용량확인")) { page in
+                self.check(page.hits.contains { Self.relative($0.url) == Self.relative(file) }, "새 파일 퀵서치")
+                next()
+            }
+        }
     }
 
     private func testPosition(_ mode: ViewMode, _ next: @escaping () -> Void) {

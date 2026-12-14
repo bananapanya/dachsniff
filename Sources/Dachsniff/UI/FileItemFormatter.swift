@@ -15,6 +15,7 @@ struct FileItemFormatter {
     private let sizeFormatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
+        formatter.allowsNonnumericFormatting = false
         return formatter
     }()
 

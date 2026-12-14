@@ -96,6 +96,7 @@ extension BrowserViewController {
     /// 새 화면에 칸의 콜백을 단다(보기 방식을 바꿀 때마다).
     func bindContentView(_ view: PaneContentView) {
         if let list = view as? FileListViewController {
+            list.folderSizeTable = { [weak self] in self?.searchIndex?.folderSizes.table }
             list.onTreeChange = { [weak self] in
                 self?.updateWatchedFolders()
                 self?.applyPendingSelection()

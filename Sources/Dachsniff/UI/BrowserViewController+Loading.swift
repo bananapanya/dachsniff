@@ -39,7 +39,9 @@ extension BrowserViewController {
                 self.isLoadingFolder = false
                 self.statusBar.folderBytes = (try? loaded.get())?.folderBytes
                 self.apply(loaded.map(\.items), for: url)
-                if (try? loaded.get())?.isComplete == false { self.refreshFolderSizes() }
+                if (try? loaded.get())?.isComplete == false || sizes !== self.searchIndex?.folderSizes.table {
+                    self.refreshFolderSizes()
+                }
             }
         }
     }
@@ -125,7 +127,7 @@ extension BrowserViewController {
                       let shown = self.shownFolder, shown.url.path == url.path else { return }
                 let patched = ItemListPatch.applying(names, to: shown.items, in: url) { found[ItemListDiff.key(for: $0)] }
                 self.apply(.success(patched), for: url)
-                if !filled.isComplete { self.refreshFolderSizes() }
+                if !filled.isComplete || sizes !== self.searchIndex?.folderSizes.table { self.refreshFolderSizes() }
             }
         }
     }
@@ -149,13 +151,15 @@ extension BrowserViewController {
     func refreshFolderSizes() {
         guard !isShowingSearchResults, columnView == nil, !isLoadingFolder, let shown = shownFolder,
               let table = searchIndex?.folderSizes.table else { return }
+        (activeView as? FileListViewController)?.refreshExpandedSizes()
         statusBar.loadVolume(for: shown.url)
         let generation = loadGeneration
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let filled = Self.fillingFolderSizes(shown.items, in: shown.url, from: table)
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation, !self.isLoadingFolder,
-                      let current = self.shownFolder, current.url == shown.url, current.items == shown.items else { return }
+                      self.searchIndex?.folderSizes.table === table, let current = self.shownFolder,
+                      current.url == shown.url, current.items == shown.items else { return }
                 self.statusBar.folderBytes = filled.folderBytes
                 if filled.items != shown.items {
                     self.apply(.success(filled.items), for: shown.url)

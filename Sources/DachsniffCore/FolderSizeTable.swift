@@ -32,7 +32,7 @@ public final class FolderSizeTable {
         index?.read { lookup(path, children: true, in: $0).children } ?? [:]
     }
 
-    /// `folder`의 항목 중 크기가 없는 폴더(패키지 포함)에 색인의 크기를 채운다. 나머지는 그대로 둔다.
+    /// `folder`의 폴더(패키지 포함)에 색인의 크기를 채운다. 색인에서 빠진 폴더의 이전 값은 지운다.
     /// `folderPath`는 색인의 경로 형태(실제 경로, `/tmp`가 아니라 `/private/tmp`)여야 한다.
     public func filling(_ items: [FileItem], inFolderAt folderPath: String) -> [FileItem] {
         guard items.contains(where: { $0.isDirectory }) else { return items }
@@ -71,11 +71,13 @@ public final class FolderSizeTable {
     }
 
     private static func apply(_ sizes: [String: Int64], to items: [FileItem]) -> [FileItem] {
-        guard !sizes.isEmpty else { return items }
-        return items.map { item in
-            guard item.isDirectory, let size = sizes[item.name.precomposedStringWithCanonicalMapping] else { return item }
-            return item.with(size: size)
+        // 크기가 그대로면 큰 목록을 복사하지 않는다.
+        var result = items
+        for (offset, item) in items.enumerated() where item.isDirectory {
+            let size = sizes[item.name.precomposedStringWithCanonicalMapping]
+            if size != item.size { result[offset] = item.with(size: size) }
         }
+        return result
     }
 
     private func total(_ store: IndexStore, _ id: IndexStore.ID) -> Int64? {

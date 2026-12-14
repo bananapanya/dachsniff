@@ -67,6 +67,7 @@ public final class BackgroundValueCache<Key: Hashable, Value: Equatable>: @unche
     }
 
     /// `keys` 중 읽는 중인 것이 끝날 때까지 기다린다. 다 끝났으면 true, `timeout`을 넘기면 false.
+    /// 완료 시 변경 알림은 큐에 등록돼 있다. 알림이 실행될 때까지 기다리지는 않는다.
     /// 부른 스레드를 막는다. 스냅샷처럼 결과를 꼭 반영해야 하는 곳에서만 짧게 쓴다.
     @discardableResult
     public func wait<S: Sequence>(for keys: S, timeout: TimeInterval) -> Bool where S.Element == Key {
@@ -86,18 +87,18 @@ public final class BackgroundValueCache<Key: Hashable, Value: Equatable>: @unche
         guard let group else { return false }
         workQueue.async { [self] in
             let value = resolve(key)
-            let changed: Bool = state.withLockUnchecked { state in
-                state.inFlight[key] = nil
+            state.withLockUnchecked { state in
                 if state.values[key] == nil, state.values.count >= countLimit {
                     state.values.removeAll(keepingCapacity: true)
                 }
                 let old = state.values.updateValue(value, forKey: key)
-                return old != value
+                // wait가 완료를 관측하기 전에 알림을 예약해야 뒤따르는 화면 갱신이 알림을 앞지르지 않는다.
+                if old != value {
+                    deliverQueue.async { [self] in onChange?(key) }
+                }
+                state.inFlight[key] = nil
             }
             group.leave()
-            if changed {
-                deliverQueue.async { [self] in onChange?(key) }
-            }
         }
         return true
     }

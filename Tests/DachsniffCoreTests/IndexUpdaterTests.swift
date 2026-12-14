@@ -104,6 +104,29 @@ import Foundation
         #expect(has("c/x/y/z.txt"))
     }
 
+    @Test func unchangedEventsKeepIndexCleanAndAdvanceCursor() {
+        let before = index.changeCount
+        let scan = updater.apply([event("a", .mustScanSubDirs)])
+        #expect(scan.rescannedDirectories == 2)
+        updater.apply([event("a/one.txt", .modified), event("a/ghost.txt", .removed)])
+        #expect(index.changeCount == before)
+        #expect(updater.lastEventID == nextID)
+    }
+
+    @Test func rescanUpdatesNestedSizeEvenWhenAllNamesMatch() throws {
+        let sizes = index.folderSizes()
+        let original = try #require(sizes.size(ofFolderAt: tree.fullPath("a")))
+        let before = index.changeCount
+        try tree.makeFile("a/deep/two.txt", bytes: 131_072)
+        updater.apply([event("a", .mustScanSubDirs)])
+        let updated = try #require(sizes.size(ofFolderAt: tree.fullPath("a")))
+        #expect(updated > original)
+        #expect(index.changeCount > before)
+        let after = index.changeCount
+        updater.apply([event("a", .mustScanSubDirs)])
+        #expect(index.changeCount == after)
+    }
+
     @Test func mustScanSubDirsReconcilesTheSubtree() throws {
         try tree.remove("a/deep/two.txt")
         try tree.makeFile("a/deep/fresh.txt")

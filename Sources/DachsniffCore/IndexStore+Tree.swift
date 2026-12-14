@@ -57,24 +57,29 @@ extension IndexStore {
     }
 
     /// 크기·수정일·종류를 고친다. 숨김이 바뀌면 아래 항목의 숨김 상태도 다시 계산한다.
+    @discardableResult
     func setAttributes(
         _ id: ID, kind: EntryFlags, size newSize: Int64, allocated newAllocated: Int64, modified date: Int64
-    ) {
-        guard isLive(id) else { return }
+    ) -> Bool {
+        guard isLive(id) else { return false }
         let index = Int(id)
+        let mask: EntryFlags = [.directory, .symlink, .selfHidden]
+        var current = entryFlags(id)
+        guard size[index] != newSize || allocated[index] != newAllocated || modified[index] != date
+            || current.intersection(mask) != kind.intersection(mask) else { return false }
         let oldOwn = ownAllocated(index)
         size[index] = newSize
         allocated[index] = newAllocated
         modified[index] = date
-        var current = entryFlags(id)
         let wasHidden = current.contains(.selfHidden)
-        current.subtract([.directory, .symlink, .selfHidden])
-        current.formUnion(kind.intersection([.directory, .symlink, .selfHidden]))
+        current.subtract(mask)
+        current.formUnion(kind.intersection(mask))
         flags[index] = current.rawValue
         addToAncestors(from: id, ownAllocated(index) - oldOwn)
         if wasHidden != current.contains(.selfHidden) {
             refreshInheritedState(id)
         }
+        return true
     }
 
     private func setSelfHidden(_ id: ID, _ hidden: Bool) {

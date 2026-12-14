@@ -95,6 +95,22 @@ import Foundation
         #expect(Set(recorder.changed) == ["blocked", "other"])
     }
 
+    @Test func waitQueuesNotificationsBeforeReturningWithoutWaitingForDelivery() {
+        let recorder = Recorder()
+        let cache = makeCache(recorder: recorder)
+        let keys = (0..<64).map { String($0) }
+        deliver.suspend()
+        for key in keys { cache.request(key) }
+        let completed = cache.wait(for: keys, timeout: 5)
+        let beforeDelivery = recorder.changed
+        deliver.resume()
+        drainDeliveries()
+
+        #expect(completed)
+        #expect(beforeDelivery.isEmpty)
+        #expect(recorder.changed.sorted() == keys.sorted())
+    }
+
     @Test func waitIgnoresKeysThatAreNotPending() {
         let cache = makeCache(recorder: Recorder())
         #expect(cache.wait(for: ["never-requested"], timeout: 0))

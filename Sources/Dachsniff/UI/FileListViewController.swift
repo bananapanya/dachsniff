@@ -29,6 +29,7 @@ final class FileListViewController: NSViewController, PaneContentView {
     var rows = SectionedRows()
     var expandedContents: [URL: [FileItem]] = [:]
     var childRequests: [URL: UUID] = [:]
+    var folderSizeTable: (() -> FolderSizeTable?)?
     var onTreeChange: (() -> Void)?
     var onTreeError: ((Error) -> Void)?
     var deferredTreeRefresh = false

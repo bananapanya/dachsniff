@@ -179,7 +179,7 @@ public final class IndexUpdater {
                   let newParentPath = CanonicalPath.parent(of: newPath) else { continue }
             if attributes.kind.contains(.directory), exclusions.excludesDirectory(path: newPath) { continue }
             let newName = Array(CanonicalPath.lastComponent(of: newPath).utf8)
-            let moved: Bool = index.write { store in
+            let moved: Bool = index.writeIfChanged { store, changed in
                 guard let id = store.lookup(path: oldPath), !store.entryFlags(id).contains(.root),
                       store.lookup(path: newPath) == nil,
                       let newParent = store.lookup(path: newParentPath),
@@ -188,6 +188,7 @@ public final class IndexUpdater {
                 }
                 newName.withUnsafeBufferPointer { store.move(id, to: newParent, name: $0) }
                 store.setAttributes(id, attributes)
+                changed = true
                 return true
             }
             guard moved else { continue }
@@ -231,7 +232,7 @@ public final class IndexUpdater {
             attributes = found
         case .missing:
             outcome.appliedPaths += 1
-            index.write { store in
+            index.writeIfChanged { store, changed in
                 guard let id = store.lookup(path: path) else { return }
                 if store.entryFlags(id).contains(.root) {
                     if detachableRoots.contains(path) {
@@ -241,6 +242,7 @@ public final class IndexUpdater {
                     }
                 } else {
                     store.removeSubtree(id)
+                    changed = true
                 }
             }
             return
@@ -254,16 +256,18 @@ public final class IndexUpdater {
             name: CanonicalPath.lastComponent(of: path), kind: attributes.kind,
             size: attributes.size, allocated: attributes.allocated, modified: attributes.modified
         )
-        let newDirectory: IndexStore.ID? = index.write { store in
+        let newDirectory: IndexStore.ID? = index.writeIfChanged { store, changed in
             if let id = store.lookup(path: path) {
                 if store.entryFlags(id).contains(.directory) == isDirectory {
-                    store.setAttributes(id, attributes)
+                    changed = store.setAttributes(id, attributes)
                     return nil
                 }
                 store.removeSubtree(id)
+                changed = true
             }
             guard let parent = store.lookup(path: parentPath), store.entryFlags(parent).contains(.directory),
                   let id = store.insert(listing, parent: parent).first else { return nil }
+            changed = true
             return isDirectory ? id : nil
         }
         if let newDirectory {

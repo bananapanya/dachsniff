@@ -47,16 +47,21 @@ extension FileListViewController {
         guard !showsItemLocations, let url = expandedContents.keys.first(where: { ItemListDiff.key(for: $0) == ItemListDiff.key(for: folder) }) else { return false }
         let request = UUID()
         childRequests[url] = request
+        let sizes = folderSizeTable?()
         let hidden = BrowserSettings().showHiddenFiles
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let loaded = Result { try DirectoryLoader().load(url, includeHidden: hidden) }
+                .map { BrowserViewController.fillingFolderSizes($0, in: url, from: sizes, waiting: false) }
             DispatchQueue.main.async {
                 guard let self, self.childRequests[url] == request else { return }
                 self.childRequests[url] = nil
                 switch loaded {
-                case .success(let items):
-                    self.expandedContents[url] = items
+                case .success(let filled):
+                    self.expandedContents[url] = filled.items
                     self.redrawTree()
+                    if !filled.isComplete || sizes !== self.folderSizeTable?() {
+                        self.refreshExpandedSizes()
+                    }
                 case .failure(let error):
                     self.expandedContents[url] = nil
                     self.redrawTree()
@@ -65,6 +70,30 @@ extension FileListViewController {
             }
         }
         return true
+    }
+
+    /// 펼친 폴더는 색인에서 크기만 가져온다. 바뀐 폴더가 여럿이어도 한 번만 다시 그린다.
+    func refreshExpandedSizes() {
+        guard !expandedContents.isEmpty, let table = folderSizeTable?() else { return }
+        let snapshot = expandedContents
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var updates: [URL: [FileItem]] = [:]
+            for (url, items) in snapshot where items.contains(where: { $0.isDirectory }) {
+                let filled = table.filling(items, inFolderAt: SearchIndexService.canonicalPath(url))
+                if filled != items { updates[url] = filled }
+            }
+            guard !updates.isEmpty else { return }
+            let changes = updates
+            DispatchQueue.main.async {
+                guard let self, self.folderSizeTable?() === table else { return }
+                var changed = false
+                for (url, items) in changes where self.expandedContents[url] == snapshot[url] {
+                    self.expandedContents[url] = items
+                    changed = true
+                }
+                if changed { self.redrawTree() }
+            }
+        }
     }
 
     func pruneTree(using visible: SectionedRows) {

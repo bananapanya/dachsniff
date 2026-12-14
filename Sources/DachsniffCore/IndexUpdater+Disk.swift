@@ -22,7 +22,8 @@ enum DiskState: Equatable {
 
 extension IndexStore {
     /// 디스크에서 읽은 속성을 그대로 반영한다.
-    func setAttributes(_ id: ID, _ attributes: DiskAttributes) {
+    @discardableResult
+    func setAttributes(_ id: ID, _ attributes: DiskAttributes) -> Bool {
         setAttributes(
             id, kind: attributes.kind, size: attributes.size, allocated: attributes.allocated,
             modified: attributes.modified
