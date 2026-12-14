@@ -9,14 +9,14 @@ open build/Dachsniff.app
 
 - `bash Scripts/build-app.sh release --register`: 만든 번들을 Launch Services에 다시 알린다(Info.plist를 바꾼 뒤). 폴더 기본 앱은 바꾸지 않는다.
 - 서명: 키체인에 Developer ID Application 인증서가 하나면 그것으로 서명하고, 없으면 임시(ad-hoc) 서명한다. `SIGN_IDENTITY`로 정할 수 있다(`-`는 임시 서명).
-  로그인 시 실행과 기본 파일 뷰어는 서명된 앱이 `/Applications`에 있어야 안정적으로 동작한다([README "Finder 대신 쓰기"](../README.md#finder-대신-쓰기)).
+  로그인 시 실행과 기본 파일 뷰어는 서명된 앱이 `/Applications`에 있어야 안정적으로 동작한다([README 초기 설정](../README.md#초기-설정)).
 - `bash Scripts/build-app.sh release --notarize`: 다른 Mac에 줄 배포용 빌드. 아래 "배포" 참고.
 - Xcode에서 열려면 `open Package.swift`
 - 단위 테스트: `swift test` (Swift Testing을 쓰므로 Xcode 없이도 실행된다)
 - macOS는 권한을 번들 ID와 팀 ID로 기억한다. Developer ID로 서명하면 다시 빌드해도 그대로고, 임시 서명이면 빌드할 때마다 다시 물을 수 있다.
-- 퀵서치 색인은 디스크 전체를 읽으므로 **전체 디스크 접근 권한**이 있어야 빠짐없이 찾는다
+- 빠른 검색에서 보호된 폴더를 색인하려면 **전체 디스크 접근 권한**이 필요하다
   (시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한에 Dachsniff 추가). 없으면 보호된 폴더(메일, 사파리 등)와
-  열 때마다 권한을 묻는 폴더(다른 앱의 데이터 등, `IndexExclusions.promptingPaths`)를 건너뛰고, 퀵서치 창 상태 줄에
+  열 때마다 권한을 묻는 폴더(다른 앱의 데이터 등, `IndexExclusions.promptingPaths`)를 건너뛰고, 빠른 검색 창 상태 줄에
   "읽지 못한 폴더 n개"와 설정 바로가기가 보인다.
 
 UI 확인용 스냅샷 모드와 작업 규칙은 [CONVENTIONS.md](CONVENTIONS.md).
