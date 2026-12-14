@@ -19,9 +19,13 @@ public struct DecorationRequestQueue<Key: Hashable> {
     public var isIdle: Bool { waiting.isEmpty && inFlight.isEmpty }
     public var waitingCount: Int { waiting.count }
 
+    public func isPending(_ key: Key) -> Bool {
+        waitingSet.contains(key) || inFlight.contains(key)
+    }
+
     /// 아직 읽지 않은 항목을 예약한다. 이미 예약됐거나 읽는 중이면 그대로 둔다.
     public mutating func request(_ keys: [Key]) {
-        for key in keys where !waitingSet.contains(key) && !inFlight.contains(key) {
+        for key in keys where !isPending(key) {
             waiting.append(key)
             waitingSet.insert(key)
         }

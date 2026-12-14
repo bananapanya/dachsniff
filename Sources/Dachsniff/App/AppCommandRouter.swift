@@ -17,7 +17,9 @@ final class AppCommandRouter {
     let updates = UpdateService()
     let hotKeys = HotKeyController(store: HotKeySettingsStore(defaults: AppStorage.defaults))
 
-    var coordinator: WorkspaceCoordinator?
+    var coordinator: WorkspaceCoordinator? {
+        didSet { coordinator?.updateBadge = updates.state.badge }
+    }
     var quickSearch: QuickSearchWindowController?
     var searchIndex: SearchIndexService?
 
@@ -28,6 +30,7 @@ final class AppCommandRouter {
     private var serverPanel: ConnectToServerPanelController?
 
     init() {
+        updates.onBadgeChange = { [weak self] in self?.coordinator?.updateBadge = $0 }
         openRequests.onRequest = { [weak self] request in self?.route(request) }
         hotKeys.setHandler(.bringToFront) { [weak self] in self?.bringToFront() }
         hotKeys.setHandler(.quickSearch) { [weak self] in self?.quickSearch?.toggle() }

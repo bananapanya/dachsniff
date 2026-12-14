@@ -71,9 +71,10 @@ extension BrowserViewController {
 
     /// 꺼낼 볼륨. 문맥 메뉴는 고른 볼륨 루트만(빈 곳을 눌렀으면 없음), 파일 메뉴는 지금 폴더의 볼륨까지.
     func ejectTargets(forContextMenu: Bool) -> [VolumeInfo] {
+        guard let volumes = volumeProvider?(), volumes.contains(where: \.canEject) else { return [] }
         let items = itemTargets
         if forContextMenu, items.isEmpty { return [] }
-        return VolumeEjectTarget.volumes(actionItems: items, currentFolder: currentURL, ejectable: volumeProvider?() ?? [])
+        return VolumeEjectTarget.volumes(actionItems: items, currentFolder: currentURL, ejectable: volumes)
     }
 
     // MARK: - 공유
@@ -117,7 +118,8 @@ extension BrowserViewController {
             return !volumes.isEmpty
         case #selector(goToDestination(_:)):
             guard let destination = GoDestination(menuTag: menuItem.tag) else { return false }
-            return destination.isAvailable(home: FileManager.default.homeDirectoryForCurrentUser, directoryExists: PaneLayout.directoryExists)
+            return destination.isAvailable(home: FileManager.default.homeDirectoryForCurrentUser,
+                                           directoryExists: FolderDisplayCache.shared.existsForMenu)
         default:
             return nil
         }

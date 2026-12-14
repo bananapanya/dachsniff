@@ -75,9 +75,10 @@ extension BrowserViewController {
         }
     }
 
-    var canExtract: Bool {
-        let items = activeView.actionItems
-        return !items.isEmpty && items.allSatisfy { item in
+    var canExtract: Bool { Self.canExtract(activeView.actionItems) }
+
+    static func canExtract(_ items: [FileItem]) -> Bool {
+        !items.isEmpty && items.allSatisfy { item in
             guard !item.isDirectory, !item.isLink else { return false }
             let name = item.url.lastPathComponent.lowercased()
             return [".zip", ".tar", ".tgz", ".tbz", ".txz", ".tar.gz", ".tar.bz2", ".tar.xz"].contains { name.hasSuffix($0) }

@@ -83,14 +83,16 @@ final class DebugSystemScenario {
     private static func buildTree(at root: URL) throws {
         let manager = FileManager.default
         try? manager.removeItem(at: root)
-        for folder in ["폴더", "USB/사진"] {
+        for folder in ["폴더", "USB/사진", "예제.app"] {
             try manager.createDirectory(at: root.appendingPathComponent(folder, isDirectory: true), withIntermediateDirectories: true)
         }
-        let files = ["보고서.txt", "메모.md", "일반.txt", "클라우드.pdf", "받은 파일.txt", "올리는 중.txt", "오류.txt"]
+        let files = ["보고서.txt", "메모.md", "일반.txt", "클라우드.pdf", "받은 파일.txt", "올리는 중.txt", "오류.txt", "보관.zip"]
         for name in files {
             try "\(name)\n".write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
         let service = TagService()
+        try manager.createSymbolicLink(at: root.appendingPathComponent("바로가기"), withDestinationURL: root.appendingPathComponent("일반.txt"))
+        try service.setTags([StandardTags.tag(for: .red)!], of: root.appendingPathComponent("보관.zip"))
         let project = FinderTag(name: "프로젝트", color: .blue)
         try service.setTags([StandardTags.tag(for: .red)!, project], of: root.appendingPathComponent("보고서.txt"))
         try service.setTags([.green, .blue, .yellow, .purple].compactMap(StandardTags.tag(for:)), of: root.appendingPathComponent("메모.md"))

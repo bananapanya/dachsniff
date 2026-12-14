@@ -75,6 +75,7 @@ final class TabItemView: NSView {
     // MARK: - 외부 인터페이스
 
     func configure(url: URL, isSelected: Bool, isActivePane: Bool) {
+        guard self.url != url || self.isSelected != isSelected || self.isActivePane != isActivePane else { return }
         if self.url != url {
             self.url = url
             toolTip = url.path

@@ -28,6 +28,10 @@ final class PaneAreaViewController: NSViewController {
     private var paneControllers: [UUID: PaneViewController] = [:]
     private var splitViews: [UUID: PaneSplitView] = [:]
     private weak var rootView: NSView?
+    private weak var topRightBar: TabBarView?
+    var updateBadge: UpdateBadge? {
+        didSet { topRightBar?.updateBadge = updateBadge }
+    }
 
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
@@ -40,9 +44,11 @@ final class PaneAreaViewController: NSViewController {
         browsers[tabID]
     }
 
-    /// 창 좌표의 점이 들어 있는 칸.
+    /// 창 전체 명령인 업데이트 단추를 눌러도 활성 칸과 선택은 유지한다.
     func paneID(atWindowPoint point: NSPoint) -> UUID? {
-        paneControllers.first { _, controller in
+        if let button = topRightBar?.updateButton, !button.isHidden,
+           button.bounds.contains(button.convert(point, from: nil)) { return nil }
+        return paneControllers.first { _, controller in
             let view = controller.view
             return view.window != nil && view.bounds.contains(view.convert(point, from: nil))
         }?.key
@@ -92,10 +98,17 @@ final class PaneAreaViewController: NSViewController {
 
     /// 레이아웃을 뷰에 반영한다. 사라진 칸·분할·탭의 뷰와 컨트롤러는 버린다.
     func render(_ layout: PaneLayout) {
-        let tabIDs = Set(layout.panes.flatMap { $0.tabs.map(\.id) })
+        let panes = layout.panes
+        let tabIDs = Set(panes.flatMap { $0.tabs.map(\.id) })
         let root = nodeView(layout.root, layout: layout)
         install(root)
-        discardUnused(paneIDs: Set(layout.panes.map(\.id)), splitIDs: Self.splitIDs(in: layout.root), tabIDs: tabIDs)
+        let bar = paneControllers[layout.topRightPaneID]?.tabBar
+        if topRightBar !== bar {
+            topRightBar?.updateBadge = nil
+            topRightBar = bar
+            bar?.updateBadge = updateBadge
+        }
+        discardUnused(paneIDs: Set(panes.map(\.id)), splitIDs: Self.splitIDs(in: layout.root), tabIDs: tabIDs)
     }
 
     private func nodeView(_ node: PaneNode, layout: PaneLayout) -> NSView {

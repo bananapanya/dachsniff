@@ -199,6 +199,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.showSettings()
     }
 
+    @objc func showSearchSettings(_ sender: Any?) {
+        router.settingsController.showSearch()
+    }
+
     @objc func showAbout(_ sender: Any?) {
         AboutPanel.show()
     }
@@ -206,6 +210,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 업데이트 확인. 결과를 알림으로 보인다.
     @objc func checkForUpdates(_ sender: Any?) {
         router.updates.checkNow()
+    }
+
+    @objc func showUpdateStatus(_ sender: Any?) {
+        router.updates.showStatus()
     }
 
     /// 서버에 연결(⌘K). 창이 없어도 동작한다.

@@ -15,6 +15,8 @@ protocol FileBrowsingView: NSViewController {
     var selectedItems: [FileItem] { get }
     /// 액션 대상. 선택되지 않은 항목을 우클릭했으면 그 항목, 아니면 선택 항목.
     var actionItems: [FileItem] { get }
+    /// 메뉴 검사에서 개수만 필요할 때 전체 선택을 정렬하거나 파일 배열로 만들지 않는다.
+    var actionItemCount: Int { get }
 
     /// 폴더의 항목을 표시한다. 정렬은 화면이 맡는다.
     func show(_ items: [FileItem])

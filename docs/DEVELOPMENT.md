@@ -60,6 +60,8 @@ Applications 바로가기가 있다. 처음 설치는 DMG로, 자동 업데이�
 - `latest.json`이 빠진 릴리스는 업데이트를 끊는다. 손으로 올리지 말고 `Scripts/release.sh`를 쓴다.
 - 자동 확인과 설치에는 배포용 서명과 쓰기 가능한 응용 프로그램 폴더가 필요하다. 그 외의 앱 번들에서도 직접 버전을 비교할 수 있다.
   0.2.1까지는 이 기능이 없어 한 번은 직접 설치해야 한다.
+- 디버그 빌드의 `system-app` 스냅샷은 가짜 버전 9.9.9로 탭 막대 단추, 분할 창의 좁은 표시, 설치 안내 창을 확인한다.
+  `-update-download.png`, `-update-ready.png`, `-update-compact.png`, `-update-panel.png`를 저장한다. 서버에 요청하거나 앱을 교체하지 않는다.
 - 확인: `DACHSNIFF_UPDATE_FEED=file:///…/latest.json <앱>/Contents/MacOS/Dachsniff`는 창 없이 그 앱 번들을 실제로 업데이트하고
   결과를 찍는다(`UpdateScenario`). 설치된 앱이 아니라 복사본으로 한다.
 

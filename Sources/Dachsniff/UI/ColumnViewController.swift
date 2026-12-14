@@ -168,21 +168,32 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     // MARK: - FileBrowsingView
 
     /// 가장 깊은 폴더 컬럼의 항목. 사용자가 그 오른쪽을 고른 상태에서도 선택이 깊은 쪽부터 보인다.
-    var selectedItems: [FileItem] {
-        if let last = columns.last, activeIndex == columns.count - 1 || last.filterBar != nil { return last.selectedItems }
-        return columns.last(where: { !$0.selectedItems.isEmpty })?.selectedItems ?? []
+    private var selectedColumn: BrowserColumn? {
+        if let last = columns.last, activeIndex == columns.count - 1 || last.filterBar != nil { return last }
+        return columns.last { $0.tableView.numberOfSelectedRows > 0 }
     }
 
+    var selectedItems: [FileItem] { selectedColumn?.selectedItems ?? [] }
     var itemCount: Int { columns.last?.items.count ?? 0 }
 
     /// 선택되지 않은 행을 우클릭했으면 그 행, 아니면 그 컬럼의 선택. 메뉴 밖에서는 `selectedItems`.
-    var actionItems: [FileItem] {
+    private var actionTarget: (column: BrowserColumn?, single: FileItem?) {
         for column in columns where column.tableView.clickedRow >= 0 {
             let row = column.tableView.clickedRow
             guard let clicked = column.item(at: row) else { continue }
-            return column.tableView.selectedRowIndexes.contains(row) ? column.selectedItems : [clicked]
+            return (column, column.tableView.isRowSelected(row) ? nil : clicked)
         }
-        return selectedItems
+        return (selectedColumn, nil)
+    }
+
+    var actionItems: [FileItem] {
+        let target = actionTarget
+        return target.single.map { [$0] } ?? target.column?.selectedItems ?? []
+    }
+
+    var actionItemCount: Int {
+        let target = actionTarget
+        return target.single == nil ? target.column?.tableView.numberOfSelectedRows ?? 0 : 1
     }
 
     func focus() {

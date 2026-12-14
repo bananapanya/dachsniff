@@ -157,6 +157,21 @@ struct SearchSettingsMigrationTests {
 
 @Suite("장식 읽기 예약")
 struct DecorationRequestQueueTests {
+    @Test func tagMenuWaitsUntilTheLatestReadFinishes() {
+        var queue = DecorationRequestQueue<String>()
+        #expect(!queue.isPending("문서"))
+        queue.request(["문서"])
+        #expect(queue.isPending("문서"))
+        let first = queue.nextBatch()
+        #expect(queue.isPending("문서"))
+        queue.invalidate(first)
+        queue.finish(first)
+        #expect(queue.isPending("문서"))
+        let second = queue.nextBatch()
+        queue.finish(second)
+        #expect(!queue.isPending("문서"))
+    }
+
     @Test func batchesInRequestOrderWithoutDuplicates() {
         var queue = DecorationRequestQueue<String>(batchSize: 2)
         queue.request(["a", "b", "a", "c"])

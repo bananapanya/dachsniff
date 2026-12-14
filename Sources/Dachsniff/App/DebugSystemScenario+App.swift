@@ -7,6 +7,12 @@ extension DebugSystemScenario {
     func appSteps() -> [Step] {
         [
             ("설정 창: 실제 연결의 상태(읽기만)", { done in self.settings(done) }),
+            ("탭 막대 업데이트 표시와 설치 안내", { done in
+                #if DEBUG
+                self.checkUpdateBadge()
+                #endif
+                done()
+            }),
             ("열린 창에서 메뉴로 테마와 재질 전환", { done in self.switchMaterial(done) }),
             ("Finder 대신 쓰기 안내 창: 실제 연결(읽기만)과 가짜 연결(다 끝난 상태)", { done in self.setupAssistant(done) }),
             ("Dachsniff에 관하여", { done in
@@ -63,6 +69,9 @@ extension DebugSystemScenario {
         var tab = 0
         func next() {
             guard tab < 4 else {
+                window.select(tabAt: 0)
+                (NSApp.delegate as? AppDelegate)?.showSearchSettings(nil)
+                DebugSnapshot.log("  검색 설정 바로 열기: \(window.window?.title == "검색")")
                 window.close()
                 return done()
             }

@@ -9,7 +9,10 @@ import DachsniffCore
 final class FileMenuController: NSObject, NSMenuDelegate {
     let openWithItem = NSMenuItem(title: "다음으로 열기", action: nil, keyEquivalent: "")
     let shareItem = NSMenuItem(title: "공유", action: nil, keyEquivalent: "")
-    /// 태그 부분 앞의 구분선. 태그 항목은 이 뒤에 넣는다.
+    let packageItem = NSMenuItem(title: "패키지 내용 보기", action: #selector(BrowserViewController.showPackageContents(_:)), keyEquivalent: "")
+    let originalItem = NSMenuItem(title: "원본 보기", action: #selector(BrowserViewController.revealOriginal(_:)), keyEquivalent: "")
+    let extractItem = FileCreationMenu.extract()
+    /// 공유와 태그를 한데 묶고 뒤에 구분선을 둔다.
     let tagAnchor = NSMenuItem.separator()
     private static let tagIdentifier = NSUserInterfaceItemIdentifier("fileMenu.tags")
 
@@ -20,42 +23,39 @@ final class FileMenuController: NSObject, NSMenuDelegate {
 
     override init() {
         super.init()
-        update(targets: [], window: nil)
+        update(browser: nil)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         let browser = browserProvider()
-        let targets = browser?.isEditingText == false ? browser?.itemTargets ?? [] : []
-        update(targets: targets, window: browser?.view.window)
+        update(browser: browser?.isEditingText == false ? browser : nil)
     }
 
     /// 대상에 맞춰 하위 메뉴와 태그 항목을 다시 만든다.
-    func update(targets: [URL], window: NSWindow?) {
-        let enabled = !targets.isEmpty
-        openWithItem.submenu = enabled ? OpenWithMenu(urls: targets, window: window) : Self.emptySubmenu("다음으로 열기")
-        let files = targets.filter(\.isFileURL).map { $0 as NSURL }
-        shareItem.submenu = files.isEmpty ? Self.emptySubmenu("공유") : ShareSubmenu(items: files)
+    private func update(browser: BrowserViewController?) {
+        let items = browser?.activeView.actionItems ?? []
+        let single = items.count == 1 ? items.first : nil
+        packageItem.isHidden = single?.isPackage != true || single?.isDirectory != true
+        originalItem.isHidden = single?.isLink != true
+        extractItem.isHidden = !BrowserViewController.canExtract(items)
+        let targets = items.map(\.url)
+        // AppKit은 하위 메뉴가 붙어 있으면 항상 켠다. 선택이 없을 때는 하위 메뉴도 뗀다.
+        openWithItem.submenu = targets.isEmpty ? nil : OpenWithMenu(urls: targets, window: browser?.view.window)
+        openWithItem.isEnabled = !targets.isEmpty
+        let files = targets.compactMap { $0.isFileURL ? $0 as NSURL : nil }
+        shareItem.submenu = files.isEmpty ? nil : ShareSubmenu(items: files)
+        shareItem.isEnabled = !files.isEmpty
 
         guard let menu = tagAnchor.menu else { return }
         for item in menu.items where item.identifier == Self.tagIdentifier {
             menu.removeItem(item)
         }
-        var index = menu.index(of: tagAnchor) + 1
-        var tagItems = TagMenuSection.makeItems(for: targets)
-        if !tagItems.isEmpty { tagItems.append(.separator()) }
+        var index = menu.index(of: tagAnchor)
+        let tagItems = TagMenuSection.makeItems(for: targets, decorations: browser?.interactions.decorations)
         for item in tagItems {
             item.identifier = Self.tagIdentifier
             menu.insertItem(item, at: index)
             index += 1
         }
-    }
-
-    /// 대상이 없을 때의 하위 메뉴(꺼진 안내 한 줄). 하위 메뉴가 있는 항목은 자동 켜기에서 늘 켜지므로 이렇게 알린다.
-    private static func emptySubmenu(_ title: String) -> NSMenu {
-        let menu = NSMenu(title: title)
-        let none = NSMenuItem(title: "선택한 항목 없음", action: nil, keyEquivalent: "")
-        none.isEnabled = false
-        menu.addItem(none)
-        return menu
     }
 }

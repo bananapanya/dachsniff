@@ -51,6 +51,17 @@ final class ItemDecorationController {
         cache[ItemListDiff.key(for: url)]
     }
 
+    /// 갱신 대기 중인 항목이 하나라도 있으면 메뉴가 최신 태그를 따로 읽도록 한다.
+    func cachedTagSelection(for targets: [URL]) -> TagSelection? {
+        var tags: [[FinderTag]] = []
+        for url in targets {
+            let key = ItemListDiff.key(for: url)
+            guard let decoration = cache[key], !queue.isPending(key) else { return nil }
+            tags.append(decoration.tags)
+        }
+        return TagSelection(tags)
+    }
+
     /// 메뉴가 바로 답해야 할 때의 iCloud 상태. 읽어 둔 것을 쓰고, 없으면 그 자리에서 읽어 기억한다
     /// (메뉴 대상은 보통 몇 개뿐이다. `syncLimit`개가 넘으면 읽지 않은 항목은 iCloud 아님으로 본다).
     func cloudStates(for targets: [URL], syncLimit: Int = 50) -> [CloudSyncInfo] {

@@ -147,13 +147,14 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         collectionView.selectionIndexPaths.sorted().compactMap(item(at:))
     }
 
-    var actionItems: [FileItem] {
-        guard let target = collectionView.menuTargetIndexPath, let clicked = item(at: target),
-              !collectionView.selectionIndexPaths.contains(target) else {
-            return selectedItems
-        }
-        return [clicked]
+    private var unselectedClick: FileItem? {
+        guard let target = collectionView.menuTargetIndexPath,
+              !collectionView.selectionIndexPaths.contains(target) else { return nil }
+        return item(at: target)
     }
+
+    var actionItems: [FileItem] { unselectedClick.map { [$0] } ?? selectedItems }
+    var actionItemCount: Int { unselectedClick == nil ? collectionView.selectionIndexPaths.count : 1 }
 
     func focus() {
         view.window?.makeFirstResponder(collectionView)

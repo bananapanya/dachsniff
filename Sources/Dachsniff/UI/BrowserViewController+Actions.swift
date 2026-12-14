@@ -179,8 +179,8 @@ extension BrowserViewController {
 
     /// 대상이 폴더 하나일 때 그 폴더.
     private var singleActionFolder: URL? {
-        let items = activeView.actionItems
-        return items.count == 1 && items[0].isBrowsable ? items[0].url : nil
+        guard let item = singleActionItem, item.isBrowsable else { return nil }
+        return item.url
     }
 
     /// 즐겨찾기에 넣을 폴더: 대상이 폴더 하나면 그 폴더, 아니면 현재 폴더(Finder의 "사이드바에 추가"와 같다).
@@ -213,13 +213,13 @@ extension BrowserViewController: NSMenuItemValidation {
             return true
         case #selector(revealInEnclosingFolder(_:)):
             if menuItem.menu === activeView.contextMenu { menuItem.isHidden = !isShowingSearchResults }
-            return isShowingSearchResults && !activeView.actionItems.isEmpty
+            return isShowingSearchResults && activeView.actionItemCount > 0
         case #selector(goForward(_:)):
             return history.canGoForward
         case #selector(goUp(_:)):
             return hasParent(history.current)
         case #selector(openSelection(_:)), #selector(togglePreview(_:)):
-            return !activeView.actionItems.isEmpty
+            return activeView.actionItemCount > 0
         case #selector(openSelectionInNewTab(_:)):
             let items = activeView.actionItems
             return onOpenInNewTab != nil && items.contains(where: \.isBrowsable)

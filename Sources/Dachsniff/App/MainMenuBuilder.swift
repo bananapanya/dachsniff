@@ -41,7 +41,7 @@ struct MainMenuBuilder {
         let windows = windowMenu()
         // 열린 창 목록을 AppKit이 이 메뉴 끝에 붙인다.
         NSApp.windowsMenu = windows
-        for submenu in [appMenu(), fileMenu(), editMenu(), viewMenu(), goMenu(), windows] {
+        for submenu in [appMenu(), fileMenu(), editMenu(), viewMenu(), goMenu(), searchMenu(), windows] {
             let item = NSMenuItem()
             item.submenu = submenu
             main.addItem(item)
@@ -55,8 +55,6 @@ struct MainMenuBuilder {
         menu.addItem(item("업데이트 확인…", #selector(AppDelegate.checkForUpdates(_:))))
         menu.addItem(.separator())
         menu.addItem(item("설정…", #selector(AppDelegate.showSettings(_:)), ","))
-        menu.addItem(.separator())
-        menu.addItem(item("퀵서치 색인 다시 만들기", #selector(AppDelegate.rebuildSearchIndex(_:))))
         menu.addItem(.separator())
         // 시스템 서비스(빠른 동작 포함). 선택한 파일은 탐색 화면이 내준다(`FileServicesProvider`).
         SystemServices.install(into: menu)
@@ -82,12 +80,25 @@ struct MainMenuBuilder {
         let moveHere = item("항목을 여기로 이동", #selector(BrowserViewController.moveCopiedItemsHere(_:)), "v", [.command, .option])
         moveHere.isAlternate = true
         menu.addItem(moveHere)
+        menu.addItem(item("경로 복사", #selector(BrowserViewController.copyPath(_:)), "c", [.command, .option]))
+        menu.addItem(.separator())
         menu.addItem(item("다른 칸에 복사", #selector(BrowserWindowController.copyToOtherPane(_:)), "c", [.control, .command]))
         menu.addItem(item("다른 칸으로 이동", #selector(BrowserWindowController.moveToOtherPane(_:)), "m", [.control, .command]))
+        menu.addItem(.separator())
         menu.addItem(item("전체 선택", #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(item("선택 반전", #selector(BrowserViewController.invertSelection(_:)), "a", [.option, .command]))
+        return menu
+    }
+
+    private func searchMenu() -> NSMenu {
+        let menu = NSMenu(title: "검색")
+        menu.addItem(item("현재 폴더 필터링", #selector(BrowserViewController.filterCurrentFolder(_:)), "/", []))
+        menu.addItem(item("찾기", #selector(BrowserViewController.findInPane(_:)), "f"))
+        menu.addItem(item("상위 폴더에서 보기", #selector(BrowserViewController.revealInEnclosingFolder(_:)), "r", [.command, .shift]))
         menu.addItem(.separator())
-        menu.addItem(item("경로 복사", #selector(BrowserViewController.copyPath(_:)), "c", [.command, .option]))
+        menu.addItem(item("퀵서치", #selector(AppDelegate.toggleQuickSearch(_:)), "f", [.command, .option]))
+        menu.addItem(item("검색 설정…", #selector(AppDelegate.showSearchSettings(_:))))
+        menu.addItem(item("퀵서치 색인 다시 만들기", #selector(AppDelegate.rebuildSearchIndex(_:))))
         return menu
     }
 
@@ -169,6 +180,7 @@ struct MainMenuBuilder {
         menu.addItem(item("다음 탭", #selector(BrowserWindowController.showNextBrowserTab(_:)), Key.tab, .control))
         menu.addItem(item("이전 탭", #selector(BrowserWindowController.showPreviousBrowserTab(_:)), Key.tab, [.control, .shift]))
         menu.addItem(tabNumberItem())
+        menu.addItem(item("닫은 탭 다시 열기", #selector(BrowserWindowController.reopenClosedTab(_:)), "t", [.command, .shift]))
         menu.addItem(item("탭을 새 창으로 옮기기", #selector(BrowserWindowController.moveActiveTabToNewWindow(_:))))
         menu.addItem(.separator())
         menu.addItem(item("모두 앞으로 가져오기", #selector(NSApplication.arrangeInFront(_:))))
@@ -221,6 +233,11 @@ struct MainMenuBuilder {
     }
 
     private static let symbols: [Selector: String] = [
+        #selector(AppDelegate.checkForUpdates(_:)): "arrow.down.circle",
+        #selector(AppDelegate.showSearchSettings(_:)): "slider.horizontal.3",
+        #selector(AppDelegate.rebuildSearchIndex(_:)): "arrow.triangle.2.circlepath",
+        #selector(BrowserViewController.revealInEnclosingFolder(_:)): "folder",
+        #selector(BrowserWindowController.reopenClosedTab(_:)): "arrow.uturn.backward",
         #selector(AppDelegate.showSettings(_:)): "gearshape",
         #selector(AppDelegate.newWindow(_:)): "macwindow.badge.plus",
         #selector(BrowserWindowController.newBrowserTab(_:)): "plus",

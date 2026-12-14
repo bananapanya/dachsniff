@@ -47,11 +47,24 @@ extension DebugSystemScenario {
                 self.logMainMenu("파일")
                 self.select([])
                 self.logMainMenu("파일")
+                self.checkFileMenu()
                 done()
             }),
-            ("앱·이동 메뉴(단축키)", { done in
+            ("태그를 읽는 중 색 점을 누르면 붙어 있던 태그 제거", { done in
+                let url = self.url("보관.zip")
+                let row = TagColorRowView(urls: [url], center: .shared)
+                row.loadSelection()
+                row.toggle(StandardTags.tag(for: .red)!)
+                self.wait("기존 태그 제거", until: { TagService().tags(of: url).isEmpty }) {
+                    DebugSnapshot.log("  태그를 읽기 전 클릭 처리: \(TagService().tags(of: url).isEmpty)")
+                    done()
+                }
+            }),
+            ("앱·이동·검색 메뉴(단축키)", { done in
                 self.logMainMenu("Dachsniff")
                 self.logMainMenu("이동")
+                self.logMainMenu("검색")
+                self.checkNavigationShortcuts()
                 done()
             }),
             ("이동 메뉴로 응용 프로그램 → 뒤로", { done in
@@ -112,6 +125,48 @@ extension DebugSystemScenario {
         ]
     }
 
+    private func checkNavigationShortcuts() {
+        guard let main = NSApp.mainMenu, let window = controller.window else { return }
+        func press(_ code: UInt16, _ key: String, _ action: Selector) -> Bool {
+            guard let item = main.items.compactMap(\.submenu).flatMap(\.items).first(where: {
+                $0.action == action && $0.keyEquivalent == key
+            }), let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                                             timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                             characters: key, charactersIgnoringModifiers: key,
+                                             isARepeat: false, keyCode: code) else { return false }
+            // 스냅샷에는 키 윈도우가 없으므로 이 항목의 수신자만 지정한다.
+            let previous = item.target
+            item.target = browser
+            defer { item.target = previous }
+            return main.performKeyEquivalent(with: event)
+        }
+        let path = press(37, "l", #selector(BrowserViewController.editPath(_:)))
+        DebugSnapshot.log("  ⌘L 경로 입력: \(path && browser.pathBar.inputField.currentEditor() != nil)")
+        browser.focus()
+        let find = press(3, "f", #selector(BrowserViewController.findInPane(_:)))
+        DebugSnapshot.log("  ⌘F 찾기: \(find && browser.isSearchBarVisible)")
+        browser.closeSearch()
+    }
+
+    private func checkFileMenu() {
+        guard let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.title == "파일" }),
+              let delegate = menu.delegate as? FileMenuController else { return }
+        MainActor.assumeIsolated {
+            for (names, expected) in [(["보관.zip"], "압축 풀기"), (["바로가기"], "원본 보기"),
+                                      (["예제.app"], "패키지 내용 보기"), (["보관.zip", "일반.txt"], ""), ([], "")] {
+                select(names)
+                delegate.menuNeedsUpdate(menu)
+                let shown = [delegate.packageItem, delegate.originalItem, delegate.extractItem]
+                    .filter { !$0.isHidden }.map(\.title).joined()
+                let usable = [delegate.shareItem, delegate.openWithItem].allSatisfy {
+                    $0.isEnabled == !names.isEmpty && ($0.submenu != nil) == !names.isEmpty
+                }
+                let ok = shown == expected && usable && browser.activeView.actionItemCount == names.count
+                DebugSnapshot.log("  \(ok ? "확인" : "확인 실패") · 파일 메뉴 \(names) → \(shown)")
+            }
+        }
+    }
+
     /// 메인 메뉴의 항목을 앱이 보내듯 보낸다(대상 없이 응답자에게).
     func sendMenu(_ title: String, tag: Int) {
         guard let menu = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.title == title }),
@@ -158,6 +213,13 @@ extension DebugSystemScenario {
 
     private func serviceLine(_ mode: ViewMode) -> String {
         do {
+            let view = browser.activeView
+            for names in [["메모.md", "보고서.txt"], ["메모.md"], []] {
+                if names.isEmpty { view.clearSelection() } else { view.select(names.map(url)) }
+                if view.actionItemCount != view.actionItems.count || view.actionItemCount != names.count {
+                    DebugSnapshot.log("  확인 실패 · \(mode.title) 메뉴 대상 \(view.actionItemCount)개, 예상 \(names.count)개")
+                }
+            }
             browser.activeView.select([url("보고서.txt")])
             let requestor = browser.validRequestor(forSendType: .fileURL, returnType: nil)
             var written = "-"

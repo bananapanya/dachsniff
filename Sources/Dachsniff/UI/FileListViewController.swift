@@ -73,14 +73,14 @@ final class FileListViewController: NSViewController, PaneContentView {
         tableView.selectedRowIndexes.compactMap { item(at: $0) }
     }
 
-    /// 액션 대상. 선택되지 않은 행을 우클릭했으면 그 행, 아니면 선택 항목.
-    var actionItems: [FileItem] {
-        let clickedRow = tableView.clickedRow
-        guard let clicked = item(at: clickedRow), !tableView.selectedRowIndexes.contains(clickedRow) else {
-            return selectedItems
-        }
-        return [clicked]
+    private var unselectedClick: FileItem? {
+        let row = tableView.clickedRow
+        guard row >= 0, !tableView.isRowSelected(row) else { return nil }
+        return item(at: row)
     }
+
+    var actionItems: [FileItem] { unselectedClick.map { [$0] } ?? selectedItems }
+    var actionItemCount: Int { unselectedClick == nil ? tableView.numberOfSelectedRows : 1 }
 
     func item(at row: Int) -> FileItem? {
         rows.item(at: row)

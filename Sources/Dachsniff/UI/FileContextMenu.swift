@@ -72,7 +72,7 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
             if plan.showsEvict { add("다운로드 항목 제거", #selector(BrowserViewController.evictCloudItems(_:))) }
             if let title = plan.ejectTitle { add(title, #selector(BrowserViewController.ejectVolumes(_:))) }
         }
-        let tagItems = TagMenuSection.makeItems(for: targets, knownTags: knownTags(for: targets, in: browser))
+        let tagItems = TagMenuSection.makeItems(for: targets, decorations: browser.interactions.decorations)
         if !tagItems.isEmpty {
             menu.addItem(.separator())
             tagItems.forEach(menu.addItem)
@@ -93,16 +93,6 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = browser
         menu.addItem(item)
-    }
-
-    /// 목록이 이미 읽어 둔 태그가 모두 있으면 점의 체크 상태를 바로 그린다. 하나라도 없으면 nil(메뉴가 백그라운드에서 읽는다).
-    private func knownTags(for targets: [URL], in browser: BrowserViewController) -> [URL: [FinderTag]]? {
-        var known: [URL: [FinderTag]] = [:]
-        for url in targets {
-            guard let decoration = browser.interactions.decorations.cachedDecoration(for: url) else { return nil }
-            known[url] = decoration.tags
-        }
-        return known
     }
 
     /// 하위 메뉴 항목은 자동 켜기에서 늘 켜지므로, 대상이 없으면 빈 하위 메뉴 대신 꺼진 항목으로 바꾼다.

@@ -33,11 +33,21 @@ final class TabBarView: NSView {
     private let addButton = ToolbarButton(symbol: "plus", label: "새 탭", pointSize: 11, weight: .medium, size: TabBarView.addButtonSize)
     private let layoutButton = TabMenuButton(symbol: "rectangle.split.2x1", label: "창 배치", makeMenu: TabMenuButton.layoutMenu)
     private let themeButton = TabMenuButton(symbol: "paintpalette", label: "테마와 재질", makeMenu: ThemeMenu.quickMenu)
+    private(set) var updateButton: UpdateBadgeButton?
+    var updateBadge: UpdateBadge? {
+        didSet {
+            guard updateBadge != oldValue else { return }
+            updateButton?.removeFromSuperview()
+            updateButton = updateBadge.map(UpdateBadgeButton.init)
+            if let updateButton { addSubview(updateButton) }
+            needsLayout = true
+        }
+    }
     let dropIndicator = TabDropIndicatorView()
     /// 다음 배치를 움직여 보일지(탭 목록이 바뀐 뒤). 첫 배치와 창 크기 변경은 움직이지 않는다.
     private var animatesNextLayout = false
     /// 막 생긴 탭(나타나며 흐려졌다 또렷해진다).
-    private var appearingViews: [TabItemView] = []
+    private var appearingIDs: Set<UUID> = []
     private var lastLayoutSize: NSSize?
     /// 파일을 끌고 지나가는 탭(강조)과, 잠시 머물면 그 탭을 여는 타이머(스프링 로딩).
     weak var fileDropTab: TabItemView?
@@ -65,20 +75,25 @@ final class TabBarView: NSView {
 
     /// 탭 목록을 반영한다. 같은 id의 탭 뷰는 다시 쓴다(끌기 중인 뷰가 사라지지 않게).
     func update(tabs: [PaneTab], selectedID: UUID, isActivePane: Bool) {
-        let existing = Dictionary(uniqueKeysWithValues: itemViews.map { ($0.tabID, $0) })
+        var remaining = Dictionary(uniqueKeysWithValues: itemViews.map { ($0.tabID, $0) })
+        var added: [TabItemView] = []
         let views = tabs.map { tab -> TabItemView in
-            let view = existing[tab.id] ?? makeItemView(tabID: tab.id)
+            let view: TabItemView
+            if let existing = remaining.removeValue(forKey: tab.id) {
+                view = existing
+            } else {
+                view = makeItemView(tabID: tab.id)
+                added.append(view)
+            }
             view.configure(url: tab.url, isSelected: tab.id == selectedID, isActivePane: isActivePane)
             return view
         }
-        if views.map(\.tabID) != itemViews.map(\.tabID), lastLayoutSize != nil {
+        if lastLayoutSize != nil, !views.elementsEqual(itemViews, by: { $0 === $1 }) {
             animatesNextLayout = true
-            appearingViews = views.filter { existing[$0.tabID] == nil }
+            appearingIDs = Set(added.map(\.tabID))
         }
-        for view in itemViews where !views.contains(where: { $0 === view }) {
-            view.removeFromSuperview()
-        }
-        for view in views where view.superview !== self {
+        for view in remaining.values { view.removeFromSuperview() }
+        for view in added {
             addSubview(view, positioned: .below, relativeTo: dropIndicator)
         }
         itemViews = views
@@ -144,6 +159,11 @@ final class TabBarView: NSView {
         let count = CGFloat(max(itemViews.count, 1))
         // 탭이 좁아지면 같은 명령이 있는 메인 메뉴를 남기고 바로 가기 단추부터 접는다.
         var right = bounds.maxX - 10
+        if let updateButton {
+            let space = updateButton.place(right: right, available: available, tabs: count)
+            right -= space
+            available -= space
+        }
         for button in [layoutButton, themeButton] {
             button.isHidden = available < count * 100 + 36 || (button === themeButton && !isSolePane)
             guard !button.isHidden else { continue }
@@ -175,9 +195,9 @@ final class TabBarView: NSView {
             ChromeMotion.place(selection, at: selectedFrame, animated: slide)
         }
         lastSelectionID = selectedID
-        let appearing = appearingViews
+        let appearing = appearingIDs
         animatesNextLayout = false
-        appearingViews = []
+        appearingIDs = []
         lastLayoutSize = bounds.size
         // 칸이 분할되거나 합쳐지면 칸 크기가 바뀌어 여기로 온다. 활성 칸 표시를 다시 정한다.
         refreshTabDecorations()
@@ -189,8 +209,8 @@ final class TabBarView: NSView {
             addButton.frame = addFrame
             return
         }
-        for view in appearing {
-            view.frame = frames[itemViews.firstIndex(of: view) ?? 0]
+        for (view, frame) in zip(itemViews, frames) where appearing.contains(view.tabID) {
+            view.frame = frame
             view.alphaValue = 0
         }
         NSAnimationContext.runAnimationGroup { context in

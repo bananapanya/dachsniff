@@ -37,7 +37,14 @@ final class SettingsWindowController: NSWindowController {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    /// 지정한 탭(0부터)으로 바꾼다. 확인용.
+    func showSearch() {
+        if let index = tabController.tabViewItems.firstIndex(where: { $0.viewController is SearchSettingsViewController }) {
+            select(tabAt: index)
+        }
+        show()
+    }
+
+    /// 지정한 탭(0부터)으로 바꾼다.
     func select(tabAt index: Int) {
         guard tabController.tabViewItems.indices.contains(index) else { return }
         tabController.selectedTabViewItemIndex = index
