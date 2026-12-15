@@ -64,10 +64,13 @@ extension DebugSystemScenario {
                     done()
                 }
             }),
-            ("앱·이동·검색 메뉴(단축키)", { done in
+            ("앱·이동·검색·도움말 메뉴(단축키)", { done in
                 self.logMainMenu("Dachsniff")
                 self.logMainMenu("이동")
                 self.logMainMenu("검색")
+                self.logMainMenu("도움말")
+                let help = NSApp.mainMenu?.items.last?.submenu
+                DebugSnapshot.log("  도움말 메뉴가 마지막이고 시스템 도움말 메뉴로 등록: \(help?.title == "도움말" && NSApp.helpMenu === help)")
                 self.checkNavigationShortcuts()
                 done()
             }),

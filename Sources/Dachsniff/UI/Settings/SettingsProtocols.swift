@@ -51,7 +51,7 @@ protocol UpdateControlling: AnyObject {
     var problem: String? { get }
     /// 준비된 버전이 있으면 설치, 확인 중에는 진행 상황을 연다.
     var buttonTitle: String { get }
-    /// 예: "지금 버전 0.3.0 · 확인하는 중…".
+    /// "현재 버전 {v}" 뒤에 결과. 예: "현재 버전 0.3.0 · 최신 버전".
     var statusText: String { get }
     /// 상태가 바뀌면 부른다. 탭이 보이는 동안 문구를 갱신한다.
     var onChange: (() -> Void)? { get set }

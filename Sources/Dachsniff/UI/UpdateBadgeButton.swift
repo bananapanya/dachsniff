@@ -1,11 +1,14 @@
 import AppKit
 
-/// 오른쪽 위 탭 막대에 한 번만 표시한다. 폭이 좁아져도 도움말과 VoiceOver에는 버전을 남긴다.
+/// 오른쪽 위 탭 막대에 한 번만 표시한다. 폭이 좁아져도 도움말(툴팁)과 VoiceOver에는 상태와 버전을 남긴다.
 final class UpdateBadgeButton: ToolbarButton {
     private let text: NSAttributedString
     private let textSize: NSSize
 
+    let badge: UpdateBadge
+
     init(_ badge: UpdateBadge) {
+        self.badge = badge
         text = NSAttributedString(string: badge.title, attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.white,
         ])
@@ -14,6 +17,9 @@ final class UpdateBadgeButton: ToolbarButton {
                    size: NSSize(width: 26, height: 24))
         shape = .rounded(12)
         showsAccentBackground = true
+        // 툴팁은 버전과 동작을 알리고, VoiceOver에는 접혀도 지금 상태를 먼저 읽어 준다.
+        setAccessibilityLabel(badge.title)
+        setAccessibilityHelp(badge.help)
         target = NSApp.delegate
         action = #selector(AppDelegate.showUpdateStatus(_:))
     }

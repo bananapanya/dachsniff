@@ -1,12 +1,8 @@
 import AppKit
 
-/// "Dachsniff에 관하여". 시스템 표준 창(아이콘·버전·저작권)에 한 줄 소개와 웹·GitHub·후원 링크를 더한다.
+/// "Dachsniff에 관하여". 시스템 표준 창(아이콘·버전·저작권)에 한 줄 소개와 웹사이트·GitHub·문의·후원 링크를 더한다.
 enum AboutPanel {
-    static let links: [(title: String, url: URL)] = [
-        ("웹사이트", URL(string: "https://bananapanya.com/apps/dachsniff/")!),
-        ("GitHub", URL(string: "https://github.com/bananapanya/dachsniff")!),
-        ("후원하기", URL(string: "https://github.com/sponsors/splatoon-git")!),
-    ]
+    static let links = ProjectLink.aboutLinks
 
     static func show() {
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])

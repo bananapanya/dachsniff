@@ -9,18 +9,21 @@ struct UpdateBadge: Equatable {
 
 extension UpdateService.State {
     /// 자동 확인만으로 탭 너비가 바뀌지 않게 새 버전을 찾은 뒤부터 표시한다.
+    /// 문구는 Dachs 앱 공통 규격을 따른다. 다운로드 진행률은 알 수 없어 숫자 없이 적는다.
     var badge: UpdateBadge? {
         switch self {
-        case .downloading(let version):
-            return UpdateBadge(symbol: "arrow.down.circle", title: "다운로드 중", help: "Dachsniff \(version) 다운로드 진행 상황 보기")
-        case .verifying(let version):
-            return UpdateBadge(symbol: "checkmark.shield", title: "검증 중", help: "Dachsniff \(version) 검증 진행 상황 보기")
-        case .ready(let update):
-            return UpdateBadge(symbol: "arrow.up.circle", title: "업데이트 \(update.version)", help: "Dachsniff \(update.version) 설치 옵션 보기")
-        case .manual(let version):
-            return UpdateBadge(symbol: "arrow.down.circle", title: "새 버전 \(version)", help: "Dachsniff \(version) 다운로드 안내 보기")
+        case .downloading(let version): return .update(version, title: "다운로드 중")
+        case .verifying(let version): return .update(version, title: "검증 중")
+        case .ready(let update): return .update(update.version, title: "\(update.version) 설치 준비됨")
+        case .manual(let version): return .update(version, title: "새 버전 \(version)")
         default: return nil
         }
+    }
+}
+
+private extension UpdateBadge {
+    static func update(_ version: String, title: String) -> UpdateBadge {
+        UpdateBadge(symbol: "arrow.down.circle", title: title, help: "Dachsniff \(version) · 눌러서 업데이트 화면 열기")
     }
 }
 
@@ -70,7 +73,10 @@ extension UpdateService {
         case .requiresSystem(let version, let minimum): return "\(current) · \(version) 설치에 macOS \(minimum) 이상 필요"
         case .manual(let version): return "\(current) · 새 버전 \(version)"
         case .ready(let update): return "\(current) → \(update.version) · " + (isAutomatic ? "종료 시 설치" : "설치 준비 완료")
-        case .failed: return [current, "업데이트 실패", retry].compactMap { $0 }.joined(separator: " · ")
+        case .failed(let reason):
+            // 상세 문구의 마지막 줄이 실패 이유다(첫 줄은 단계). 자세한 내용은 업데이트 창에 있다.
+            let cause = reason.split(separator: "\n").last.map(String.init) ?? "업데이트 실패"
+            return [current, cause, retry].compactMap { $0 }.joined(separator: " · ")
         }
     }
 

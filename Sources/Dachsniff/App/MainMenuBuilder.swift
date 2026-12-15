@@ -8,6 +8,7 @@ import DachsniffCore
 ///   포커스가 사이드바에 있어도 창이 활성 칸으로 넘긴다.
 /// - 탭·분할·사이드바: 창의 `BrowserWindowController`(창의 delegate).
 /// - 새 윈도우, 빠른 검색, 색인 다시 만들기, 설정, 서버에 연결: `AppDelegate`(창이 없어도 동작한다. 실제 일은 `AppCommandRouter`).
+/// - 도움말 메뉴의 링크: 항목마다 붙인 클로저(`MenuItemClosureTarget`)가 브라우저로 연다.
 /// - 정보 가져오기, 꺼내기, 이동 메뉴의 목적지: 활성 칸의 `BrowserViewController`(사이드바에 포커스가 있으면
 ///   꺼내기는 고른 볼륨 행). 다음으로 열기·공유·태그 하위 메뉴는 파일 메뉴가 열릴 때 `FileMenuController`가 채운다.
 /// - 찾기(⌘F)와 상위 폴더에서 보기: 활성 칸의 `BrowserViewController`(칸 안 검색).
@@ -41,7 +42,10 @@ struct MainMenuBuilder {
         let windows = windowMenu()
         // 열린 창 목록을 AppKit이 이 메뉴 끝에 붙인다.
         NSApp.windowsMenu = windows
-        for submenu in [appMenu(), fileMenu(), editMenu(), viewMenu(), goMenu(), searchMenu(), windows] {
+        // 도움말 메뉴로 알리면 macOS가 맨 위에 메뉴 검색 칸을 붙인다.
+        let help = helpMenu()
+        NSApp.helpMenu = help
+        for submenu in [appMenu(), fileMenu(), editMenu(), viewMenu(), goMenu(), searchMenu(), windows, help] {
             let item = NSMenuItem()
             item.submenu = submenu
             main.addItem(item)
@@ -184,6 +188,24 @@ struct MainMenuBuilder {
         menu.addItem(item("탭을 새 창으로 옮기기", #selector(BrowserWindowController.moveActiveTabToNewWindow(_:))))
         menu.addItem(.separator())
         menu.addItem(item("모두 앞으로 가져오기", #selector(NSApplication.arrangeInFront(_:))))
+        return menu
+    }
+
+    /// 순서는 Dachs 앱 공통 규격: 사용 설명서 · 웹사이트 · GitHub | 문제 신고 및 기능 제안 · 후원하기.
+    /// 주소는 정보 창과 같은 `ProjectLink`.
+    private func helpMenu() -> NSMenu {
+        let menu = NSMenu(title: "도움말")
+        func link(_ title: String, _ url: URL) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            MenuItemClosureTarget.attach(to: item) { NSWorkspace.shared.open(url) }
+            return item
+        }
+        menu.addItem(link("Dachsniff 사용 설명서", ProjectLink.manual))
+        menu.addItem(link(ProjectLink.website.title, ProjectLink.website.url))
+        menu.addItem(link(ProjectLink.github.title, ProjectLink.github.url))
+        menu.addItem(.separator())
+        menu.addItem(link("문제 신고 및 기능 제안", ProjectLink.issues.url))
+        menu.addItem(link(ProjectLink.sponsor.title, ProjectLink.sponsor.url))
         return menu
     }
 

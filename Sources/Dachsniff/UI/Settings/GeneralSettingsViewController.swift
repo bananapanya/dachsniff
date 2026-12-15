@@ -16,7 +16,7 @@ final class GeneralSettingsViewController: NSViewController {
     private let viewerStatus = NSTextField(wrappingLabelWithString: "")
     private let registerButton = NSButton(title: "Dachsniff를 기본 파일 뷰어로 등록", target: nil, action: nil)
     private let restoreButton = NSButton(title: "이전 설정 복원", target: nil, action: nil)
-    private let updateCheckbox = NSButton(checkboxWithTitle: "새 버전 자동 다운로드 및 설치", target: nil, action: nil)
+    private let updateCheckbox = NSButton(checkboxWithTitle: "업데이트 자동 확인", target: nil, action: nil)
     private let updateNote = SettingsUI.note("")
     private let updateButton = NSButton(title: "지금 확인", target: nil, action: nil)
     private let setupButton = NSButton(title: "초기 설정…", target: nil, action: nil)
@@ -54,6 +54,7 @@ final class GeneralSettingsViewController: NSViewController {
         updateCheckbox.action = #selector(updatesToggled(_:))
         updateButton.target = self
         updateButton.action = #selector(checkForUpdates(_:))
+        updateCheckbox.toolTip = "6시간마다 새 버전을 확인하고, 찾으면 내려받아 앱을 종료할 때 설치합니다."
         setupButton.target = self
         setupButton.action = #selector(openSetupAssistant(_:))
         setupButton.isHidden = showSetupAssistant == nil
