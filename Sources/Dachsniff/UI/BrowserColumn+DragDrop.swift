@@ -24,6 +24,13 @@ extension BrowserColumn {
 
     func tableView(
         _ tableView: NSTableView, draggingSession session: NSDraggingSession,
+        willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet
+    ) {
+        interactions?.draggingBegan()
+    }
+
+    func tableView(
+        _ tableView: NSTableView, draggingSession session: NSDraggingSession,
         endedAt screenPoint: NSPoint, operation: NSDragOperation
     ) {
         interactions?.draggingEnded(session, operation: operation)

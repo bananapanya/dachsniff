@@ -24,6 +24,7 @@ extension FileListViewController {
     func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
         self.tableView.didBeginDrag = true
         self.tableView.cancelPendingRename()
+        interactions.draggingBegan()
     }
 
     func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {

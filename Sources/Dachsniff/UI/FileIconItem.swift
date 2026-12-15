@@ -137,6 +137,13 @@ final class FileIconItemView: NSView {
         frame.contains(point) ? self : nil
     }
 
+    // 다른 창에 놓으려 할 때 첫 클릭으로 그 창을 가리지 않도록 한다.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool {
+        event.type == .leftMouseDown
+    }
+
     var labelFrame: NSRect { style.labelFrame(in: bounds, lineWidths: displayWidths) }
 
     /// 줄마다 그리는 폭. 첫 줄은 앞뒤 장식을 포함한다.

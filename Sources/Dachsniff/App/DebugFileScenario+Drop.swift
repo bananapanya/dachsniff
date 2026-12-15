@@ -5,7 +5,7 @@ import DachsniffCore
 //
 // 마우스 없이 놓기 처리를 확인한다: 가짜 끌기 정보(`DebugDraggingInfo`)로 목록·탭·사이드바의
 // 검사(validate)와 받기(accept)를 실제 끌기와 같은 메서드로 부른다. 작업은 임시 폴더 안에서만 일어난다.
-// 끌기를 시작하는 쪽(마우스 끌기, 다른 앱으로 내보내기, Dock 휴지통)은 여기서 확인할 수 없다.
+// 내보내기는 목록이 만든 항목을 임시 클립보드에 쓴다. 실제 마우스 동작과 다른 앱의 응답은 따로 확인한다.
 
 extension DebugFileScenario {
     func dropSteps() -> [Step] {
@@ -24,6 +24,9 @@ extension DebugFileScenario {
                 DebugSnapshot.log("  목록: \(state.joined(separator: ", "))")
                 let types = list.tableView.registeredDraggedTypes.map(\.rawValue).joined(separator: ", ")
                 DebugSnapshot.log("  목록이 받는 형식: \(types)")
+                checkDragHitTargets(in: list)
+                checkDragExport(["보고서.txt"], from: list)
+                checkDragExport(["a.txt", "보고서.txt", "폴더"], from: list)
             }),
             ("원본 a.txt → 대상 목록 빈 곳(같은 볼륨: 이동)", { [self] in
                 listDrop(["a.txt"], from: 0, to: 1, ontoRow: nil, mask: all)
@@ -56,6 +59,57 @@ extension DebugFileScenario {
                 DebugSnapshot.log("  즐겨찾기: [\(favorites.joined(separator: ", "))]")
             }),
         ]
+    }
+
+    /// 아이콘·이름은 표가 끌기를 시작하고, 폴더 펼치기 버튼은 직접 클릭을 받는다.
+    private func checkDragHitTargets(in list: FileListViewController) {
+        let table = list.tableView
+        guard let row = list.row(of: Self.sourceFolder.appendingPathComponent("폴더")),
+              let cell = list.nameCell(atRow: row), let icon = cell.imageView, let name = cell.textField,
+              let toggle = cell.subviews.first(where: { $0 is NSButton }), let content = table.window?.contentView else {
+            return DebugSnapshot.log("  끌기 위치 검사 실패")
+        }
+        // 뒤 창에서 누를 때 AppKit이 묻는 두 가지: 첫 클릭을 받는지, 창을 앞으로 올리는 것을 뗄 때까지 미루는지.
+        func hit(_ view: NSView) -> (view: NSView?, firstMouse: Bool, delays: Bool) {
+            let point = view.convert(NSPoint(x: 4, y: view.bounds.midY), to: nil)
+            guard let target = content.hitTest(content.superview?.convert(point, from: nil) ?? point),
+                  let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                                                 windowNumber: table.window?.windowNumber ?? 0, context: nil,
+                                                 eventNumber: 0, clickCount: 1, pressure: 1) else {
+                return (nil, false, false)
+            }
+            return (target, target.acceptsFirstMouse(for: event), target.shouldDelayWindowOrdering(for: event))
+        }
+        for (label, view) in [("아이콘", icon), ("이름", name)] {
+            let result = hit(view)
+            DebugSnapshot.log("  \(label) 누름: 표가 받음 \(result.view === table), 첫 클릭 \(result.firstMouse), 창 순서 미룸 \(result.delays)")
+        }
+        DebugSnapshot.log("  펼치기 버튼 누름: 버튼이 받음 \(hit(toggle).view === toggle)")
+        let item = FileIconItemView(frame: .zero)
+        let down = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                      context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        DebugSnapshot.log("  아이콘 보기 칸 누름: 첫 클릭 \(item.acceptsFirstMouse(for: down)), 창 순서 미룸 \(down.map(item.shouldDelayWindowOrdering) ?? false)")
+    }
+
+    /// 브라우저처럼 각 항목의 파일 URL을 직접 읽고, 앱에서 읽는 URL 목록과도 비교한다.
+    private func checkDragExport(_ names: [String], from list: FileListViewController) {
+        let table = list.tableView
+        let rows = names.compactMap { list.row(of: Self.sourceFolder.appendingPathComponent($0)) }
+        let writers = rows.compactMap { row in
+            table.dataSource?.tableView?(table, pasteboardWriterForRow: row)
+        }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        guard writers.count == names.count, board.writeObjects(writers) else {
+            return DebugSnapshot.log("  파일 끌기 쓰기 실패: \(names)")
+        }
+        let items = board.pasteboardItems ?? []
+        let paths = items.compactMap { $0.string(forType: .fileURL) }.compactMap { NSURL(string: $0)?.filePathURL?.path }
+        let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        let filesOnly = items.allSatisfy { !$0.types.contains(.string) && !$0.types.contains(.URL) }
+        let expected = rows.compactMap { list.item(at: $0)?.url.path }
+        let matches = items.count == names.count && paths == expected && files?.map(\.path) == paths && filesOnly
+        DebugSnapshot.log("  파일 끌기 \(names): \(matches ? "일치" : "불일치")")
     }
 
     // MARK: - 놓기

@@ -172,6 +172,10 @@ extension QuickSearchResultsView: NSTableViewDataSource {
         guard hits.indices.contains(row) else { return nil }
         return hits[row].url as NSURL
     }
+
+    func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+        NSApp.preventWindowOrdering()
+    }
 }
 
 // MARK: - NSTableViewDelegate

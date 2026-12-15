@@ -35,6 +35,13 @@ final class CollectionDragDropHandler: NSObject, NSCollectionViewDelegate {
 
     func collectionView(
         _ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
+        willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>
+    ) {
+        interactions?.draggingBegan()
+    }
+
+    func collectionView(
+        _ collectionView: NSCollectionView, draggingSession session: NSDraggingSession,
         endedAt screenPoint: NSPoint, dragOperation operation: NSDragOperation
     ) {
         interactions?.draggingEnded(session, operation: operation)

@@ -69,6 +69,12 @@ final class FileItemInteractions: NSObject {
         isRenaming ? nil : item.url as NSURL
     }
 
+    /// 끌기가 시작됐을 때. 뒤에 있는 창에서 끌었으면 놓은 뒤에도 그 창을 앞으로 올리지 않는다
+    /// (누를 때 창 순서를 미룬 쪽: 표, 아이콘 칸). Finder처럼 놓을 곳의 창이 가려지지 않는다.
+    func draggingBegan() {
+        NSApp.preventWindowOrdering()
+    }
+
     /// 끌기가 끝났을 때. 앱 안에 놓은 경우는 놓은 쪽이 작업을 큐에 넣었고, 끝나면 목록이 다시 읽힌다.
     func draggingEnded(_ session: NSDraggingSession, operation: NSDragOperation) {
         if operation.contains(.delete) {

@@ -14,6 +14,16 @@ class ThemedTableRowView: NSTableRowView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:)는 지원하지 않습니다.") }
 
+    /// 뒤에 있는 창에서도 아이콘과 이름을 잡아 바로 끌 수 있게 표가 첫 클릭과 창 순서를 처리한다.
+    /// 편집 중인 이름과 펼치기·크기 계산 버튼은 그대로 입력을 받는다.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        guard let cell = hit.superview as? NSTableCellView else { return hit }
+        if hit === cell.imageView { return nil }
+        if let name = cell.textField, hit === name, !name.isEditable, !name.isSelectable { return nil }
+        return hit
+    }
+
     // 연속 선택의 시작·끝이 달라져도 AppKit은 이웃 행을 무효화하지 않는다.
     override var isPreviousRowSelected: Bool {
         didSet { if oldValue != isPreviousRowSelected { needsDisplay = true } }
