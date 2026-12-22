@@ -27,6 +27,9 @@ final class QuickSearchViewController: NSViewController {
     private var isLoadingMore = false
     /// 진행 중인 검색. 검색어를 지우면 취소한다.
     private var currentSearch: SearchCancellation?
+    /// 표의 결과가 지금 검색어의 것이 아닌 동안 참. 그동안 누른 Return은 `whenSearched`에 두었다가 결과가 오면 한다.
+    private var isSearching = false
+    private var whenSearched: ((QuickSearchViewController) -> Void)?
     private var statusObservation: Observation?
     private var lastSelection: String?
     private var lastEntryCount = 0
@@ -126,6 +129,8 @@ final class QuickSearchViewController: NSViewController {
         refreshDebouncer.cancel()
         currentSearch?.cancel()
         currentSearch = nil
+        isSearching = false
+        whenSearched = nil
         lastSelection = results.selectedHit?.path
         totalCount = 0
         nextOffset = 0
@@ -162,7 +167,9 @@ final class QuickSearchViewController: NSViewController {
         AppStorage.defaults.set(field.stringValue, forKey: Self.lastQueryKey)
         isLoadingMore = false
         let text = trimmedText
+        if !keepingSelection { whenSearched = nil }
         guard !text.isEmpty else {
+            isSearching = false
             // 빈 검색어로는 엔진에 묻지 않는다(전체 목록이 된다). 진행 중인 검색만 취소한다.
             currentSearch?.cancel()
             totalCount = 0
@@ -171,21 +178,38 @@ final class QuickSearchViewController: NSViewController {
             statusBar.show(totalCount: nil, elapsed: nil)
             return
         }
-        let keep = keepingSelection ? (results.selectedHit?.path ?? lastSelection) : nil
+        if !keepingSelection { isSearching = true }
+        let previous = keepingSelection ? lastSelection : nil
         lastSelection = nil
         currentSearch = service.searchLatest(query(offset: 0)) { [weak self] page in
             guard let self else { return }
             self.totalCount = page.totalCount
             self.nextOffset = page.hits.isEmpty ? page.totalCount : page.offset + page.hits.count
-            self.results.show(page.hits, highlighting: text, keepingSelectionOf: keep)
+            // 찾는 사이 고른 것까지 지키도록 선택은 결과가 온 지금 읽는다.
+            let selected = keepingSelection ? self.results.selectedHits.map(\.path) : []
+            self.results.show(page.hits, highlighting: text, keeping: selected.isEmpty ? previous.map { [$0] } ?? [] : Set(selected))
             self.statusBar.show(totalCount: page.totalCount, elapsed: page.elapsed)
             self.previewService.refresh()
+            self.isSearching = false
+            let action = self.whenSearched
+            self.whenSearched = nil
+            action?(self)
+        }
+    }
+
+    /// 빨리 치고 Return을 누르면 앞 검색어의 결과가 열리지 않게, 찾는 중이면 끝난 뒤에 한다.
+    func afterCurrentSearch(_ action: @escaping (QuickSearchViewController) -> Void) {
+        if isSearching {
+            whenSearched = action
+        } else {
+            action(self)
         }
     }
 
     /// 다음 페이지를 붙인다. 이미 다 받았거나 받는 중이면 아무 일도 하지 않는다.
     private func loadMore() {
-        guard !isLoadingMore, nextOffset < totalCount, !trimmedText.isEmpty else { return }
+        // 새 검색어를 찾는 중이면 붙일 앞 페이지가 곧 바뀐다. 여기서 물으면 그 검색을 취소하게 된다.
+        guard !isSearching, !isLoadingMore, nextOffset < totalCount, !trimmedText.isEmpty else { return }
         isLoadingMore = true
         currentSearch = service.searchLatest(query(offset: nextOffset)) { [weak self] page in
             guard let self else { return }

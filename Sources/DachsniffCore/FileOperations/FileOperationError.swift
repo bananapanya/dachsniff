@@ -17,6 +17,8 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         case invalidName(RenameProblem)
         /// 압축 도구가 실패했다.
         case archiveFailed
+        /// 대소문자만 다른 이름이 들어 있어 이 볼륨에 다 풀 수 없다.
+        case archiveNamesCollide
         case other
     }
 
@@ -50,6 +52,8 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         case .destinationInsideSource: return "“\(name)” 폴더를 자기 자신이나 하위 폴더로 옮기거나 복사할 수 없습니다."
         case .replacingAncestor: return "“\(name)” 폴더를 그 안에 있는 항목으로 대치할 수 없습니다."
         case .invalidName(let problem): return problem.message
+        case .archiveNamesCollide:
+            return "“\(name)” 안에 대소문자만 다른 이름이 있어 이 디스크에 모두 풀 수 없습니다."
         case .archiveFailed: return "“\(name)” 항목의 압축 작업 중 오류가 발생했습니다."
         case .other:
             let reason = underlying?.localizedDescription ?? "알 수 없는 오류"

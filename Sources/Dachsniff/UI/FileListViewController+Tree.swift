@@ -56,6 +56,7 @@ extension FileListViewController {
         guard canExpand(item), !interactions.isRenaming, row(of: item.url) != nil else { return }
         if expandedContents.removeValue(forKey: item.url) != nil {
             childRequests.removeValue(forKey: item.url)?.cancel()
+            changedWhileLoading.remove(item.url)
             expandedSizePaths[item.url] = nil
             redrawTree()
         } else {
@@ -65,21 +66,39 @@ extension FileListViewController {
         }
     }
 
-    /// 같은 폴더에서 여러 번 갱신되거나 접었다가 다시 펼쳐도 마지막 요청만 반영한다.
+    /// 펼친 폴더를 다시 읽는다. 접었다가 다시 펼쳐도 마지막 요청만 반영한다.
+    /// 읽는 중이면 끝난 뒤 한 번 더 읽는다. `restarting`이면 끊고 처음부터 읽는다(⌘R, 숨김 파일 설정).
     @discardableResult
-    func reloadChild(_ folder: URL) -> Bool {
-        guard !showsItemLocations, let url = expandedContents.keys.first(where: { ItemListDiff.key(for: $0) == ItemListDiff.key(for: folder) }) else { return false }
+    func reloadChild(_ folder: URL, restarting: Bool = false) -> Bool {
+        let key = ItemListDiff.key(for: folder)
+        guard !showsItemLocations, let url = expandedContents.keys.first(where: { ItemListDiff.key(for: $0) == key }) else { return false }
+        if childRequests[url] != nil, !restarting {
+            changedWhileLoading.insert(url)
+            return true
+        }
+        changedWhileLoading.remove(url)
+        let sort = (key: viewSettings.sortKey, ascending: viewSettings.sortAscending)
+        let started = ProcessInfo.processInfo.systemUptime
         let request = SearchCancellation()
         childRequests.updateValue(request, forKey: url)?.cancel()
         let sizes = folderSizeTable?()
         let hidden = BrowserSettings().showHiddenFiles
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let loaded = Result { try DirectoryLoader().load(url, includeHidden: hidden) { request.isCancelled } }
+            var loaded = Result { try DirectoryLoader().load(url, includeHidden: hidden) { request.isCancelled } }
                 .map { BrowserViewController.fillingFolderSizes($0, in: url, from: sizes, waiting: false) }
+            if case .success(var filled) = loaded {
+                filled.items = FileItemSorter.sorted(filled.items, by: sort.key, ascending: sort.ascending)
+                loaded = .success(filled)
+            }
             guard !request.isCancelled else { return }
             DispatchQueue.main.async {
                 guard let self, self.childRequests[url] === request else { return }
                 self.childRequests[url] = nil
+                if self.changedWhileLoading.remove(url) != nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + BrowserViewController.pauseBeforeReload(after: started)) { [weak self] in
+                        self?.reloadChild(url)
+                    }
+                }
                 switch loaded {
                 case .success(let filled):
                     self.expandedSizePaths[url] = filled.path
@@ -139,6 +158,7 @@ extension FileListViewController {
             expandedSizePaths[url] = nil
             expandedContents[url] = nil
             childRequests.removeValue(forKey: url)?.cancel()
+            changedWhileLoading.remove(url)
         }
     }
 

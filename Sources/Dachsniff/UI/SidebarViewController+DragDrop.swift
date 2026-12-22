@@ -59,7 +59,7 @@ extension SidebarViewController {
         item: Any?,
         childIndex index: Int
     ) -> Bool {
-        if let (folder, intent) = fileTransferTarget(info, proposedItem: item, proposedChildIndex: index) {
+        if let (folder, intent) = fileTransferTarget(info, proposedItem: item, proposedChildIndex: index, isDropping: true) {
             onDropFiles?(FileDragSupport.fileURLs(info), folder, intent)
             return true
         }
@@ -97,11 +97,12 @@ extension SidebarViewController {
     private func fileTransferTarget(
         _ info: NSDraggingInfo,
         proposedItem item: Any?,
-        proposedChildIndex index: Int
+        proposedChildIndex index: Int,
+        isDropping: Bool = false
     ) -> (URL, TransferIntent)? {
         guard index == NSOutlineViewDropOnItemIndex, draggedFavoriteIndex(info) == nil,
               let row = item as? SidebarItem, !row.isGroup, !row.isMissing, let folder = row.url,
-              let intent = FileDragSupport.decision(info, into: folder).intent else { return nil }
+              let intent = FileDragSupport.decision(info, into: folder, isDropping: isDropping).intent else { return nil }
         return (folder, intent)
     }
 

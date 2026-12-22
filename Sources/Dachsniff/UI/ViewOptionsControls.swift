@@ -131,11 +131,7 @@ final class ViewOptionsControls: NSObject {
     private func title(for mode: ViewMode) -> NSView {
         let field = NSTextField(labelWithString: "\(mode.title) 보기")
         field.font = .systemFont(ofSize: 14, weight: .semibold)
-        let icon = NSImageView()
-        icon.image = NSImage(systemSymbolName: ViewModeSymbol.name(mode), accessibilityDescription: nil)
-        icon.contentTintColor = Theme.indicator
-        icon.setAccessibilityElement(false)
-        let row = NSStackView(views: [icon, field])
+        let row = NSStackView(views: [field])
         row.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 0)
         return row
     }

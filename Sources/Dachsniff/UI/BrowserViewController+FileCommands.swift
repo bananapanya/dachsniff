@@ -59,15 +59,11 @@ extension BrowserViewController {
     }
 
     @objc func undo(_ sender: Any?) {
-        fileOperations?.undo(window: view.window) { [weak self] result in
-            self?.selectResults(result.resultURLs, rename: false)
-        }
+        fileOperations?.undo(window: view.window, completion: resultSelector())
     }
 
     @objc func redo(_ sender: Any?) {
-        fileOperations?.redo(window: view.window) { [weak self] result in
-            self?.selectResults(result.resultURLs, rename: false)
-        }
+        fileOperations?.redo(window: view.window, completion: resultSelector())
     }
 
     private func paste(forceMove: Bool) {
@@ -77,9 +73,8 @@ extension BrowserViewController {
             return
         }
         let cut = pasteboard.beginPaste(transfer)
-        fileOperations?.perform(transfer.pasteOperation(into: currentURL), window: view.window, cut: cut) { [weak self] result in
-            self?.selectResults(result.resultURLs, rename: false)
-        }
+        fileOperations?.perform(
+            transfer.pasteOperation(into: currentURL), window: view.window, cut: cut, completion: resultSelector())
     }
 
     // MARK: - 메뉴 검사

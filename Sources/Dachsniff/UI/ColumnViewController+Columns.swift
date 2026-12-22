@@ -42,6 +42,7 @@ extension ColumnViewController {
         column.font = .systemFont(ofSize: textSize)
         column.cutKeys = Set(cutURLs.map(BrowserColumn.key))
         column.tableView.menu = contextMenu
+        column.tableView.menuTarget = menuTarget
         column.interactions = interactions
         bind(column)
         strip.addSubview(column.view)
@@ -73,9 +74,6 @@ extension ColumnViewController {
         column.onLoad = { [weak self] column, selectionChanged in
             guard let self, self.columns.contains(where: { $0 === column }) else { return }
             column.filterBar?.refresh()
-            if let error = column.loadError {
-                self.onLoadError?(column.directory, error)
-            }
             defer { self.onColumnLoad?(column.directory) }
             if column.autoSizesWidth {
                 column.autoSizesWidth = false
@@ -280,8 +278,8 @@ extension ColumnViewController {
     /// 가장 긴 이름(앞에서 `sampleLimit`개까지)이 잘리지 않는 컬럼 너비.
     private func neededWidth(of column: BrowserColumn, sampleLimit: Int) -> CGFloat {
         let attributes: [NSAttributedString.Key: Any] = [.font: column.font]
-        let widest = column.items.prefix(sampleLimit).lazy
-            .map { ($0.name as NSString).size(withAttributes: attributes).width }.max() ?? 0
+        let widest = ColumnAutoWidth.widestCandidates(column.items.prefix(sampleLimit).map(\.name)).lazy
+            .map { ($0 as NSString).size(withAttributes: attributes).width }.max() ?? 0
         // 테이블 inset 스타일의 좌우 여백, 세로 스크롤 막대, 손잡이 자리.
         let extra = ColumnCellView.chromeWidth + 20 + NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay)
         return ceil(widest) + extra + ColumnResizeHandle.width

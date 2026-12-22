@@ -49,6 +49,9 @@ final class BrowserColumn: NSObject {
 
     private let scrollView = NSScrollView()
     var loading: SearchCancellation?
+    var loadingIncludesHidden = false
+    /// 읽는 사이 폴더가 또 바뀌었다. 끝난 뒤 한 번 더 읽는다.
+    var reloadsAfterLoad = false
     deinit { loading?.cancel() }
     /// 읽기 전에 요청받은 선택. 읽은 뒤 적용한다.
     var pendingSelection: [URL] = []
@@ -88,7 +91,7 @@ final class BrowserColumn: NSObject {
 
     /// 경로 비교용 키(표준화, NFC).
     static func key(_ url: URL) -> String {
-        url.standardizedFileURL.path.precomposedStringWithCanonicalMapping
+        ItemListDiff.key(for: url)
     }
 
     // MARK: - 읽기
@@ -125,6 +128,8 @@ final class BrowserColumn: NSObject {
             onLoad?(self, false)
             return
         }
+        // 읽는 사이 사용자가 고른 것을 지킨다. 읽기를 시작할 때의 선택으로 되돌리지 않는다.
+        let wanted = wasLoaded ? selectedItems.map(\.url) : pendingSelection
         let scrollOrigin = scrollView.contentView.bounds.origin
         let visible = unfiltered == nil ? nil : items
         switch result {
@@ -142,7 +147,6 @@ final class BrowserColumn: NSObject {
         }
         tableView.reloadData()
 
-        let wanted = pendingSelection
         pendingSelection = []
         setSelection(rows: matchingRows(wanted))
         if pendingSelectFirst, tableView.selectedRowIndexes.isEmpty, !items.isEmpty {
@@ -238,6 +242,7 @@ final class BrowserColumn: NSObject {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.target = self
+        tableView.itemAtRow = { [weak self] row in self?.item(at: row) }
         tableView.doubleAction = #selector(doubleClicked)
         tableView.onKeyCommand = { [weak self] command in
             guard let self else { return false }

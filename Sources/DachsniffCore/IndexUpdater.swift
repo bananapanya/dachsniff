@@ -178,6 +178,13 @@ public final class IndexUpdater {
                 if case .present(let attributes) = state { return (path, attributes) }
                 return nil
             }
+            // 대소문자만 바꾼 이름은 옛 경로도 `lstat`에 잡힌다. 폴더를 다시 읽어 실제 이름만 남긴다.
+            if present.count == 2, let parent = CanonicalPath.parent(of: paths[0]), parent == CanonicalPath.parent(of: paths[1]) {
+                changes[paths[0]] = nil
+                changes[paths[1]] = nil
+                reconcile(parent, recursive: false, outcome: &outcome)
+                continue
+            }
             // 막힌 경로가 끼면 짝짓지 않는다(항목별 처리에서 건너뛴다).
             guard !states.contains(.blocked), present.count == 1, let (newPath, attributes) = present.first,
                   let oldPath = paths.first(where: { $0 != newPath }),
@@ -278,21 +285,5 @@ public final class IndexUpdater {
         if let newDirectory {
             builder.indexContents(of: [(newDirectory, path)], onProgress: nil)
         }
-    }
-
-    // MARK: - 도움
-
-    /// 다른 경로 아래에 있는 경로를 뺀다.
-    private func collapse(_ paths: [String]) -> [String] {
-        let sorted = Set(paths.map(CanonicalPath.trimmed)).sorted { $0.utf8.count < $1.utf8.count }
-        var result: [String] = []
-        for path in sorted where !result.contains(where: { CanonicalPath.isSameOrDescendant(path, of: $0) }) {
-            result.append(path)
-        }
-        return result
-    }
-
-    func depth(of path: String) -> Int {
-        path.utf8.reduce(0) { $1 == UInt8(ascii: "/") ? $0 + 1 : $0 }
     }
 }

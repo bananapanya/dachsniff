@@ -124,6 +124,16 @@ enum DebugSnapshot {
         guard let view = window.contentView else { return false }
         view.layoutSubtreeIfNeeded()
         guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        // 창 바탕은 내용 뷰 밖에서 그려진다. 먼저 칠하지 않으면 반투명한 구분선과 글자가 흰 종이 위에 찍힌다.
+        if let context = NSGraphicsContext(bitmapImageRep: bitmap) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            view.effectiveAppearance.performAsCurrentDrawingAppearance {
+                (window.isOpaque ? window.backgroundColor : .windowBackgroundColor).setFill()
+                NSRect(origin: .zero, size: view.bounds.size).fill()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+        }
         view.cacheDisplay(in: view.bounds, to: bitmap)
         guard let data = bitmap.representation(using: .png, properties: [:]) else { return false }
         return (try? data.write(to: url)) != nil

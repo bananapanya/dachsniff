@@ -25,6 +25,7 @@
 
 - Swift Testing을 쓴다(`import Testing`, `@Suite`, `@Test`, `#expect`, `#require`). 이 환경에는 Xcode가 없어 XCTest는 빌드되지 않는다.
 - Core에 넣은 로직에는 테스트를 붙인다. 실제 파일 시스템이 필요하면 임시 디렉터리를 만들고 지운다.
+- 뷰 컨트롤러의 동작(선택, 포커스, 문맥 메뉴의 대상, 다시 읽기)은 `Tests/DachsniffUITests`에 넣는다. 모두 `BrowsingUITests`의 확장으로 쓴다. 이 모음은 스냅샷 모드로 돌아 사용자의 설정을 건드리지 않고, 창을 띄우지 않는다.
 - 끝내기 전에 `swift build`와 `swift test`가 모두 통과해야 한다.
 
 Command Line Tools에서 `plugin for module 'TestingMacros' not found`가 나오면 설치된 Swift Testing 매크로 경로를 지정해 같은 테스트를 실행한다.
@@ -99,6 +100,7 @@ swift build && DACHSNIFF_SNAPSHOT=/tmp/dachsniff.png DACHSNIFF_START_PATH=/Appli
 DACHSNIFF_SNAPSHOT=/tmp/three.png DACHSNIFF_SNAPSHOT_SCENARIO=three-panes DACHSNIFF_SNAPSHOT_APPEARANCE=dark "$(swift build --show-bin-path)/Dachsniff"
 ```
 
+- 상태 파일과 설정은 프로세스마다 다른 임시 폴더에 두므로 서로 다른 시나리오는 동시에 실행해도 된다. 출력 경로만 다르게 준다.
 - PNG는 레티나 해상도라 크다. 열기 전에 `sips -Z 1200 파일.png`으로 줄인다.
 - 상태 파일은 `AppStorage.fileURL(_:)`, 설정은 `AppStorage.defaults`를 쓴다. 스냅샷 모드에서는 이 둘이 임시 위치를 가리킨다.
 - 스냅샷 모드에서는 저장된 레이아웃·설정을 읽지도 쓰지도 않게 한다(사용자 설정을 건드리지 않기 위해). 창 배치는 시나리오로만 정하고 `workspace.json`은 읽지도 쓰지도 않는다.

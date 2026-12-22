@@ -52,6 +52,27 @@ import Foundation
         #expect(abs(created.timeIntervalSinceNow) < 60)
     }
 
+    /// 확장자마다 한 번만 물은 종류가 항목마다 물은 것과 같은지.
+    @Test func kindMatchesPerItemLookup() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kind-\(UUID().uuidString)", isDirectory: true)
+        let files = FileManager.default
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        for name in ["a.txt", "b.txt", "c.TXT", "d.jpg", "e.pdf", "f.unknownext", "g", "h.tar.gz", "i.swift", "j.swift", ".hidden.txt"] {
+            try Data("x".utf8).write(to: folder.appendingPathComponent(name))
+        }
+        for name in ["plain", "folder.txt", "Fake.app"] {
+            try files.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try files.createSymbolicLink(at: folder.appendingPathComponent("link.txt"), withDestinationURL: folder.appendingPathComponent("d.jpg"))
+        let items = try DirectoryLoader().load(folder, includeHidden: true)
+        #expect(items.count == 15)
+        for item in items {
+            let expected = try item.url.resourceValues(forKeys: [.localizedTypeDescriptionKey]).localizedTypeDescription
+            #expect(item.kind == expected, "\(item.name)")
+        }
+    }
+
     @Test func throwsForMissingDirectory() {
         let missing = root.appendingPathComponent("missing", isDirectory: true)
 

@@ -30,7 +30,7 @@ public struct FileConflict: Equatable {
     public let existingSize: Int64?
 
     /// 폴더끼리라 병합을 고를 수 있는지.
-    public var canMerge: Bool { sourceIsDirectory && existingIsDirectory }
+    public let canMerge: Bool
 
     /// 대치를 고를 수 있는지. 기존 항목이 원본을 품은 폴더라면 대치할 수 없다.
     public let canReplace: Bool
@@ -41,6 +41,8 @@ public struct FileConflict: Equatable {
         self.existing = existing
         sourceIsDirectory = FileSystemPrimitives.isDirectory(source)
         existingIsDirectory = FileSystemPrimitives.isDirectory(existing)
+        canMerge = sourceIsDirectory && existingIsDirectory
+            && !FileSystemPrimitives.isPackage(source) && !FileSystemPrimitives.isPackage(existing)
         sourceModified = FileSystemPrimitives.modificationDate(source)
         existingModified = FileSystemPrimitives.modificationDate(existing)
         sourceSize = sourceIsDirectory ? nil : FileSystemPrimitives.fileSize(source)

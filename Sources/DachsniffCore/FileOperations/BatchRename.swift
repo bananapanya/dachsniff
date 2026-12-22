@@ -38,6 +38,8 @@ public struct BatchRename {
 extension FileOperationEngine {
     func performBatchRename(_ changes: [RenameChange]) throws {
         let sources = Set(changes.map { ItemListDiff.key(for: $0.url) })
+        // 이 작업이 비울 이름. 대소문자만 다른 이름도 같은 자리로 본다.
+        let freed = Set(changes.filter { $0.name != $0.url.lastPathComponent }.map { slot($0.url) })
         var targets = Set<String>()
         // 부모를 먼저 바꾸면 자식 경로와 실행 취소 기록을 모두 잃는다.
         for change in changes {
@@ -50,15 +52,73 @@ extension FileOperationEngine {
                 }
                 parent.deleteLastPathComponent()
             }
-            if case .invalid(let problem) = RenameValidator.validate(change.name, for: change.url) {
+            if case .invalid(let problem) = RenameValidator.validate(
+                change.name, for: change.url, isFreed: { freed.contains(slot($0)) }
+            ) {
                 throw FileOperationError(.invalidName(problem), url: change.url)
             }
             let target = change.url.deletingLastPathComponent().appendingPathComponent(change.name)
-            guard targets.insert(ItemListDiff.key(for: target).lowercased()).inserted else {
+            guard targets.insert(slot(target)).inserted else {
                 throw FileOperationError(.alreadyExists, url: target)
             }
         }
-        try forEachItem(changes, url: \.url) { try performRename($0.url, to: $0.name) }
+        try renameInOrder(changes)
+    }
+
+    private func slot(_ url: URL) -> String { ItemListDiff.key(for: url).lowercased() }
+
+    /// 다른 항목이 쓰던 이름으로 바꿀 때는 그 항목부터 바꾼다. 서로 맞바꾸면 하나를 잠시 숨김 이름으로 비켜 둔다.
+    /// 대상 이름은 모두 다르므로(검사를 마쳤다) 이어지는 줄은 빈 이름에서 끝나거나 처음으로 돌아온다.
+    private func renameInOrder(_ changes: [RenameChange]) throws {
+        let holders = Dictionary(changes.enumerated().map { (slot($1.url), $0) }, uniquingKeysWith: { first, _ in first })
+        var order: [Int] = []
+        var visited = Set<Int>()
+        // 이 순번을 바꾸기 직전에 비켜 둘 순번.
+        var parks: [Int: Int] = [:]
+        for start in changes.indices where !visited.contains(start) {
+            var chain: [Int] = []
+            var next: Int? = start
+            while let index = next, visited.insert(index).inserted {
+                chain.append(index)
+                next = holders[slot(changes[index].url.deletingLastPathComponent().appendingPathComponent(changes[index].name))]
+            }
+            if next == start, chain.count > 1, let last = chain.last { parks[last] = start }
+            order += chain.reversed()
+        }
+
+        var parked: [Int: URL] = [:]
+        defer {
+            // 실패하거나 취소하면 비켜 둔 항목을 제 이름으로 돌린다. 그 이름이 찼으면 보이는 다른 이름으로 둔다.
+            for (index, temporary) in parked {
+                let original = changes[index].url
+                let name = FinderNaming.keepBothName(
+                    for: original.lastPathComponent, hasExtension: FinderNaming.hasExtension(temporary),
+                    isTaken: FinderNaming.takenChecker(in: original.deletingLastPathComponent()))
+                let home = FileSystemPrimitives.exists(original)
+                    ? original.deletingLastPathComponent().appendingPathComponent(name) : original
+                if (try? FileSystemPrimitives.renameExclusivePreservingLock(temporary, to: home)) != nil {
+                    record(.moved(from: temporary, to: home))
+                }
+            }
+        }
+        try forEachItem(order, url: { changes[$0].url }) { index in
+            if let head = parks[index] {
+                let url = changes[head].url
+                let temporary = FileSystemPrimitives.temporarySibling(for: url)
+                try FileSystemPrimitives.renameExclusivePreservingLock(url, to: temporary)
+                record(.moved(from: url, to: temporary))
+                parked[head] = temporary
+            }
+            guard let temporary = parked[index] else {
+                return try performRename(changes[index].url, to: changes[index].name)
+            }
+            let destination = changes[index].url.deletingLastPathComponent().appendingPathComponent(changes[index].name)
+            try FileSystemPrimitives.renameExclusivePreservingLock(temporary, to: destination)
+            parked[index] = nil
+            record(.moved(from: temporary, to: destination))
+            resultURLs.append(destination)
+            context.addCompleted(items: 1)
+        }
     }
 
     func performGroup(_ sources: [URL], in parent: URL, name: String) throws {

@@ -26,7 +26,7 @@ enum ColumnKeyCommand {
 }
 
 /// 컬럼 하나의 테이블. 키 입력과 포커스를 컬럼 보기에 알린다.
-final class ColumnTableView: NSTableView {
+final class ColumnTableView: ContextMenuTableView {
     /// 처리했으면 true. false면 기본 동작(위/아래 이동, 타입 셀렉트 등)으로 넘긴다.
     var onKeyCommand: ((ColumnKeyCommand) -> Bool)?
     /// 키 입력을 받게 됐을 때(클릭, 키보드 이동).

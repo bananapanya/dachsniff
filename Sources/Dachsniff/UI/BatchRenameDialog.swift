@@ -67,10 +67,23 @@ private final class BatchRenameDialog: NSObject, NSTextFieldDelegate {
         stack.alignment = .leading
         stack.spacing = 10
         scroll.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true
-        stack.frame.size = stack.fittingSize
-        stack.layoutSubtreeIfNeeded()
+        // 경고 창은 보조 뷰의 프레임 크기만 본다. 입력란은 경고 창에 들어가면 더 높아지므로 넣은 뒤에 한 번 더 잰다.
+        let accessory = NSView()
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        accessory.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: accessory.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: accessory.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: accessory.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: accessory.bottomAnchor),
+        ])
+        accessory.frame.size = accessory.fittingSize
+        alert.accessoryView = accessory
+        alert.layout()
+        accessory.frame.size = accessory.fittingSize
+        alert.layout()
+        accessory.layoutSubtreeIfNeeded()
         preview.frame.size = scroll.contentSize
-        alert.accessoryView = stack
         alert.window.initialFirstResponder = find
         updatePreview()
         alert.beginSheetModal(for: window) { [self] response in

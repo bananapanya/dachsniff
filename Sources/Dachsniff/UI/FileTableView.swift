@@ -21,7 +21,7 @@ enum FileListKeyCommand {
     }
 }
 
-final class FileTableView: NSTableView {
+final class FileTableView: ContextMenuTableView {
     /// 처리했으면 true. false면 기본 동작으로 넘긴다.
     var onTreeKey: ((Bool) -> Bool)?
     var onKeyCommand: ((FileListKeyCommand) -> Bool)?

@@ -4,9 +4,9 @@ import Testing
 
 @Suite struct BrowserLibraryTests {
     @Test func savedQuerySurvivesRestartAndHistoryClearing() throws {
-        let suite = "tests.library.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = ScratchDefaults()
+        defer { withExtendedLifetime(scratch) {} }
+        let defaults = scratch.defaults
         let library = BrowserLibrary(defaults: defaults)
         let box = try FileOperationSandbox()
         let file = try box.file("file")
@@ -35,9 +35,9 @@ import Testing
     }
 
     @Test func registeredTemplatesAreIndependentOfRecentItems() throws {
-        let suite = "tests.templates.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = ScratchDefaults()
+        defer { withExtendedLifetime(scratch) {} }
+        let defaults = scratch.defaults
         let library = BrowserLibrary(defaults: defaults)
         let box = try FileOperationSandbox()
         let file = try box.file("양식.md", "# 제목")

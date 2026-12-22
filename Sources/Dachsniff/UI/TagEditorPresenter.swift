@@ -36,15 +36,7 @@ final class TagEditorPresenter: NSObject, NSWindowDelegate {
     }
 
     private func showPanel(_ controller: NSViewController, title: String) {
-        let panel = NSPanel(
-            contentRect: .zero, styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: true)
-        panel.title = title
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = true
-        panel.isReleasedWhenClosed = false
-        panel.delegate = self
-        panel.contentViewController = controller
-        panel.setContentSize(controller.view.fittingSize)
+        let panel = makePanel(controller, title: title)
 
         // 메뉴를 누른 자리(마우스) 근처에 띄우되 화면 밖으로 나가지 않게 한다.
         let mouse = NSEvent.mouseLocation
@@ -56,11 +48,27 @@ final class TagEditorPresenter: NSObject, NSWindowDelegate {
         }
         panel.setFrame(frame, display: false)
         panel.makeKeyAndOrderFront(nil)
+    }
+
+    func makePanel(_ controller: NSViewController, title: String) -> NSPanel {
+        let panel = NSPanel(
+            contentRect: .zero, styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: true)
+        panel.title = title
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = true
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+        panel.contentViewController = controller
+        panel.setContentSize(controller.view.fittingSize)
         self.panel = panel
+        return panel
     }
 
     func windowWillClose(_ notification: Notification) {
-        if (notification.object as? NSPanel) === panel { panel = nil }
+        guard let closing = notification.object as? NSPanel, closing === panel else { return }
+        // Return 없이 닫아도 입력하던 태그를 확정한다.
+        closing.makeFirstResponder(nil)
+        panel = nil
     }
 
     private static func title(for urls: [URL]) -> String {

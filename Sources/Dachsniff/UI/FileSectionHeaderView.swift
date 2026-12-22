@@ -12,7 +12,7 @@ final class FileSectionHeaderView: NSView, NSCollectionViewElement {
         identifier = Self.reuseID
         titleLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
-        countLabel.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+        countLabel.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         countLabel.textColor = .secondaryLabelColor
 
         for subview in [titleLabel, countLabel] {
@@ -23,8 +23,8 @@ final class FileSectionHeaderView: NSView, NSCollectionViewElement {
         NSLayoutConstraint.activate([
             titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            countLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 12),
-            countLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            countLabel.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 6),
+            countLabel.firstBaselineAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor),
             countLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -20),
         ])
     }
@@ -37,12 +37,5 @@ final class FileSectionHeaderView: NSView, NSCollectionViewElement {
     func configure(title: String, count: Int) {
         titleLabel.stringValue = title
         countLabel.stringValue = "\(count)개"
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        Theme.track.setFill()
-        let badge = countLabel.frame.insetBy(dx: -5, dy: -2)
-        NSBezierPath(roundedRect: badge, xRadius: badge.height / 2, yRadius: badge.height / 2).fill()
     }
 }

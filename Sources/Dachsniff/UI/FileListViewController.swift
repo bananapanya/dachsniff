@@ -30,6 +30,8 @@ final class FileListViewController: NSViewController, PaneContentView {
     var expandedContents: [URL: [FileItem]] = [:]
     var expandedSizePaths: [URL: String] = [:]
     var childRequests: [URL: SearchCancellation] = [:]
+    /// 읽는 사이 또 바뀐 펼친 폴더. 끝난 뒤 한 번 더 읽는다.
+    var changedWhileLoading: Set<URL> = []
     var restorationAttempts: Set<URL> = []
     var folderSizeTable: (() -> FolderSizeTable?)?
     var onTreeChange: (() -> Void)?
@@ -76,11 +78,7 @@ final class FileListViewController: NSViewController, PaneContentView {
         tableView.selectedRowIndexes.compactMap { item(at: $0) }
     }
 
-    private var unselectedClick: FileItem? {
-        let row = tableView.clickedRow
-        guard row >= 0, !tableView.isRowSelected(row) else { return nil }
-        return item(at: row)
-    }
+    private var unselectedClick: FileItem? { tableView.menuTarget.unselected(in: selectedItems) }
 
     var actionItems: [FileItem] { unselectedClick.map { [$0] } ?? selectedItems }
     var actionItemCount: Int { unselectedClick == nil ? tableView.numberOfSelectedRows : 1 }
@@ -155,6 +153,7 @@ final class FileListViewController: NSViewController, PaneContentView {
         tableView.allowsMultipleSelection = true
         tableView.usesAlternatingRowBackgroundColors = true
         tableView.target = self
+        tableView.itemAtRow = { [weak self] row in self?.item(at: row) }
         tableView.doubleAction = #selector(openClickedRow)
         tableView.onTreeKey = { [weak self] right in self?.handleTreeKey(right: right) ?? false }
         tableView.onKeyCommand = { [weak self] command in

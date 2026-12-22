@@ -62,9 +62,10 @@ extension BrowserWindowController {
 
     private func transfer(_ urls: [URL], intent: TransferIntent, to target: PaneTransferDestination) {
         guard let destination = paneArea.browser(forTab: target.tabID) else { return }
+        let mayReplace = destination.selectionGuard()
         fileOperations.perform(.transfer(urls, into: target.folder, intent: intent), window: window) { [weak destination] result in
             guard let destination, !destination.isShowingSearchResults, destination.currentURL.path == target.folder.path,
-                  !result.resultURLs.isEmpty else { return }
+                  !result.resultURLs.isEmpty, mayReplace() else { return }
             // 작업 큐가 보내는 폴더 변경 알림으로 한 번만 다시 읽는다.
             destination.closeFolderFilter(restoreSelection: false)
             destination.pendingSelection = (result.resultURLs, false)

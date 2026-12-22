@@ -65,7 +65,7 @@ final class PaneViewController: NSViewController {
         browserView.frame = contentView.bounds
         contentView.addContent(browserView)
         shownBrowser = browser
-        if browser.deferredFolderSizes { browser.refreshFolderSizes() }
+        browser.showDeferredChanges()
     }
 }
 

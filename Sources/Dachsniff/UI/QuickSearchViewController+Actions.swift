@@ -20,11 +20,8 @@ extension QuickSearchViewController {
         case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)):
             results.moveSelection(by: results.visibleRowCount)
         case #selector(NSResponder.insertNewline(_:)):
-            if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
-                revealSelection()
-            } else {
-                openSelection()
-            }
+            let reveals = NSApp.currentEvent?.modifierFlags.contains(.command) == true
+            afterCurrentSearch { reveals ? $0.revealSelection() : $0.openSelection() }
         case #selector(NSResponder.cancelOperation(_:)):
             onClose?()
         default:
@@ -82,7 +79,8 @@ extension QuickSearchViewController {
         view.window?.makeFirstResponder(field)
         if let editor = field.currentEditor() as? NSTextView {
             editor.moveToEndOfDocument(nil)
-            editor.insertText(characters, replacementRange: editor.selectedRange())
+            // 글자가 아니라 키를 넘겨야 입력기가 한글을 조합한다(ㅎㅏㄴ이 아니라 한).
+            editor.keyDown(with: event)
         }
         return true
     }

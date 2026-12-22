@@ -27,7 +27,10 @@ extension BrowserViewController {
     /// 모든 보기 방식이 같이 쓰는 파일 조작 연결을 파일 작업에 잇는다(한 번).
     func bindInteractions() {
         interactions.onRename = { [weak self] item, name in
-            self?.perform(.rename(item.url, to: name))
+            self?.perform(.rename(item.url, to: name)) { result in
+                // 목록이 그대로라 다시 그리지 않으므로, 칸에 남은 새 이름은 여기서 되돌린다.
+                if result.resultURLs.isEmpty { self?.interactions.renameController.restoreName(of: item) }
+            }
         }
         interactions.onDropFiles = { [weak self] urls, folder, intent in
             self?.transfer(urls, into: folder, intent: intent)
@@ -47,13 +50,34 @@ extension BrowserViewController {
 
     /// 작업을 큐에 넣는다. 끝나면 결과 중 이 화면의 폴더에 있는 항목을 선택하고,
     /// `renameResult`면 첫 항목의 이름 편집을 시작한다(새 폴더).
-    func perform(_ operation: FileOperation, renameResult: Bool = false) {
+    func perform(
+        _ operation: FileOperation, renameResult: Bool = false, completion: ((FileOperationResult) -> Void)? = nil
+    ) {
         guard let fileOperations else {
             NSSound.beep()
             return
         }
-        fileOperations.perform(operation, window: view.window) { [weak self] result in
-            self?.selectResults(result.resultURLs, rename: renameResult)
+        let select = resultSelector(rename: renameResult)
+        fileOperations.perform(operation, window: view.window) { result in
+            completion?(result)
+            select(result)
+        }
+    }
+
+    /// 작업을 시작할 때 만들어 두고 끝나면 부른다. 그 사이 사용자가 다른 항목을 골랐으면 그 선택을 건드리지 않는다.
+    func resultSelector(rename: Bool = false) -> (FileOperationResult) -> Void {
+        let mayReplace = selectionGuard()
+        return { [weak self] result in
+            if mayReplace() { self?.selectResults(result.resultURLs, rename: rename) }
+        }
+    }
+
+    /// 지금 선택에서 새로 고른 것이 없는지 나중에 묻는다. 앞 작업의 결과로 고른 항목은 사용자가 고른 것으로 치지 않는다.
+    func selectionGuard() -> () -> Bool {
+        let before = Set(activeView.selectedItems.map(\.url.path))
+        return { [weak self] in
+            guard let self else { return false }
+            return self.activeView.selectedItems.allSatisfy { before.contains($0.url.path) || self.resultSelection.contains($0.url.path) }
         }
     }
 
@@ -91,6 +115,7 @@ extension BrowserViewController {
     func applyPendingSelection() {
         guard let pending = pendingSelection, activeView.select(pending.urls) else { return }
         pendingSelection = nil
+        resultSelection = Set(pending.urls.map(\.path))
         if pending.rename, let url = pending.urls.first {
             activeView.beginRenaming(url)
         }
@@ -103,21 +128,21 @@ extension BrowserViewController {
             search.prune()
             return
         }
+        let nested = (activeView as? FileListViewController)?.expandedFolders ?? []
+        let changed = (columnView?.columnDirectories ?? [currentURL] + nested)
+            .filter { keys.contains(FileOperationCoordinator.folderKey($0)) }
+        guard !changed.isEmpty, !defersListing() else { return }
         if let columns = columnView {
-            for directory in columns.columnDirectories where keys.contains(FileOperationCoordinator.folderKey(directory)) {
-                columns.reloadColumn(directory)
-            }
+            changed.forEach(columns.reloadColumn)
             return
         }
-        if let list = activeView as? FileListViewController {
-            for url in list.expandedFolders where keys.contains(FileOperationCoordinator.folderKey(url)) {
-                list.reloadChild(url)
-            }
+        // 변경된 하위 폴더만 갱신한다. 펼쳐 둔 다른 폴더는 다시 읽지 않는다.
+        for url in changed where url != currentURL {
+            (activeView as? FileListViewController)?.reloadChild(url)
         }
-        guard keys.contains(FileOperationCoordinator.folderKey(currentURL)) else { return }
-        // 위에서 변경된 하위 폴더만 갱신했다. 펼쳐 둔 다른 폴더는 다시 읽지 않는다.
+        guard changed.contains(currentURL) else { return }
         statusBar.loadVolume(for: currentURL)
-        loadFolder()
+        refreshFolder()
     }
 }
 

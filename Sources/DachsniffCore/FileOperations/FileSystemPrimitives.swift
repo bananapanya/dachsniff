@@ -83,9 +83,13 @@ enum FileSystemPrimitives {
 
     /// 대소문자만 바꾸는 이름 변경처럼 대상이 원본 자신일 때 쓴다.
     static func renameReplacing(_ source: URL, to destination: URL) throws {
-        if rename(source.path, destination.path) != 0 {
-            throw posixError(errno, url: source)
-        }
+        let info = lstatInfo(source)
+        let locked = (info?.st_flags ?? 0) & UInt32(UF_IMMUTABLE) != 0
+        if locked, let info { _ = lchflags(source.path, info.st_flags & ~UInt32(UF_IMMUTABLE)) }
+        let status = rename(source.path, destination.path)
+        let code = errno
+        if locked, let info { _ = lchflags((status == 0 ? destination : source).path, info.st_flags) }
+        if status != 0 { throw posixError(code, url: source) }
     }
 
     /// 잠긴(uchg) 항목은 이름을 바꿀 수 없어, 잠금을 잠시 풀고 옮긴 뒤 새 위치에서 다시 잠근다.
@@ -120,6 +124,29 @@ enum FileSystemPrimitives {
         NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSFilePathErrorKey: url.path])
     }
 
+    static func isSymbolicLink(_ url: URL) -> Bool {
+        lstatInfo(url).map { ($0.st_mode & S_IFMT) == S_IFLNK } ?? false
+    }
+
+    /// 쓰기 금지 항목의 속성을 쓰거나 폴더를 다른 폴더로 옮기는 동안만 소유자 쓰기를 켠다.
+    /// `body`는 끝난 뒤의 위치를 돌려준다. 엔진이 만든 임시 항목에만 쓴다.
+    @discardableResult
+    static func withOwnerWrite(_ url: URL, _ body: () throws -> URL) throws -> URL {
+        guard let info = lstatInfo(url), (info.st_mode & S_IFMT) != S_IFLNK, info.st_mode & S_IWUSR == 0 else {
+            return try body()
+        }
+        let mode = info.st_mode & 0o7777
+        _ = chmod(url.path, mode | S_IWUSR)
+        do {
+            let result = try body()
+            _ = chmod(result.path, mode)
+            return result
+        } catch {
+            _ = chmod(url.path, mode)
+            throw error
+        }
+    }
+
     /// 엔진이 만든 임시 항목을 통째로 지운다. 복사본 안에 잠긴 항목이나 쓰기 금지 폴더가 있어도 지울 수 있게
     /// 잠금과 쓰기 금지를 먼저 푼다. 심볼릭 링크는 따라가지 않는다. 사용자의 항목에는 쓰지 않는다.
     static func removeTemporaryTree(_ url: URL) {
@@ -128,6 +155,17 @@ enum FileSystemPrimitives {
         if (try? fileManager.removeItem(at: url)) != nil { return }
         makeRemovable(url)
         try? fileManager.removeItem(at: url)
+    }
+
+    /// 지우기 시작하면 끝까지 지울 수 있는지. 잠긴 항목이나 쓰기 금지 폴더가 있으면 false.
+    static func isRemovableTree(_ url: URL) -> Bool {
+        guard let info = lstatInfo(url) else { return true }
+        if info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND) != 0 { return false }
+        guard (info.st_mode & S_IFMT) == S_IFDIR else { return true }
+        guard let children = try? FileManager().contentsOfDirectory(atPath: url.path) else { return false }
+        if children.isEmpty { return true }
+        return access(url.path, W_OK | X_OK) == 0
+            && children.allSatisfy { isRemovableTree(url.appendingPathComponent($0)) }
     }
 
     private static func makeRemovable(_ url: URL) {

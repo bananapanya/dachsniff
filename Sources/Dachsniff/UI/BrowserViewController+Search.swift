@@ -129,6 +129,7 @@ extension BrowserViewController {
         search.add(urls) { [weak self] shown in
             guard let self, !shown.isEmpty else { return }
             self.activeView.select(shown)
+            self.resultSelection = Set(shown.map(\.path))
             if rename, let first = shown.first { self.activeView.beginRenaming(first) }
         }
     }
@@ -187,6 +188,8 @@ extension BrowserViewController {
             leaveSearchResults()
             return
         }
+        // Return은 입력이 멎었을 때 이미 시작한 검색을 다시 알린다. 결과를 비우고 처음부터 찾지 않는다.
+        guard search.request != request else { return }
         let wasShowingResults = isShowingSearchResults
         if !wasShowingResults {
             rememberPosition()
@@ -226,11 +229,19 @@ extension BrowserViewController {
         guard isShowingSearchResults, columnView == nil else { return }
         activeView.show(search.results.items, keepingState: !reset)
         updateStatus()
+        if search.focusesFirstResult, search.results.count > 0 {
+            search.focusesFirstResult = false
+            if isFirstResponderInSearchBar { focusSearchResults() }
+        }
     }
 
-    /// Return·↓: 결과 목록으로 포커스를 옮기고, 고른 것이 없으면 첫 행을 고른다.
+    /// Return·↓: 결과 목록으로 포커스를 옮기고, 고른 것이 없으면 첫 행을 고른다. 결과가 아직 없으면 올 때까지 기다린다.
     private func focusSearchResults() {
-        guard isShowingSearchResults, let first = activeView.items.first else { return }
+        guard isShowingSearchResults else { return }
+        guard let first = activeView.items.first else {
+            search.focusesFirstResult = true
+            return
+        }
         focus()
         if activeView.selectedItems.isEmpty {
             activeView.select([first.url])

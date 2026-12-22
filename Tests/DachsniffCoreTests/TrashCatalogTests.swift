@@ -5,9 +5,9 @@ import Testing
 /// 영구 삭제와 비우기는 임시 디렉터리로만 검사한다.
 @Suite struct TrashCatalogTests {
     @Test func persistAndRestoreByIdentity() async throws {
-        let suite = "tests.trash.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = ScratchDefaults()
+        defer { withExtendedLifetime(scratch) {} }
+        let defaults = scratch.defaults
         let box = try FileOperationSandbox()
         let root = try box.folder("trash")
         let url = try box.file("trash/renamed.txt", "원본")
@@ -27,9 +27,9 @@ import Testing
     }
 
     @Test func deletingSelectionKeepsUnlistedItemsAndLinkTarget() async throws {
-        let suite = "tests.trash.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = ScratchDefaults()
+        defer { withExtendedLifetime(scratch) {} }
+        let defaults = scratch.defaults
         let box = try FileOperationSandbox()
         let root = try box.folder("trash")
         let target = try box.file("target")
@@ -47,9 +47,9 @@ import Testing
     }
 
     @Test func replacementCannotBeDeletedOrRestored() async throws {
-        let suite = "tests.trash.\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let scratch = ScratchDefaults()
+        defer { withExtendedLifetime(scratch) {} }
+        let defaults = scratch.defaults
         let box = try FileOperationSandbox()
         let root = try box.folder("trash")
         let url = try box.file("trash/item")

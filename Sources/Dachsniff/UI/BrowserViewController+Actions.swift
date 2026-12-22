@@ -234,4 +234,8 @@ extension BrowserViewController: NSMenuItemValidation {
             return validateViewCommand(menuItem) ?? validateFileCommand(menuItem) ?? validateSystemCommand(menuItem) ?? true
         }
     }
+
+    func hasParent(_ url: URL) -> Bool {
+        url.pathComponents.count > 1
+    }
 }

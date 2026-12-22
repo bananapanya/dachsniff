@@ -20,6 +20,8 @@ enum AppStorage {
             base = support.appendingPathComponent("Dachsniff", isDirectory: true)
         }
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        // 남겨 두면 같은 번호를 받은 나중의 스냅샷이 옛 설정을 읽는다.
+        if DebugSnapshot.isActive { DebugSnapshot.atExit { try? FileManager.default.removeItem(at: base) } }
         return base
     }()
 
@@ -28,12 +30,10 @@ enum AppStorage {
         directory.appendingPathComponent(name, isDirectory: false)
     }
 
-    /// 설정용 UserDefaults. 스냅샷 모드에서는 별도 suite를 쓴다.
+    /// 설정용 UserDefaults. 스냅샷 모드에서는 이 프로세스의 임시 폴더에 둔다.
+    /// 이름 하나를 나눠 쓰면 동시에 띄운 스냅샷끼리 외관과 기록을 덮어쓴다.
     static let defaults: UserDefaults = {
         guard DebugSnapshot.isActive else { return .standard }
-        let suite = "com.bananapanya.dachsniff.snapshot"
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        defaults.removePersistentDomain(forName: suite)
-        return defaults
+        return UserDefaults(suiteName: fileURL("defaults").path) ?? .standard
     }()
 }

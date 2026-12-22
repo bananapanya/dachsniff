@@ -59,17 +59,23 @@ final class QuickSearchResultsView: NSView {
 
     // MARK: - 내용
 
-    /// 결과를 바꾼다. `keepingSelectionOf` 경로가 새 결과에 있으면 그 행을 선택하고, 아니면 첫 행.
-    func show(_ newHits: [SearchHit], highlighting text: String, keepingSelectionOf path: String? = nil) {
+    /// 결과를 바꾼다. `keeping` 경로 중 새 결과에 있는 행을 선택하고 보던 자리를 지킨다. 하나도 없으면 첫 행.
+    func show(_ newHits: [SearchHit], highlighting text: String, keeping paths: Set<String> = []) {
+        let origin = hits.isEmpty ? nil : tableView.enclosingScrollView?.contentView.bounds.origin
         hits = newHits
         highlightText = text
         tableView.reloadData()
-        let row = path.flatMap { path in hits.firstIndex { $0.path == path } } ?? 0
-        if hits.isEmpty {
+        guard !hits.isEmpty else {
             tableView.deselectAll(nil)
-        } else {
-            select(row: row)
+            return
         }
+        let kept = paths.isEmpty ? IndexSet() : IndexSet(hits.indices.filter { paths.contains(hits[$0].path) })
+        guard let first = kept.first else {
+            select(row: 0)
+            return
+        }
+        tableView.selectRowIndexes(kept, byExtendingSelection: false)
+        if let origin { tableView.scroll(origin) } else { tableView.scrollRowToVisible(first) }
     }
 
     /// 다음 페이지를 붙인다. 이미 있는 경로는 뺀다(페이지 사이에 인덱스가 바뀐 경우).

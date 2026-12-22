@@ -7,12 +7,13 @@ enum FilePreviewImages {
     static func request(_ item: FileItem, side: CGFloat, scale: CGFloat,
                         completion: @escaping (NSImage) -> Void) -> ThumbnailRequest? {
         let cache = ThumbnailCache.shared
-        let result = cache.image(for: item, pointSize: side, scale: scale)
+        let result = cache.image(for: item, pointSize: side, scale: scale, style: .preview)
         if result.isFinal {
             completion(result.image)
             return nil
         }
-        return cache.requestThumbnail(for: item, pointSize: side, scale: scale, priority: true, completion: completion)
+        return cache.requestThumbnail(
+            for: item, pointSize: side, scale: scale, style: .preview, priority: true, completion: completion)
     }
 
     /// 파일 아이콘. 메인 스레드에서 부른다. 아이콘 읽기는 멈출 수 있어 잠깐만 기다리고, 늦으면 종류 아이콘을 쓴다.

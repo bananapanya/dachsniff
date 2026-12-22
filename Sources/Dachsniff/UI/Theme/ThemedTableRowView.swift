@@ -4,6 +4,9 @@ import AppKit
 ///
 /// 포커스가 있는 선택(`isEmphasized`)은 강조색(셀 글자는 시스템이 흰색으로 바꾼다), 없는 선택은 옅은 강조색이다.
 class ThemedTableRowView: NSTableRowView {
+    /// 시스템이 그리는 선택 바탕의 좌우 여백과 같다. 줄무늬와 선택의 가장자리가 어긋나지 않게 한다.
+    private static let inset: CGFloat = 10
+
     private weak var table: NSTableView?
 
     init(table: NSTableView) {
@@ -39,7 +42,7 @@ class ThemedTableRowView: NSTableRowView {
         }
         (isEmphasized ? Theme.selection : Theme.unemphasizedSelection).setFill()
         let radius: CGFloat = 6
-        var rect = bounds.insetBy(dx: 6, dy: 0)
+        var rect = bounds.insetBy(dx: Self.inset, dy: 0)
         if isPreviousRowSelected {
             rect.origin.y -= radius
             rect.size.height += radius
@@ -62,6 +65,6 @@ class ThemedTableRowView: NSTableRowView {
         guard row >= 0, !row.isMultiple(of: 2) else { return }
         let stripe = ThemeManager.shared.isCustom ? Theme.stripe : NSColor.alternatingContentBackgroundColors.last ?? backgroundColor
         stripe.setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 6, dy: 0), xRadius: 6, yRadius: 6).fill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: Self.inset, dy: 0), xRadius: 6, yRadius: 6).fill()
     }
 }

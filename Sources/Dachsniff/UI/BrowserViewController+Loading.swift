@@ -26,7 +26,9 @@ extension BrowserViewController {
         folderLoad?.cancel()
         folderLoad = nil
         isLoadingFolder = false
+        reloadsAfterLoad = false
         shownFolder = nil
+        folderError = nil
         displayedSizePath = nil
         statusBar.folderBytes = nil
     }
@@ -44,10 +46,18 @@ extension BrowserViewController {
         let token = SearchCancellation()
         folderLoad = token
         isLoadingFolder = true
+        reloadsAfterLoad = false
+        let sort = (key: viewSettings.sortKey, ascending: viewSettings.sortAscending)
+        let started = ProcessInfo.processInfo.systemUptime
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let loaded = Result { try loader.load(url, includeHidden: includeHidden, isCancelled: { token.isCancelled }) }
+            var loaded = Result { try loader.load(url, includeHidden: includeHidden, isCancelled: { token.isCancelled }) }
                 .map { Self.fillingFolderSizes($0, in: url, from: sizes, waiting: false) }
+            if case .success(var filled) = loaded {
+                // 메인 스레드의 정렬은 이미 정렬된 목록을 확인만 하게 한다.
+                filled.items = FileItemSorter.sorted(filled.items, by: sort.key, ascending: sort.ascending)
+                loaded = .success(filled)
+            }
             guard !token.isCancelled else { return }
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
@@ -59,8 +69,49 @@ extension BrowserViewController {
                 if self.deferredFolderSizes || (try? loaded.get())?.isComplete == false || sizes !== self.searchIndex?.folderSizes.table {
                     self.refreshFolderSizes()
                 }
+                if self.reloadsAfterLoad { self.reloadLater(after: started) }
             }
         }
+    }
+
+    /// 보고 있는 폴더가 바뀌었을 때. 읽는 중이면 끊지 않고 끝난 뒤 한 번 더 읽는다.
+    /// 끊고 다시 시작하면 계속 바뀌는 큰 폴더는 끝내 읽지 못한다.
+    func refreshFolder() {
+        if isLoadingFolder {
+            reloadsAfterLoad = true
+        } else {
+            loadFolder()
+        }
+    }
+
+    private func reloadLater(after started: TimeInterval) {
+        reloadsAfterLoad = false
+        let generation = loadGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pauseBeforeReload(after: started)) { [weak self] in
+            // 그 사이 새로 읽기 시작했으면 그것이 더 새것이다.
+            guard let self, self.loadGeneration == generation else { return }
+            self.loadFolder()
+        }
+    }
+
+    /// 계속 바뀌는 폴더를 쉬지 않고 읽지 않도록, 앞 읽기에 걸린 만큼(1초까지) 쉰다.
+    static func pauseBeforeReload(after started: TimeInterval) -> TimeInterval {
+        min(ProcessInfo.processInfo.systemUptime - started, 1)
+    }
+
+    /// 화면에서 빠진 탭이면 목록 갱신을 탭이 다시 보일 때까지 미룬다.
+    func defersListing() -> Bool {
+        guard isViewLoaded, view.superview == nil else { return false }
+        deferredListing = true
+        return true
+    }
+
+    func showDeferredChanges() {
+        if deferredListing {
+            deferredListing = false
+            if let columns = columnView { columns.reload() } else { reload() }
+        }
+        if deferredFolderSizes { refreshFolderSizes() }
     }
 
     /// 읽은 폴더 목록을 화면에 반영한다(실시간 갱신이 고친 목록도 여기로 온다).
@@ -73,6 +124,7 @@ extension BrowserViewController {
         case .success(let items):
             if !isSameFolder { BrowserLibrary.shared.remember(url, as: .folders) }
             shownFolder = (url, items)
+            folderError = nil
             activeView.show(items, keepingState: isSameFolder)
             restorePositionIfReady()
             applyPendingSelection()
@@ -81,8 +133,9 @@ extension BrowserViewController {
         case .failure(let error):
             pendingPosition = nil
             shownFolder = (url, [])
+            folderError = error
             activeView.show([], keepingState: false)
-            statusLabel.stringValue = error.localizedDescription
+            updateStatus()
         }
         updateWatchedFolders()
     }
@@ -106,6 +159,7 @@ extension BrowserViewController {
         } else {
             interactions.decorations.invalidate(change.changedNames.map { folder.appendingPathComponent($0, isDirectory: false) })
         }
+        guard !defersListing() else { return }
         if let columns = columnView {
             columns.reloadColumn(folder)
             return
@@ -118,7 +172,7 @@ extension BrowserViewController {
             : ItemListPatch.plan(changedNames: change.changedNames, directoryChanged: change.directoryChanged)
         switch plan {
         case .reload:
-            loadFolder()
+            refreshFolder()
         case .patch(let names):
             patchFolder(names)
         }
@@ -217,6 +271,10 @@ extension BrowserViewController {
         toolbar.setShareEnabled(!selection.isEmpty)
         guard !isShowingSearchResults else {
             statusLabel.stringValue = searchStatusText(selected: selection)
+            return
+        }
+        if let error = columnView.map(\.folderError) ?? folderError {
+            statusLabel.stringValue = error.localizedDescription
             return
         }
         let total = activeView.itemCount

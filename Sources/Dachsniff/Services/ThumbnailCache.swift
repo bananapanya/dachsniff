@@ -32,6 +32,12 @@ extension QLThumbnailGenerator: ThumbnailRendering {
     }
 }
 
+/// 작은 칸은 Finder처럼 테두리와 그림자가 있는 아이콘으로, 큰 미리보기는 파일 내용을 자르지 않고 그대로 만든다.
+enum ThumbnailStyle: Hashable {
+    case icon
+    case preview
+}
+
 /// 메인 큐에서만 쓴다. 같은 파일 버전의 가장 큰 썸네일 하나를 남겨 축소할 때도 쓴다.
 final class ThumbnailCache {
     static let shared = ThumbnailCache()
@@ -44,8 +50,10 @@ final class ThumbnailCache {
         let modifiedAt: Date?
         let createdAt: Date?
         let size: Int64?
+        let style: ThumbnailStyle
 
-        init(_ item: FileItem) {
+        init(_ item: FileItem, style: ThumbnailStyle) {
+            self.style = style
             path = item.url.path
             modifiedAt = item.modifiedAt
             createdAt = item.createdAt
@@ -68,12 +76,12 @@ final class ThumbnailCache {
         var waiters: [UUID: (NSImage) -> Void] = [:]
         var started = false
 
-        init(url: URL, pixels: Int, scale: CGFloat) {
+        init(url: URL, pixels: Int, scale: CGFloat, style: ThumbnailStyle) {
             let pixelScale = max(scale, 1)
             let side = CGFloat(pixels) / pixelScale
             request = QLThumbnailGenerator.Request(
                 fileAt: url, size: CGSize(width: side, height: side), scale: pixelScale, representationTypes: .thumbnail)
-            request.iconMode = true
+            request.iconMode = style == .icon
         }
     }
 
@@ -109,22 +117,25 @@ final class ThumbnailCache {
     func icon(for item: FileItem) -> NSImage { MetadataLookup.icons.icon(for: item) }
 
     /// 큰 단계의 이미지는 그대로 축소한다. 작은 이미지는 새 썸네일이 도착할 때까지 쓴다.
-    func image(for item: FileItem, pointSize: CGFloat, scale: CGFloat) -> (image: NSImage, isFinal: Bool) {
+    func image(for item: FileItem, pointSize: CGFloat, scale: CGFloat,
+               style: ThumbnailStyle = .icon) -> (image: NSImage, isFinal: Bool) {
         guard !item.isBrowsable else { return (icon(for: item), true) }
-        let key = key(for: item, pointSize: pointSize, scale: scale)
+        let key = key(for: item, pointSize: pointSize, scale: scale, style: style)
         let stored = images.value(for: key.file)
         let final = (stored?.pixels ?? 0) >= key.pixels || temporarilyUnavailable(key)
-        return (stored?.image ?? icon(for: item), final)
+        // 미리보기가 아직 없으면 목록에서 이미 만든 아이콘 썸네일을 잠시 보여 준다.
+        let placeholder = style == .preview ? images.peek(Version(item, style: .icon))?.image : nil
+        return (stored?.image ?? placeholder ?? icon(for: item), final)
     }
 
     /// 화면 밖으로 나가면 토큰을 놓아 대기 중인 생성까지 취소한다. 큰 미리보기를 먼저 만든다.
     func requestThumbnail(
-        for item: FileItem, pointSize: CGFloat, scale: CGFloat, priority: Bool = false,
+        for item: FileItem, pointSize: CGFloat, scale: CGFloat, style: ThumbnailStyle = .icon, priority: Bool = false,
         completion: @escaping (NSImage) -> Void
     ) -> ThumbnailRequest? {
         dispatchPrecondition(condition: .onQueue(.main))
         guard !item.isBrowsable else { return nil }
-        let wanted = key(for: item, pointSize: pointSize, scale: scale)
+        let wanted = key(for: item, pointSize: pointSize, scale: scale, style: style)
         guard (images.peek(wanted.file)?.pixels ?? 0) < wanted.pixels, !temporarilyUnavailable(wanted) else { return nil }
 
         // 큰 이미지가 이미 생성 중이라면 같은 파일의 작은 요청도 그 결과를 기다린다.
@@ -140,7 +151,7 @@ final class ThumbnailCache {
             }
             return token
         }
-        let entry = Pending(url: item.url, pixels: key.pixels, scale: scale)
+        let entry = Pending(url: item.url, pixels: key.pixels, scale: scale, style: style)
         entry.waiters[token.id] = completion
         pending[key] = entry
         if priority { waiting.insert(key, at: 0) } else { waiting.append(key) }
@@ -198,8 +209,8 @@ final class ThumbnailCache {
         return false
     }
 
-    private func key(for item: FileItem, pointSize: CGFloat, scale: CGFloat) -> Key {
-        Key(file: Version(item), pixels: ThumbnailSizing.bucket(forPoints: Double(pointSize), scale: Double(scale)))
+    private func key(for item: FileItem, pointSize: CGFloat, scale: CGFloat, style: ThumbnailStyle) -> Key {
+        Key(file: Version(item, style: style), pixels: ThumbnailSizing.bucket(forPoints: Double(pointSize), scale: Double(scale)))
     }
 
     private func removeWaiter(_ id: UUID, for key: Key) {

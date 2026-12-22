@@ -29,4 +29,13 @@ import CoreGraphics
         #expect(width(needed: 100, base: 420) == 420)
         #expect(width(needed: 600, base: 420) == 420)
     }
+
+    @Test func widestCandidatesKeepTheWidestNames() {
+        let short = (0..<500).map { "file\($0).txt" }
+        let wide = ["아주 긴 한글 이름의 문서 파일입니다.txt", "WWWWWWWWWWWWWWWWWWWWWW.txt", "아주 긴 풀어쓴 이름의 문서.txt".decomposedStringWithCanonicalMapping]
+        let picked = ColumnAutoWidth.widestCandidates(short + wide, limit: 8)
+        #expect(picked.count == 8)
+        #expect(Set(wide).isSubset(of: Set(picked)))
+        #expect(ColumnAutoWidth.widestCandidates(wide, limit: 8) == wide)
+    }
 }

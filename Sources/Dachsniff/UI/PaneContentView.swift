@@ -64,8 +64,8 @@ protocol ColumnNavigatingView: PaneContentView {
     var onBeforeColumnChange: (() -> Void)? { get set }
     /// 컬럼 하나를 읽었을 때(그 컬럼의 폴더). 칸이 기다리던 선택·상태 줄을 맞추는 데 쓴다.
     var onColumnLoad: ((URL) -> Void)? { get set }
-    /// 컬럼을 읽지 못했을 때.
-    var onLoadError: ((URL, Error) -> Void)? { get set }
+    /// 가장 깊은 컬럼을 읽지 못했으면 그 이유.
+    var folderError: Error? { get }
     /// 보이는 폴더 컬럼들의 폴더, 첫 컬럼부터(실시간 갱신이 지켜볼 폴더).
     var columnDirectories: [URL] { get }
     var showsHiddenFiles: Bool { get set }

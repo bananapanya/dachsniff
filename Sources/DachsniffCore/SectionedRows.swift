@@ -14,13 +14,18 @@ public struct SectionedRows {
     public private(set) var items: [FileItem] = []
     private var levels: [Int: Int] = [:]
     private var rowByKey: [String: Int] = [:]
+    /// 줄마다의 비교용 키(머리글은 구간 id). `RowChanges`로 줄 단위 갱신을 계산하는 데 쓴다.
+    public private(set) var rowKeys: [String] = []
 
     public init() {}
 
     /// 제목이 있는 구간에만 머리글 줄을 넣는다.
     public init(sections: [ItemSection], children: (FileItem) -> [FileItem] = { _ in [] }) {
         for section in sections {
-            if !section.title.isEmpty { rows.append(.header(section)) }
+            if !section.title.isEmpty {
+                rows.append(.header(section))
+                rowKeys.append("\u{0}section:" + section.id)
+            }
             append(section.items, depth: 0, children: children)
         }
     }
@@ -32,6 +37,7 @@ public struct SectionedRows {
             rowByKey[key] = rows.count
             if depth > 0 { levels[rows.count] = depth }
             rows.append(.item(item))
+            rowKeys.append(key)
             items.append(item)
             if item.isBrowsable { append(children(item), depth: depth + 1, children: children) }
         }
@@ -71,15 +77,5 @@ public struct SectionedRows {
             indices.insert(index)
         }
         return indices
-    }
-
-    /// 줄마다의 비교용 키(머리글은 구간 id). `RowChanges`로 줄 단위 갱신을 계산하는 데 쓴다.
-    public var rowKeys: [String] {
-        rows.map { row in
-            switch row {
-            case .header(let section): return "\u{0}section:" + section.id
-            case .item(let item): return ItemListDiff.key(for: item.url)
-            }
-        }
     }
 }

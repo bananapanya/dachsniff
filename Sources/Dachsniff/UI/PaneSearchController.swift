@@ -20,6 +20,8 @@ final class PaneSearchController {
     private(set) var results: SearchResultSet
     /// 결과 모드에 들어가기 전 폴더 목록의 선택. 검색을 닫으면 되돌린다.
     var savedSelection: [URL] = []
+    /// Return을 결과보다 먼저 눌렀다. 첫 결과가 오면 목록으로 포커스를 옮긴다.
+    var focusesFirstResult = false
 
     let maxResults: Int
     private let spotlight: SpotlightSearch
@@ -66,6 +68,7 @@ final class PaneSearchController {
     /// 새 검색을 시작한다. 앞 결과는 버린다.
     func start(_ request: PaneSearchRequest, includeHidden: Bool) {
         cancelQueries()
+        focusesFirstResult = false
         self.request = request
         self.includeHidden = includeHidden
         results = SearchResultSet(limit: maxResults)
@@ -98,6 +101,7 @@ final class PaneSearchController {
     func stop() {
         cancelQueries()
         indexObservation = nil
+        focusesFirstResult = false
         request = nil
         results = SearchResultSet(limit: maxResults)
         scopePaths = []
@@ -111,7 +115,7 @@ final class PaneSearchController {
         let urls = results.items.map(\.url)
         let current = generation
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let gone = urls.filter { !FileManager.default.fileExists(atPath: $0.path) }
+            let gone = urls.filter { (try? $0.checkResourceIsReachable()) != true }
             guard !gone.isEmpty else { return }
             DispatchQueue.main.async {
                 guard let self, self.generation == current, self.results.remove(gone) > 0 else { return }

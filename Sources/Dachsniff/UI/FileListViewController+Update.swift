@@ -28,6 +28,7 @@ extension FileListViewController {
             expandedSizePaths.removeAll()
             childRequests.values.forEach { $0.cancel() }
             childRequests.removeAll()
+            changedWhileLoading.removeAll()
             restorationAttempts.removeAll()
             deferredTreeRefresh = false
             sourceItems = newItems

@@ -31,8 +31,18 @@ public struct TypeSelectBuffer {
     ///
     /// 이름이 검색어로 시작하는(대소문자·발음 구별 기호·전각/반각 무시) 첫 항목을 고른다.
     /// 그런 항목이 없으면 이름순으로 검색어 바로 뒤에 오는 항목을 고른다(Finder와 같다).
+    ///
+    /// 입력란 밖에서는 한글이 조합되지 않고 누른 자모대로 온다("한" → "ㅎㅏㄴ"). 그래서 한글 검색어는 이름도 자모로 풀어 견준다.
     public static func bestMatch(for query: String, in names: [String]) -> Int? {
         guard !query.isEmpty else { return nil }
+        let typed = HangulKeystrokes.expand(query)
+        guard typed == query, !HangulKeystrokes.containsJamo(query) else {
+            return match(typed, in: names.map(HangulKeystrokes.expand))
+        }
+        return match(query, in: names)
+    }
+
+    private static func match(_ query: String, in names: [String]) -> Int? {
         let options: String.CompareOptions = [.anchored, .caseInsensitive, .diacriticInsensitive, .widthInsensitive]
         if let prefixed = names.firstIndex(where: { $0.range(of: query, options: options) != nil }) {
             return prefixed

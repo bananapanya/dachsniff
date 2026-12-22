@@ -128,7 +128,6 @@ extension BrowserViewController {
         columns.onBeforeColumnChange = { [weak self] in self?.rememberPosition() }
         columns.onColumnPathChange = { [weak self] url in self?.columnPathDidChange(url) }
         columns.onColumnLoad = { [weak self] _ in self?.columnDidLoad() }
-        columns.onLoadError = { [weak self] _, error in self?.statusLabel.stringValue = error.localizedDescription }
     }
 
     private func selectionDidChange() {

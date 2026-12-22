@@ -41,6 +41,8 @@ final class BrowserViewController: NSViewController {
     var folderSizeObservation: Observation?
     var displayedSizePath: String?
     var deferredFolderSizes = false
+    /// 가려진 탭이 미룬 목록 갱신. 다시 보일 때 한다(`+Loading`).
+    var deferredListing = false
     private let resolver = PathResolver()
     let launcher = ExternalLauncher()
     let settings = BrowserSettings()
@@ -55,6 +57,7 @@ final class BrowserViewController: NSViewController {
     deinit { folderLoad?.cancel() }
     /// 폴더 전체를 읽는 중인지. 그동안 온 실시간 변경은 다시 읽기로 처리한다.
     var isLoadingFolder = false
+    var reloadsAfterLoad = false
     var observations: [Any] = []
 
     /// 지금 적용한 보기 설정과, 그 설정이 속한 폴더(이 폴더에 기억한다). 다른 곳으로 이동하거나 보기 방식을 바꾸면
@@ -80,6 +83,10 @@ final class BrowserViewController: NSViewController {
     var pendingSelection: (urls: [URL], rename: Bool)?
     /// 마지막으로 화면에 반영한 폴더 목록. 같은 폴더를 다시 읽으면 선택과 스크롤 위치를 지키고, 실시간 갱신이 고친다.
     var shownFolder: (url: URL, items: [FileItem])?
+    /// 보고 있는 폴더를 읽지 못한 이유(컬럼 보기는 컬럼이 갖는다). 다시 읽으면 바뀐다.
+    var folderError: Error?
+    /// 작업이 끝나 이 화면이 스스로 고른 항목의 경로. 사용자가 고른 것과 구분한다(`+FileOperations`).
+    var resultSelection: Set<String> = []
 
     private(set) lazy var toolbar = BrowserToolbar(
         target: self, pathBar: pathBar.view, back: #selector(goBack(_:)), forward: #selector(goForward(_:)),
@@ -274,7 +281,7 @@ final class BrowserViewController: NSViewController {
             reloadColumns()
         } else {
             if let list = activeView as? FileListViewController, shownFolder?.url.path == currentURL.path {
-                for folder in list.expandedFolders { list.reloadChild(folder) }
+                for folder in list.expandedFolders { list.reloadChild(folder, restarting: true) }
             }
             loadFolder()
         }
@@ -288,9 +295,5 @@ final class BrowserViewController: NSViewController {
             statusLabel.stringValue = error.localizedDescription
             return false
         }
-    }
-
-    func hasParent(_ url: URL) -> Bool {
-        url.pathComponents.count > 1
     }
 }

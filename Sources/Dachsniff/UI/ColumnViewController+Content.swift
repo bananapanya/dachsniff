@@ -51,7 +51,7 @@ extension ColumnViewController {
     func reloadColumn(_ directory: URL) {
         let key = BrowserColumn.key(directory)
         for column in columns where BrowserColumn.key(column.directory) == key {
-            column.load(using: loader, includeHidden: showsHiddenFiles)
+            column.refresh(using: loader, includeHidden: showsHiddenFiles)
         }
     }
 

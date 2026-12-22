@@ -36,8 +36,8 @@ final class AppearanceSettingsViewController: NSViewController {
         }
 
         let modes = SettingsUI.section([
-            row("모양", symbol: "circle.lefthalf.filled", control: modeControl),
-            row("재질", symbol: "square.3.layers.3d", control: materialControl),
+            row("모양", control: modeControl),
+            row("재질", control: materialControl),
         ])
         let heading = SettingsUI.heading("테마")
         let glassSection = glass.makeSection()
@@ -53,18 +53,11 @@ final class AppearanceSettingsViewController: NSViewController {
         preferredContentSize = view.fittingSize
     }
 
-    private func row(_ title: String, symbol: String, control: NSSegmentedControl) -> NSView {
-        let icon = NSImageView()
-        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        icon.contentTintColor = .secondaryLabelColor
-        icon.setAccessibilityElement(false)
-        icon.widthAnchor.constraint(equalToConstant: 18).isActive = true
+    private func row(_ title: String, control: NSSegmentedControl) -> NSView {
         control.segmentDistribution = .fillEqually
         control.widthAnchor.constraint(equalToConstant: 294).isActive = true
         control.setAccessibilityLabel(title)
-
-        let label = NSStackView(views: [icon, NSTextField(labelWithString: title)])
-        return SettingsUI.row(label, trailing: control)
+        return SettingsUI.row(NSTextField(labelWithString: title), trailing: control)
     }
 
     private func themeGrid() -> NSView {

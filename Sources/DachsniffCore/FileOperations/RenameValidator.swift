@@ -9,7 +9,7 @@ public enum RenameProblem: Equatable {
     case containsColon
     /// "."과 ".."
     case reserved
-    /// UTF-8로 255바이트를 넘는다.
+    /// 디스크 한도(NFD UTF-16 255단위)를 넘는다.
     case tooLong
     case alreadyExists(String)
 
@@ -58,7 +58,10 @@ public enum RenameValidation: Equatable {
 /// 이름 변경 입력 검증. 디스크는 `isTaken`으로만 본다.
 public enum RenameValidator {
     /// `item`의 이름을 `newName`으로 바꿀 수 있는지. 대소문자만 바꾸는 것은 허용한다.
-    public static func validate(_ newName: String, for item: URL) -> RenameValidation {
+    /// `isFreed`는 같은 작업이 곧 비울 이름인지 답한다(여러 항목의 이름을 서로 바꿀 때).
+    public static func validate(
+        _ newName: String, for item: URL, isFreed: (URL) -> Bool = { _ in false }
+    ) -> RenameValidation {
         let folder = item.deletingLastPathComponent()
         return validate(
             newName,
@@ -67,7 +70,7 @@ public enum RenameValidator {
             isTaken: { candidate in
                 let target = folder.appendingPathComponent(candidate)
                 // 대소문자를 구분하지 않는 볼륨에서는 "a"→"A"의 대상이 원본 자신이다.
-                return FileSystemPrimitives.exists(target) && !FileSystemPrimitives.sameItem(target, item)
+                return FileSystemPrimitives.exists(target) && !FileSystemPrimitives.sameItem(target, item) && !isFreed(target)
             }
         )
     }
@@ -83,7 +86,7 @@ public enum RenameValidator {
         if newName.contains("/") || newName.utf8.contains(0) { return .invalid(.containsSlash) }
         if newName.contains(":") { return .invalid(.containsColon) }
         if newName == "." || newName == ".." { return .invalid(.reserved) }
-        if newName.utf8.count > 255 { return .invalid(.tooLong) }
+        if FinderNaming.fileSystemLength(newName) > FinderNaming.maxNameLength { return .invalid(.tooLong) }
         if isTaken(newName) { return .invalid(.alreadyExists(newName)) }
 
         var warnings: [RenameWarning] = []

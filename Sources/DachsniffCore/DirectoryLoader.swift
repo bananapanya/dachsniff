@@ -4,7 +4,7 @@ import Foundation
 public struct DirectoryLoader {
     private static let keys: Set<URLResourceKey> = [
         .nameKey, .isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey, .isAliasFileKey,
-        .fileSizeKey, .contentModificationDateKey, .creationDateKey, .localizedTypeDescriptionKey,
+        .fileSizeKey, .contentModificationDateKey, .creationDateKey,
     ]
 
     public init() {}
@@ -25,12 +25,13 @@ public struct DirectoryLoader {
         // 경로 전체와 표시 모델 전체를 동시에 보관하지 않는다. 임시 속성은 묶음마다 해제한다.
         var items: [FileItem] = []
         var finished = false
+        var kinds: [String: String] = [:]
         while !finished {
             if isCancelled() { throw CancellationError() }
             autoreleasepool {
                 for _ in 0..<128 {
                     guard let url = entries.nextObject() as? URL else { finished = true; break }
-                    items.append(makeItem(url, parent: isLink ? directory : nil))
+                    items.append(makeItem(url, parent: isLink ? directory : nil, kinds: &kinds))
                 }
             }
         }
@@ -41,10 +42,11 @@ public struct DirectoryLoader {
     /// 항목 하나를 읽는다(검색 결과, 작업 결과). 없으면 nil.
     public func item(at url: URL) -> FileItem? {
         guard (try? url.checkResourceIsReachable()) == true else { return nil }
-        return makeItem(url)
+        var kinds: [String: String] = [:]
+        return makeItem(url, kinds: &kinds)
     }
 
-    private func makeItem(_ url: URL, parent: URL? = nil) -> FileItem {
+    private func makeItem(_ url: URL, parent: URL? = nil, kinds: inout [String: String]) -> FileItem {
         let values = try? url.resourceValues(forKeys: Self.keys)
         let isDirectory = (values?.isDirectory ?? false) || isLinkToDirectory(url, values)
         let fileSize = values?.fileSize.map { Int64($0) }
@@ -62,8 +64,18 @@ public struct DirectoryLoader {
             size: isDirectory ? nil : fileSize,
             modifiedAt: values?.contentModificationDate,
             createdAt: values?.creationDate,
-            kind: values?.localizedTypeDescription
+            kind: kind(of: url, values, cache: &kinds)
         )
+    }
+
+    /// 종류 이름은 항목마다 물으면 읽기 시간의 대부분을 쓴다. 보통 파일은 확장자로 정해지므로 확장자마다 한 번만 묻는다.
+    private func kind(of url: URL, _ values: URLResourceValues?, cache: inout [String: String]) -> String? {
+        let ext = url.pathExtension
+        let plain = values?.isDirectory == false && values?.isSymbolicLink == false && values?.isAliasFile == false && !ext.isEmpty
+        if plain, let known = cache[ext] { return known }
+        let kind = (try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey]))?.localizedTypeDescription
+        if plain { cache[ext] = kind }
+        return kind
     }
 
     /// 폴더를 가리키는 심볼릭 링크는 폴더처럼 탐색할 수 있게 한다.

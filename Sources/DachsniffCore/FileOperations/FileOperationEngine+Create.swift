@@ -97,7 +97,8 @@ extension FileOperationEngine {
                 if let staging { discardTemporary(staging) }
             }
             do {
-                if sources.count == 1 {
+                // `ditto`는 인자로 받은 링크를 따라간다. 링크 하나는 임시 폴더에 담아 링크째 압축한다.
+                if sources.count == 1, !FileSystemPrimitives.isSymbolicLink(first) {
                     var arguments = ["-c", "-k", "--sequesterRsrc"]
                     if FileSystemPrimitives.isDirectory(first) { arguments.append("--keepParent") }
                     try runDitto(arguments + [first.path, temporary.path], for: first)
@@ -154,13 +155,14 @@ extension FileOperationEngine {
         try runArchiveTool("/usr/bin/ditto", arguments: arguments, source: source)
     }
 
-    func runArchiveTool(_ path: String, arguments: [String], source: URL) throws {
+    /// `log`를 주면 도구의 표준 오류를 그 파일에 적는다.
+    func runArchiveTool(_ path: String, arguments: [String], source: URL, log: FileHandle? = nil) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        process.standardError = log ?? FileHandle.nullDevice
         try process.run()
         while process.isRunning {
             if context.isCancelled {

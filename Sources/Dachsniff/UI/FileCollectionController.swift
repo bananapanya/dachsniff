@@ -147,11 +147,7 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         collectionView.selectionIndexPaths.sorted().compactMap(item(at:))
     }
 
-    private var unselectedClick: FileItem? {
-        guard let target = collectionView.menuTargetIndexPath,
-              !collectionView.selectionIndexPaths.contains(target) else { return nil }
-        return item(at: target)
-    }
+    private var unselectedClick: FileItem? { collectionView.menuTarget.unselected(in: selectedItems) }
 
     var actionItems: [FileItem] { unselectedClick.map { [$0] } ?? selectedItems }
     var actionItemCount: Int { unselectedClick == nil ? collectionView.selectionIndexPaths.count : 1 }
@@ -227,7 +223,7 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         let style = itemStyle, scale = backingScale
         let (image, isFinal) = thumbnails.image(for: file, pointSize: style.iconSize, scale: scale)
         cell.configure(file, style: style, image: image, isDimmed: isDimmed(file), isEmphasized: collectionView.isEmphasized)
-        cell.setMenuTarget(collectionView.menuTargetIndexPath.map { item(at: $0) == file } ?? false)
+        cell.setMenuTarget(collectionView.menuTarget.item?.url == file.url)
         cell.view.toolTip = showsItemLocations ? file.url.deletingLastPathComponent().path : nil
         // 이름을 그리지 않는 칸(갤러리의 필름 띠)에는 장식을 붙이지 않는다.
         cell.setDecoration(style.labelLines > 0 ? interactions.decorations.decoration(for: file.url) : nil)
@@ -267,18 +263,19 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         collectionView.onDoubleClick = { [weak self] path, commandHeld in self?.open(at: path, commandHeld: commandHeld) }
         collectionView.onEmphasisChange = { [weak self] in self?.refreshVisibleItems(fully: false) }
         collectionView.onBackingScaleChange = { [weak self] in self?.refreshVisibleItems(fully: true) }
+        collectionView.itemAtPath = { [weak self] path in self?.item(at: path) }
         collectionView.onMenuTargetChange = { [weak self] target in self?.showMenuTarget(target) }
     }
 
-    private func showMenuTarget(_ target: IndexPath?) {
+    private func showMenuTarget(_ target: FileItem?) {
         for visible in collectionView.visibleItems() {
             guard let cell = visible as? FileIconItem else { continue }
-            cell.setMenuTarget(target != nil && collectionView.indexPath(for: visible) == target)
+            cell.setMenuTarget(target != nil && cell.file?.url == target?.url)
         }
     }
 
     static func pathKey(_ url: URL) -> String {
-        url.standardizedFileURL.path
+        ItemListDiff.key(for: url)
     }
 
     // MARK: - Quick Look 응답자 체인

@@ -44,6 +44,22 @@ import Foundation
         #expect(ItemListDiff.key(for: nfd) == ItemListDiff.key(for: nfc))
     }
 
+    /// 빠른 길(표준화 생략)이 표준화한 결과와 같은지.
+    @Test(arguments: [
+        "/", "/a", "/a/b.txt", "/a/", "/a//b", "//a", "/a/./b", "/a/../b", "/a/b/.", "/a/b/..", "/.hidden/x", "/a/..b/c", "/a/b..",
+        "/a/.../b", "/private/tmp/x", "/private/var/../tmp/x", "/tmp/없는 파일.txt", "/a/한글.txt",
+    ]) func keyMatchesFullStandardization(_ path: String) {
+        for form in [path.precomposedStringWithCanonicalMapping, path.decomposedStringWithCanonicalMapping] {
+            for directory in [false, true] {
+                let url = URL(fileURLWithPath: form, isDirectory: directory)
+                #expect(ItemListDiff.key(for: url) == ItemListDiff.normalizedPath(url.standardizedFileURL.path))
+            }
+        }
+        #expect(!ItemListDiff.isStandard("a/b"))
+        #expect(!ItemListDiff.isStandard("/a/./b"))
+        #expect(ItemListDiff.isStandard("/.hidden/..b/..."))
+    }
+
     @Test func keyMatchesPrivateAliasesEvenForMissingFiles() {
         let missing = "/var/folders/dachsniff-\(UUID().uuidString)/지워짐.txt"
 

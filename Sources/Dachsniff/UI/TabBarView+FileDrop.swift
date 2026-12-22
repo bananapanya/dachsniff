@@ -23,7 +23,7 @@ extension TabBarView {
     func performFileDrop(_ info: NSDraggingInfo) -> Bool {
         defer { endFileDrop() }
         guard let target = tabItem(at: info), let folder = target.url,
-              let intent = FileDragSupport.decision(info, into: folder).intent else { return false }
+              let intent = FileDragSupport.decision(info, into: folder, isDropping: true).intent else { return false }
         onDropFiles?(FileDragSupport.fileURLs(info), target.tabID, intent)
         return true
     }

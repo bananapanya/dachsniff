@@ -3,7 +3,7 @@ import DachsniffCore
 
 /// 초기 설정 창. 처음 실행할 때 한 번 뜨고, 설정 > 일반에서 다시 연다.
 ///
-/// 세 가지를 차례로 보인다. 각 줄은 지금 상태를 읽어 보이고, 바꾸는 것은 사용자가 누른 단추뿐이다.
+/// 세 가지를 보인다. 각 줄은 지금 상태를 읽어 보이고, 바꾸는 것은 사용자가 누른 단추뿐이다.
 /// 1. 기본 파일 뷰어: 앱이 직접 등록한다(시스템 설정에 해당 화면이 없다). 폴더 기본 앱은 macOS가 바꾸지 못하게 막을 수 있고,
 ///    그때는 "Finder에서 보기"만 Dachsniff로 온다(`DefaultFileViewerStatus.folderHandlerLocked`).
 /// 2. 로그인 시 실행: 앱이 켠다. 시스템이 허용을 요구하면 로그인 항목 화면을 연다.
@@ -18,13 +18,13 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
     private let fullDiskAccess: FullDiskAccessControlling
 
     private let viewerRow = SetupStepRow(
-        number: 1, title: "기본 파일 뷰어로 등록",
+        title: "기본 파일 뷰어로 등록",
         detail: "다른 앱에서 ‘Finder에서 보기’를 선택하면 해당 폴더가 Dachsniff에서 열립니다.")
     private let loginRow = SetupStepRow(
-        number: 2, title: "로그인 시 실행",
+        title: "로그인 시 실행",
         detail: "Mac에 로그인하면 Dachsniff가 자동으로 열립니다.")
     private let diskRow = SetupStepRow(
-        number: 3, title: "전체 디스크 접근 권한",
+        title: "전체 디스크 접근 권한",
         detail: "빠른 검색에 메일 등 보호된 폴더를 포함합니다.")
     private var openedDiskSettings = false
     private var isChangingViewer = false
@@ -208,29 +208,28 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
     }
 }
 
-/// 안내 창의 한 줄: 번호(끝나면 체크), 제목, 설명, 지금 상태, 단추.
+/// 안내 창의 한 줄: 제목, 설명, 지금 상태, 단추. 순서 없이 필요한 것만 고르므로 번호를 붙이지 않는다.
 final class SetupStepRow: NSStackView {
     let button = NSButton(title: "", target: nil, action: nil)
-    private let badge = NSImageView()
-    private let number: Int
+    private let checkmark = NSImageView()
     private let statusLabel = SettingsUI.note("")
 
-    init(number: Int, title: String, detail: String) {
-        self.number = number
+    init(title: String, detail: String) {
         super.init(frame: .zero)
         let titleLabel = NSTextField(labelWithString: title)
         titleLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         let detailLabel = NSTextField(wrappingLabelWithString: detail)
-        detailLabel.preferredMaxLayoutWidth = 302
-        statusLabel.preferredMaxLayoutWidth = 302
+        detailLabel.preferredMaxLayoutWidth = 340
+        statusLabel.preferredMaxLayoutWidth = 340
         let text = NSStackView(views: [titleLabel, detailLabel, statusLabel])
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = 3
         text.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        badge.symbolConfiguration = .init(pointSize: 22, weight: .regular)
-        badge.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        checkmark.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "완료")
+        checkmark.symbolConfiguration = .init(pointSize: 13, weight: .semibold)
+        checkmark.contentTintColor = .systemGreen
         button.bezelStyle = .rounded
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -238,7 +237,7 @@ final class SetupStepRow: NSStackView {
         orientation = .horizontal
         alignment = .top
         spacing = 12
-        setViews([badge, text, NSView(), button], in: .leading)
+        setViews([text, NSView(), checkmark, button], in: .leading)
     }
 
     required init?(coder: NSCoder) {
@@ -247,11 +246,8 @@ final class SetupStepRow: NSStackView {
 
     /// - Parameter button: 단추 제목. nil이면 단추를 숨긴다.
     func show(done: Bool, status: String, button title: String?) {
-        let symbol = done ? "checkmark.circle.fill" : "\(number).circle"
-        badge.image = NSImage(systemSymbolName: symbol, accessibilityDescription: done ? "완료" : "\(number)단계")
-        badge.contentTintColor = done ? .systemGreen : .secondaryLabelColor
+        checkmark.isHidden = !done
         statusLabel.stringValue = status
-        statusLabel.textColor = done ? .systemGreen : .secondaryLabelColor
         button.isHidden = title == nil
         button.isEnabled = true
         if let title { button.title = title }

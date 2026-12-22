@@ -10,5 +10,7 @@ let package = Package(
         // AppKit 앱.
         .executableTarget(name: "Dachsniff", dependencies: ["DachsniffCore"]),
         .testTarget(name: "DachsniffCoreTests", dependencies: ["DachsniffCore"]),
+        // 창을 띄우지 않고 뷰 컨트롤러의 동작을 확인한다. 스냅샷 모드로 돌아 사용자의 상태를 쓰지 않는다.
+        .testTarget(name: "DachsniffUITests", dependencies: ["Dachsniff", "DachsniffCore"]),
     ]
 )

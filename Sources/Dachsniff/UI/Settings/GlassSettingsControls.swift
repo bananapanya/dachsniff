@@ -116,7 +116,24 @@ private final class MaterialSample: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds, xRadius: 11, yRadius: 11)
-        NSGradient(starting: Theme.sidebar, ending: Theme.indicator)?.draw(in: shape, angle: -32)
+        // 유리 뒤로 비치는 것은 파일 목록이다. 목록의 줄과 선택한 행을 그대로 깔아 투명도를 비교한다.
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).addClip()
+        Theme.content.setFill()
+        bounds.fill()
+        let ink = NSColor.secondaryLabelColor
+        let height: CGFloat = 12
+        for row in 0..<Int((bounds.height / height).rounded(.up)) {
+            let line = NSRect(x: 0, y: CGFloat(row) * height, width: bounds.width, height: height)
+            let selected = row == 2
+            if selected {
+                Theme.selection.setFill()
+                line.fill()
+            }
+            (selected ? NSColor.alternateSelectedControlTextColor : ink).setFill()
+            NSRect(x: 8, y: line.midY - 1, width: CGFloat(58 - row % 3 * 12), height: 2).fill()
+            NSRect(x: bounds.maxX - 30, y: line.midY - 1, width: 22, height: 2).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
     }
 }

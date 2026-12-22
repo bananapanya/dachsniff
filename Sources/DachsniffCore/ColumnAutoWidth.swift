@@ -22,4 +22,26 @@ public enum ColumnAutoWidth {
         let width = min(max(needed, base), upper)
         return min(max(width, minimumWidth), maximumWidth)
     }
+
+    /// 가장 넓을 만한 이름들. 이름 수천 개의 글자 폭을 모두 재면 느리므로 어림값으로 추려 이것만 잰다.
+    public static func widestCandidates(_ names: [String], limit: Int = 64) -> [String] {
+        guard names.count > limit else { return names }
+        let ranked = names.indices.map { (index: $0, width: estimatedWidth(names[$0])) }
+        return ranked.sorted { $0.width > $1.width }.prefix(limit).map { names[$0.index] }
+    }
+
+    /// 비례 글꼴의 어림 폭. 풀어쓴 한글(NFD)의 중성·종성은 앞 글자에 합쳐지므로 세지 않는다.
+    private static func estimatedWidth(_ name: String) -> Int {
+        name.unicodeScalars.reduce(0) { width, scalar in
+            switch scalar {
+            case "i", "l", "j", "I", ".", ",", "'", "|", "!", ":", ";": return width + 2
+            case "f", "t", "r", " ", "-", "(", ")", "[", "]": return width + 3
+            case "m", "w", "M", "W", "@", "%": return width + 8
+            case "A"..."Z": return width + 6
+            case _ where scalar.value < 0x300: return width + 5
+            case "\u{300}"..."\u{36F}", "\u{1160}"..."\u{11FF}": return width
+            default: return width + 8
+            }
+        }
+    }
 }

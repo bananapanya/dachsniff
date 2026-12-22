@@ -44,8 +44,31 @@ public struct ItemListDiff: Equatable {
     /// 항목 비교용 키. 끝의 `/`, `.`/`..`, 한글 정규화(NFC/NFD) 차이를 없앤다.
     /// `/private/var`·`/private/tmp`·`/private/etc`는 `/var` 등으로 맞춘다. 폴더 목록은 `/private`가 붙은 URL을 주는데,
     /// 표준화는 그 파일이 있을 때만 `/private`를 떼므로(지워진 항목은 그대로 남는다) 직접 맞춰야 같은 항목이 같은 키를 갖는다.
+    ///
+    /// 큰 폴더에서는 갱신마다 수만 번 불린다. 표준화는 비싸므로 고칠 것이 있는 경로에만 한다.
     public static func key(for url: URL) -> String {
-        normalizedPath(url.standardizedFileURL.path)
+        let path = url.path
+        return normalizedPath(isStandard(path) ? path : url.standardizedFileURL.path)
+    }
+
+    /// 절대 경로이고 빈 구성 요소(`//`, 끝의 `/`)와 `.`·`..`이 없는지.
+    static func isStandard(_ path: String) -> Bool {
+        var path = path
+        return path.withUTF8 { bytes in
+            guard bytes.first == UInt8(ascii: "/") else { return false }
+            var length = 0, dots = 0
+            for byte in bytes.dropFirst() {
+                if byte == UInt8(ascii: "/") {
+                    if length == dots, length <= 2 { return false }
+                    length = 0
+                    dots = 0
+                } else {
+                    length += 1
+                    if byte == UInt8(ascii: ".") { dots += 1 }
+                }
+            }
+            return length != dots || length > 2
+        }
     }
 
     /// 이미 절대 경로인 항목을 비교할 때는 파일 시스템에 접근하지 않는다.

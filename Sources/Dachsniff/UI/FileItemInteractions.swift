@@ -91,18 +91,18 @@ final class FileItemInteractions: NSObject {
 
     /// 놓을 곳. `item`은 끌기 위치 아래의 항목(없으면 빈 곳), `background`는 빈 곳의 폴더다
     /// (목록·아이콘·갤러리는 `folderURL`, 컬럼은 그 컬럼의 폴더). 받을 수 없으면 nil.
-    func dropTarget(_ info: NSDraggingInfo, item: FileItem?, background: URL?) -> FileDropTarget? {
+    func dropTarget(_ info: NSDraggingInfo, item: FileItem?, background: URL?, isDropping: Bool = false) -> FileDropTarget? {
         guard !isRenaming else { return nil }
-        if let item, item.isBrowsable, let intent = FileDragSupport.decision(info, into: item.url).intent {
+        if let item, item.isBrowsable, let intent = FileDragSupport.decision(info, into: item.url, isDropping: isDropping).intent {
             return target(item.url, intent: intent, isItem: true, info: info)
         }
-        guard let background, let intent = FileDragSupport.decision(info, into: background).intent else { return nil }
+        guard let background, let intent = FileDragSupport.decision(info, into: background, isDropping: isDropping).intent else { return nil }
         return target(background, intent: intent, isItem: false, info: info)
     }
 
     /// 놓기를 받는다. 다시 판정해 받을 수 있을 때만 작업을 넘긴다.
     func acceptDrop(_ info: NSDraggingInfo, item: FileItem?, background: URL?) -> Bool {
-        guard let target = dropTarget(info, item: item, background: background) else { return false }
+        guard let target = dropTarget(info, item: item, background: background, isDropping: true) else { return false }
         onDropFiles?(FileDragSupport.fileURLs(info), target.folder, target.intent)
         return true
     }

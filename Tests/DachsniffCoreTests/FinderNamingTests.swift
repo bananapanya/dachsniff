@@ -116,7 +116,7 @@ import Foundation
         #expect(validate("a/b.txt") == .invalid(.containsSlash))
         #expect(validate("a:b.txt") == .invalid(.containsColon))
         #expect(validate("..") == .invalid(.reserved))
-        #expect(validate(String(repeating: "가", count: 100)) == .invalid(.tooLong))
+        #expect(validate(String(repeating: "가", count: 128)) == .invalid(.tooLong))
         #expect(validate("b.txt", taken: ["b.txt"]) == .invalid(.alreadyExists("b.txt")))
     }
 

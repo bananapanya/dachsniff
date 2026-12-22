@@ -27,6 +27,18 @@ import Foundation
         #expect(TypeSelectBuffer.bestMatch(for: "사", in: names) == 0)
     }
 
+    @Test func matchesUncomposedKeystrokes() {
+        let names = ["사진", "값.txt", "과제", "한글".decomposedStringWithCanonicalMapping, "문서"]
+        #expect(TypeSelectBuffer.bestMatch(for: "ㅎ", in: names) == 3)
+        #expect(TypeSelectBuffer.bestMatch(for: "ㅎㅏㄴ", in: names) == 3)
+        #expect(TypeSelectBuffer.bestMatch(for: "ㄱㅏㅂㅅ", in: names) == 1)
+        #expect(TypeSelectBuffer.bestMatch(for: "ㄱㅗㅏ", in: names) == 2)
+        // "문"까지 친 뒤 받침이 다음 글자의 첫소리로 넘어가는 중간 상태도 맞는다.
+        #expect(TypeSelectBuffer.bestMatch(for: "ㅁㅜㄴㅅ", in: names) == 4)
+        // 맞는 이름이 없으면 이름순으로 바로 뒤.
+        #expect(TypeSelectBuffer.bestMatch(for: "ㅂ", in: names) == 0)
+    }
+
     @Test func withoutPrefixMatchPicksNextNameAlphabetically() {
         let names = ["delta", "alpha", "charlie", "echo"]
         #expect(TypeSelectBuffer.bestMatch(for: "b", in: names) == 2)

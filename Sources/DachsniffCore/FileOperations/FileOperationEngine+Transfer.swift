@@ -138,8 +138,9 @@ extension FileOperationEngine {
                 // 같은 볼륨처럼 보이지만(펌웨어 링크 등) 이름 바꾸기가 안 되면 복사로 넘어간다. 아직 바뀐 것은 없다.
             }
         }
+        let copied = TransferVersion.tree(source)
         try copyItem(source, to: destination, replacing: replacing)
-        try removeMovedSource(source, copiedTo: destination)
+        try removeMovedSource(source, copiedTo: destination, expecting: copied)
     }
 
     /// 같은 볼륨 안에서 이름을 바꿔 옮긴다. 대치할 때는 원본을 먼저 대상 폴더의 숨김 임시 이름으로 옮겨 둔 뒤
@@ -163,16 +164,25 @@ extension FileOperationEngine {
 
     /// 다른 볼륨으로 복사를 마친 원본을 지운다. 지우다 말면 원본은 반쯤 비고 사본만 온전하므로,
     /// 먼저 원본을 같은 폴더의 숨김 이름으로 옮겨(원자적) 지울 수 있는 자리인지 확인한다.
+    /// - 복사하는 동안 안쪽이 바뀌었거나 끝까지 지울 수 없는 항목이 있으면 지우지 않고 원본을 그대로 둔다.
     /// - 옮길 수 없으면(상위 폴더 쓰기 금지, 잠김) 원본은 그대로다. 사본만 생긴 것이라 실행 취소는 사본을 치운다.
     /// - 지우다 실패하면(안에 지울 수 없는 항목) 남은 원본을 제 이름으로 돌려놓고 효과를 남기지 않는다.
     ///   실행 취소가 유일한 온전한 사본을 휴지통으로 보내지 않게 하기 위해서다.
-    private func removeMovedSource(_ source: URL, copiedTo destination: URL) throws {
+    private func removeMovedSource(_ source: URL, copiedTo destination: URL, expecting copied: [String: TransferVersion]) throws {
         let aside = FileSystemPrimitives.temporarySibling(for: source)
         do {
             try FileSystemPrimitives.renameExclusive(source, to: aside)
         } catch {
             record(.created(destination))
             throw error
+        }
+        let problem: FileOperationError.Kind? = TransferVersion.tree(aside) != copied ? .itemChanged
+            : FileSystemPrimitives.isRemovableTree(aside) ? nil : .permissionDenied
+        if let problem {
+            record(.created(destination))
+            // 그 사이 같은 이름이 생겨 제자리로 못 돌리면 남아 있는 위치를 알린다.
+            let restored = (try? FileSystemPrimitives.renameExclusive(aside, to: source)) != nil
+            throw FileOperationError(problem, url: restored ? source : aside)
         }
         do {
             try fileManager.removeItem(at: aside)
@@ -228,11 +238,11 @@ extension FileOperationEngine {
             }
         }
         if mode == .move, (try? fileManager.contentsOfDirectory(atPath: source.path))?.isEmpty == true {
-            do {
-                try fileManager.removeItem(at: source)
+            // 비었는지 본 뒤에 다른 앱이 파일을 넣어도 재귀 삭제하지 않는다.
+            if rmdir(source.path) == 0 {
                 record(.removedEmptyFolder(source))
-            } catch {
-                failures.append(.classify(error, url: source))
+            } else if errno != ENOTEMPTY {
+                failures.append(.classify(FileSystemPrimitives.posixError(errno, url: source), url: source))
             }
         }
         return existing
@@ -264,6 +274,17 @@ private struct TransferVersion: Equatable {
     let size: off_t
     let seconds: Int
     let nanoseconds: Int
+
+    /// 항목 자신("")과 그 아래 전체. 키는 `url` 기준의 상대 경로다.
+    static func tree(_ url: URL) -> [String: TransferVersion] {
+        var result: [String: TransferVersion] = [:]
+        result[""] = TransferVersion(url)
+        guard FileSystemPrimitives.isDirectory(url) else { return result }
+        for case let path as String in FileManager().enumerator(atPath: url.path) ?? .init() {
+            result[path] = TransferVersion(url.appendingPathComponent(path))
+        }
+        return result
+    }
 
     init?(_ url: URL) {
         guard let info = FileSystemPrimitives.lstatInfo(url) else { return nil }

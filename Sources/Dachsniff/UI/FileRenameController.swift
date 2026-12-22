@@ -61,6 +61,12 @@ final class FileRenameController: NSObject {
         finish()
     }
 
+    /// 확정한 이름으로 바꾸지 못했을 때, 칸에 남은 새 이름을 원래 이름으로 돌린다.
+    func restoreName(of item: FileItem) {
+        guard self.item?.url != item.url else { return }
+        fieldProvider?(item)?.stringValue = item.name
+    }
+
     /// 스냅샷 시나리오용: 입력란에 글자를 넣고 Return을 누른 것과 같게 한다.
     func submit(_ text: String) {
         guard let field, !isResolving else { return }

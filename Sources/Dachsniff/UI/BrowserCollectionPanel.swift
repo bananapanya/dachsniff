@@ -161,10 +161,30 @@ final class BrowserCollectionPanel: NSObject, NSTableViewDelegate, NSTableViewDa
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let item = rows[row]
         let text = tableColumn?.identifier.rawValue == "name" ? item.name : item.detail
-        let field = NSTextField(labelWithString: text)
+        let cell = tableView.makeView(withIdentifier: Self.cellID, owner: self) as? NSTableCellView ?? Self.makeCell()
+        cell.textField?.stringValue = text
+        cell.textField?.toolTip = text
+        return cell
+    }
+
+    private static let cellID = NSUserInterfaceItemIdentifier("BrowserCollectionCell")
+
+    /// 글자만 돌려주면 행 위쪽에 붙어 선택 바탕의 가운데에서 벗어난다.
+    private static func makeCell() -> NSTableCellView {
+        let cell = NSTableCellView()
+        cell.identifier = cellID
+        let field = NSTextField(labelWithString: "")
         field.lineBreakMode = .byTruncatingMiddle
-        field.toolTip = text
-        return field
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(field)
+        cell.textField = field
+        NSLayoutConstraint.activate([
+            field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+            field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2),
+            field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) { onSelection?() }

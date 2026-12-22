@@ -15,12 +15,12 @@ final class FileCollectionView: NSCollectionView {
     /// 포커스나 창의 key 상태가 바뀌어 선택 강조색을 다시 그려야 할 때.
     var onEmphasisChange: (() -> Void)?
     /// 문맥 메뉴가 열리고(대상 항목, 빈 곳이면 nil) 닫힐 때(nil).
-    var onMenuTargetChange: ((IndexPath?) -> Void)?
+    var onMenuTargetChange: ((FileItem?) -> Void)?
     /// 화면 배율이 바뀌었을 때(다른 모니터로 옮김). 썸네일을 다시 고른다.
     var onBackingScaleChange: (() -> Void)?
 
-    /// 문맥 메뉴를 연 항목. 메뉴 액션이 끝날 때까지 유지된다(`NSTableView.clickedRow`와 같은 역할).
-    private(set) var menuTargetIndexPath: IndexPath?
+    let menuTarget = ContextMenuTarget()
+    var itemAtPath: ((IndexPath) -> FileItem?)?
 
     private var windowObservers: [NSObjectProtocol] = []
 
@@ -79,22 +79,21 @@ final class FileCollectionView: NSCollectionView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        menuTargetIndexPath = indexPath(at: event)
-        return super.menu(for: event)
+        let menu = super.menu(for: event)
+        menuTarget.begin(menu == nil ? nil : indexPath(at: event).flatMap { itemAtPath?($0) })
+        return menu
     }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
-        onMenuTargetChange?(menuTargetIndexPath)
+        menuTarget.menuWillOpen()
+        onMenuTargetChange?(menuTarget.item)
     }
 
     override func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {
         super.didCloseMenu(menu, with: event)
         onMenuTargetChange?(nil)
-        // 메뉴 항목의 액션은 메뉴가 닫힌 뒤 같은 차례 안에서 불린다. 그 뒤에 대상을 지운다.
-        DispatchQueue.main.async { [weak self] in
-            self?.menuTargetIndexPath = nil
-        }
+        menuTarget.menuDidClose()
     }
 
     override func magnify(with event: NSEvent) {

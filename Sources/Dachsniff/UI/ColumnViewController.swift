@@ -40,7 +40,6 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     var onColumnPathChange: ((URL) -> Void)?
     var onBeforeColumnChange: (() -> Void)?
     /// 컬럼을 읽지 못했을 때(상태 표시용).
-    var onLoadError: ((URL, Error) -> Void)?
     /// 컬럼 하나를 읽었을 때(그 컬럼의 폴더).
     var onColumnLoad: ((URL) -> Void)?
     /// 컬럼 테이블을 새로 만들었을 때(끌어 놓기 형식 등록, 이름 바꾸기 준비 등).
@@ -84,6 +83,8 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     let previewService = PreviewService()
     var columns: [BrowserColumn] = []
     var previewColumn: ColumnPreviewView?
+    /// 컬럼들이 같이 쓴다. 메뉴가 떠 있는 동안 그 컬럼이 없어져도 대상이 남는다.
+    let menuTarget = ContextMenuTarget()
     /// 키 입력을 받는(마지막으로 포커스를 가진) 컬럼.
     var activeIndex = 0
     /// 마지막으로 알린(또는 칸이 정한) 현재 폴더.
@@ -118,6 +119,7 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     var columnPath: URL? { columns.last?.directory }
     /// 컬럼들의 폴더, 첫 컬럼부터.
     var columnDirectories: [URL] { columns.map(\.directory) }
+    var folderError: Error? { columns.last?.loadError }
     /// 컬럼별 테이블, 첫 컬럼부터.
     var tableViews: [NSTableView] { columns.map(\.tableView) }
 
@@ -180,24 +182,18 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     var selectedItems: [FileItem] { selectedColumn?.selectedItems ?? [] }
     var itemCount: Int { columns.last?.items.count ?? 0 }
 
-    /// 선택되지 않은 행을 우클릭했으면 그 행, 아니면 그 컬럼의 선택. 메뉴 밖에서는 `selectedItems`.
-    private var actionTarget: (column: BrowserColumn?, single: FileItem?) {
-        for column in columns where column.tableView.clickedRow >= 0 {
-            let row = column.tableView.clickedRow
-            guard let clicked = column.item(at: row) else { continue }
-            return (column, column.tableView.isRowSelected(row) ? nil : clicked)
-        }
-        return (selectedColumn, nil)
-    }
-
+    /// 우클릭한 항목이 어느 컬럼의 선택에 들어 있으면 그 컬럼의 선택, 아니면 그 항목만. 메뉴 밖에서는 `selectedItems`.
     var actionItems: [FileItem] {
-        let target = actionTarget
-        return target.single.map { [$0] } ?? target.column?.selectedItems ?? []
+        guard let clicked = menuTarget.item else { return selectedItems }
+        for column in columns {
+            let selection = column.selectedItems
+            if selection.contains(where: { $0.url.path == clicked.url.path }) { return selection }
+        }
+        return [clicked]
     }
 
     var actionItemCount: Int {
-        let target = actionTarget
-        return target.single == nil ? target.column?.tableView.numberOfSelectedRows ?? 0 : 1
+        menuTarget.item == nil ? selectedColumn?.tableView.numberOfSelectedRows ?? 0 : actionItems.count
     }
 
     func focus() {
