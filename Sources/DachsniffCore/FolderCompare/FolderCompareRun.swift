@@ -166,7 +166,7 @@ final class FolderCompareRun {
             case .same:
                 break
             case .unchecked:
-                unchecked.append(UncheckedItems.File(paths: paths, size: items.left.size, modified: items.map(\.modified)))
+                unchecked.append(UncheckedItems.File(paths: paths.sharingEqual, size: items.left.size, modified: items.map(\.modified)))
             case .folders:
                 if isOutside(items.left, paths.left, .left) || isOutside(items.right, paths.right, .right) { continue }
                 if isPackage(paths.left) {
@@ -257,12 +257,13 @@ final class FolderCompareRun {
                 case .same:
                     break
                 case .unchecked:
-                    unchecked.append(PendingContent(paths: paths, size: items.left.size))
+                    unchecked.append(PendingContent(
+                        paths: paths.sharingEqual, size: items.left.size, modified: items.map(\.modified), looksSame: true))
                 case .folders:
                     if isOutside(items.left, paths.left, .left) || isOutside(items.right, paths.right, .right) { continue }
                     more.append(.inside(unit, paths.map { $0 }, isCompared: isCompared))
                 case .different(.datesDiffer):
-                    pending.append(PendingContent(paths: paths, size: items.left.size))
+                    pending.append(PendingContent(paths: paths, size: items.left.size, modified: items.map(\.modified), looksSame: false))
                 case .different:
                     differs = true
                     descend(.left, [pair.left])

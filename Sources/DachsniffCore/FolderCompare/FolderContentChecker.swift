@@ -30,6 +30,7 @@ public final class FolderContentChecker {
 
     private let comparison: FolderComparison
     private let roots: BothSides<String>
+    private let identities: BothSides<FileItemIdentity?>
     private let queue: TraversalQueue<Job>
     private let cancellation: SearchCancellation
     private let onUpdate: ([Int: FolderContentMatch], Progress) -> Void
@@ -43,6 +44,7 @@ public final class FolderContentChecker {
         onUpdate: @escaping ([Int: FolderContentMatch], Progress) -> Void
     ) {
         roots = comparison.roots.map { FileSystemPrimitives.realPath($0) ?? $0.path }
+        identities = roots.map { FileItemIdentity(URL(fileURLWithPath: $0)) }
         self.comparison = comparison
         var jobs = comparison.pendingContents.map { id, files in Job(id: id, bytes: files.reduce(0) { $0 + $1.size }) }
         jobs += (0..<comparison.unchecked.count).map { index in
@@ -73,6 +75,13 @@ public final class FolderContentChecker {
         return !cancellation.isCancelled
     }
 
+    /// 읽는 동안 사라진 쪽(디스크를 뽑았거나 네트워크가 끊겼다). `run`이 끝난 뒤 백그라운드에서 부른다.
+    public func disconnectedSide() -> FolderCompareSide? {
+        FolderCompareSide.allCases.first { side in
+            FileItemIdentity(URL(fileURLWithPath: roots[side])).map { $0 != identities[side] } ?? true
+        }
+    }
+
     private func work() {
         // 확인하는 사이 iCloud로 올라간 파일을 다시 내려받지 않게, 이 스레드에서는 아예 막는다.
         setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
@@ -91,6 +100,7 @@ public final class FolderContentChecker {
     }
 
     /// 하나라도 다르면 다르다. 다 읽지 못했으면 같다고 하지 않는다.
+    /// 손상됐을 수 있는지를 놓치지 않게, 수정일이 같은 파일부터 읽는다(목록에서 앞에 있다).
     private func check(_ job: Job, with reader: FileContentReader) -> FolderContentMatch {
         var result = FolderContentMatch.same
         var remaining = job.bytes
@@ -107,11 +117,22 @@ public final class FolderContentChecker {
                 locked { $0.progress.checkedBytes += counted }
                 publish()
             }
-            if match == .different { return .different }
+            if match == .different {
+                if hasChanged(file) { return .changed }
+                return file.looksSame ? .damaged : .different
+            }
             if match == .unknown { result = .unknown }
             if cancellation.isCancelled { return .unknown }
         }
         return result
+    }
+
+    /// 목록을 만든 뒤에 바뀌었는지. 읽는 데 몇 시간이 걸릴 수 있어, 그사이 고친 파일을 손상됐다고 하지 않게 한다.
+    private func hasChanged(_ file: PendingContent) -> Bool {
+        FolderCompareSide.allCases.contains { side in
+            guard let now = DirectoryScanner.attributes(of: CanonicalPath.child(file.paths[side], of: roots[side])) else { return true }
+            return now.size != file.size || now.modified != file.modified[side]
+        }
     }
 
     private func locked<Result>(_ body: (inout Shared) -> Result) -> Result {

@@ -162,12 +162,16 @@ extension BrowsingUITests {
         controller.contentsCheckbox.performClick(nil)
         #expect(controller.session.isRunning)
         await wait { !controller.session.isRunning }
-        #expect(controller.results.rows.map(FolderCompareText.status) == ["내용이 다름"])
+        #expect(controller.results.rows.map(FolderCompareText.status) == ["내용만 다름"])
         #expect(names(controller) == ["a"])
         #expect(controller.emptyLabel.stringValue == "")
         #expect(controller.filterControl.label(forSegment: FolderCompareFilter.different.rawValue) == "다름 1")
         #expect(controller.statusLabel.stringValue == "양쪽에서 항목 4개를 내용까지 비교했습니다.")
         #expect(controller.copyButtons.map(\.isEnabled) == BothSides(left: false, right: false))
+        // 다 확인했으면 안내에 덧붙일 말이 없다.
+        controller.isOutdated = true
+        controller.updateControls()
+        #expect(controller.statusLabel.stringValue == "폴더 내용이 바뀌었습니다. 다시 비교하세요.")
         controller.contentsCheckbox.performClick(nil)
         await wait { !controller.session.isRunning }
         #expect(controller.results.rows.isEmpty)

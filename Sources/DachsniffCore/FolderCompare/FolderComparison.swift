@@ -48,6 +48,8 @@ public struct FolderCompareRow: Equatable, Identifiable {
     /// 비교한 폴더에서의 상대 경로. 대소문자나 한글 정규화가 양쪽에서 다를 수 있어 따로 둔다. 없는 쪽은 놓일 자리다.
     public let paths: BothSides<String>
     public let items: BothSides<SeenItem?>
+    /// 크기와 수정일이 같은데 내용이 다른 파일이거나, 그런 파일이 든 패키지인지. 한쪽이 손상됐을 수 있고, 어느 쪽인지는 알 수 없다.
+    public internal(set) var mayBeDamaged = false
 
     public init(id: Int, status: Status, paths: BothSides<String>, items: BothSides<SeenItem?>) {
         self.id = id
@@ -60,8 +62,9 @@ public struct FolderCompareRow: Equatable, Identifiable {
     public var path: String { items.left == nil ? paths.right : paths.left }
 
     /// 양쪽에 다 있을 때 더 나중에 바뀐 쪽. 한쪽에만 있거나, 볼륨이 날짜를 적는 방식의 차이(2초)보다 가까우면 nil.
+    /// 손상됐을 수 있으면 날짜로 고를 수 없으므로 nil이다. 손상된 패키지가 온전한 것을 대치하지 않게 한다.
     public var newerSide: FolderCompareSide? {
-        guard let left = items.left, let right = items.right else { return nil }
+        guard !mayBeDamaged, let left = items.left, let right = items.right else { return nil }
         // 파일이 없는 패키지의 날짜는 폴더를 만든 때일 뿐이다(복사하다 만 백업).
         if (left.fileCount == 0) != (right.fileCount == 0) { return left.fileCount == 0 ? .right : .left }
         guard abs(left.modified - right.modified) > 2 else { return nil }
@@ -77,17 +80,19 @@ public struct FolderComparison: Equatable {
         public let path: String
     }
 
-    /// 크기와 수정일이 같은 파일의 내용을 어디까지 비교했는지.
+    /// 내용까지 비교하기로 했을 때 어디까지 읽었는지.
     public struct ContentCheck: Equatable {
         static let unreadLimit = 100
 
         /// 내용을 비교할 항목 수. 패키지는 하나로 센다.
         public let totalCount: Int
-        /// 지금까지 살펴본 수. 읽지 못한 것도 넣는다.
+        /// 지금까지 살펴본 수. 읽지 못했거나 그사이 바뀐 것도 넣는다.
         public internal(set) var checkedCount = 0
         /// 읽지 못해 같은지 모르는 항목. 앞의 일부만 담고 전체 수는 `unreadCount`다.
         public internal(set) var unread: [String] = []
         public internal(set) var unreadCount = 0
+        /// 목록을 만든 뒤 바뀌어, 다르더라도 손상인지 고친 것인지 모르는 항목 수.
+        public internal(set) var changedCount = 0
 
         init(totalCount: Int) { self.totalCount = totalCount }
     }
@@ -108,7 +113,7 @@ public struct FolderComparison: Equatable {
     /// 내용을 비교해야 같은지 알 수 있는 파일들. 줄 번호로 찾는다(패키지면 안의 파일 여럿).
     var pendingContents: [Int: [PendingContent]]
     /// 크기와 수정일은 같지만 내용까지 비교할 항목. 다르다고 밝혀지면 `firstUncheckedID`부터 센 번호로 줄이 된다.
-    let unchecked: UncheckedItems
+    private(set) var unchecked: UncheckedItems
     let firstUncheckedID: Int
 
     /// 비교한 뒤에 내용을 읽어 볼 것이 있는지.
@@ -130,88 +135,56 @@ public struct FolderComparison: Equatable {
     /// - Returns: 줄이 바뀌었는지.
     @discardableResult
     public mutating func apply(_ results: [Int: FolderContentMatch]) -> Bool {
-        let foundMore = applyUnchecked(results)
-        var same: Set<Int> = [], changed = foundMore
+        var same: Set<Int> = [], changed = false
         for index in rows.indices {
-            guard rows[index].status == .datesDiffer, let result = results[rows[index].id] else { continue }
-            pendingContents[rows[index].id] = nil
+            let id = rows[index].id
+            guard let result = results[id], pendingContents.removeValue(forKey: id) != nil else { continue }
+            note(result, at: rows[index].path)
             switch result {
-            case .same: same.insert(rows[index].id)
-            case .different:
+            case .same:
+                // 목록만 보고도 다르다고 안 패키지는 나머지 파일이 같아도 다르다.
+                if rows[index].status == .datesDiffer { same.insert(id) }
+            case .different, .damaged:
                 rows[index].status = .contentsDiffer
+                rows[index].mayBeDamaged = result == .damaged
                 changed = true
-            case .unknown: break
+            case .changed, .unknown: break
             }
         }
+        if applyUnchecked(results) { changed = true }
         if !same.isEmpty { removeRows(same) }
         return changed || !same.isEmpty
     }
 
     private mutating func applyUnchecked(_ results: [Int: FolderContentMatch]) -> Bool {
-        guard var check = contentCheck else { return false }
         var found: [FolderCompareRow] = []
-        for (id, result) in results where id >= firstUncheckedID {
-            check.checkedCount += 1
-            switch result {
-            case .same: break
-            case .different: found.append(unchecked.row(at: id - firstUncheckedID, id: id))
-            case .unknown:
-                check.unreadCount += 1
-                if check.unread.count < ContentCheck.unreadLimit { check.unread.append(unchecked.path(at: id - firstUncheckedID)) }
+        for (id, match) in results where id >= firstUncheckedID && id < firstUncheckedID + unchecked.count {
+            let index = id - firstUncheckedID
+            // 안을 다 읽지 못한 패키지는 읽은 파일이 같아도 같다고 하지 않는다.
+            note(match == .same && unchecked.isIncomplete(at: index) ? .unknown : match, at: unchecked.path(at: index))
+            if match == .different || match == .damaged {
+                var row = unchecked.row(at: index, id: id)
+                row.mayBeDamaged = match == .damaged
+                found.append(row)
             }
         }
-        contentCheck = check
         guard !found.isEmpty else { return false }
         let all = rows + found
         rows = FolderCompareOutcome.order(all.map(\.paths.left)).map { all[$0] }
         return true
     }
-}
 
-/// 크기는 같고 날짜만 달라 내용을 비교해야 하는 파일 한 쌍.
-struct PendingContent: Equatable {
-    /// 비교한 폴더에서의 상대 경로.
-    let paths: BothSides<String>
-    let size: Int64
-}
-
-/// 내용까지 비교할, 크기와 수정일이 같은 항목들. 파일이 백만 개를 넘을 수 있어 줄보다 작게 담는다.
-struct UncheckedItems: Equatable {
-    struct File: Equatable {
-        let paths: BothSides<String>
-        let size: Int64
-        let modified: BothSides<Int64>
+    private mutating func note(_ match: FolderContentMatch, at path: String) {
+        guard contentCheck != nil else { return }
+        contentCheck?.checkedCount += 1
+        if match == .changed { contentCheck?.changedCount += 1 }
+        guard match == .unknown else { return }
+        contentCheck?.unreadCount += 1
+        if contentCheck?.unread.count ?? 0 < ContentCheck.unreadLimit { contentCheck?.unread.append(path) }
     }
 
-    var files: [File] = []
-    var packages: [FolderCompareOutcome.Row] = []
-
-    var count: Int { files.count + packages.count }
-
-    func path(at index: Int) -> String {
-        index < files.count ? files[index].paths.left : packages[index - files.count].paths.left
+    /// 내용을 더 읽지 않을 때 부른다. 읽으려고 담아 둔 경로가 파일 백만 개면 수백 MB다.
+    public mutating func releaseUnchecked() {
+        unchecked = UncheckedItems()
     }
-
-    func contents(at index: Int) -> [PendingContent] {
-        guard index < files.count else { return packages[index - files.count].pending }
-        return [PendingContent(paths: files[index].paths, size: files[index].size)]
-    }
-
-    /// 내용이 다르다고 밝혀진 항목의 줄.
-    func row(at index: Int, id: Int) -> FolderCompareRow {
-        guard index < files.count else {
-            let package = packages[index - files.count]
-            return FolderCompareRow(id: id, status: .contentsDiffer, paths: package.paths, items: package.items)
-        }
-        let file = files[index]
-        return FolderCompareRow(
-            id: id, status: .contentsDiffer, paths: file.paths,
-            items: file.modified.map { SeenItem(kind: .file, size: file.size, modified: $0) })
-    }
-}
-
-public enum FolderContentMatch: Equatable {
-    case same, different
-    /// 읽을 수 없거나, iCloud에만 있어 읽으면 내려받게 되는 파일이다.
-    case unknown
 }

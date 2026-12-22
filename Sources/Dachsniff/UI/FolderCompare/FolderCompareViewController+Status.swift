@@ -11,8 +11,11 @@ extension FolderCompareViewController {
         guard let comparison = session.comparison else { return "" }
         // 내용을 읽는 데 몇 시간이 걸릴 수 있어, 폴더가 바뀌었다는 안내보다 진행 상황을 먼저 보인다.
         if let checking = session.checking { return FolderCompareText.progress(checking, isFull: comparison.contentCheck != nil) }
-        if isOutdated { return "폴더 내용이 바뀌었습니다. 다시 비교하세요." }
-        return message ?? FolderCompareText.summary(comparison)
+        if let side = session.disconnectedSide { return FolderCompareText.failure(.disconnected(side)) }
+        guard let notice = isOutdated ? "폴더 내용이 바뀌었습니다. 다시 비교하세요." : message else {
+            return FolderCompareText.summary(comparison)
+        }
+        return [FolderCompareText.contentGaps(comparison), notice].compactMap { $0 }.joined(separator: " ")
     }
 
     /// 읽지 못한 것의 목록(풀이말).

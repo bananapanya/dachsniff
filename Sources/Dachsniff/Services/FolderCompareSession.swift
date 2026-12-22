@@ -18,6 +18,8 @@ final class FolderCompareSession {
     private(set) var comparison: FolderComparison?
     /// 날짜만 다른 항목의 내용을 확인하는 중이면 그 진행률.
     private(set) var checking: FolderContentChecker.Progress?
+    /// 내용을 읽는 동안 연결이 끊긴 쪽. 그때까지 찾은 결과는 남아 있다.
+    private(set) var disconnectedSide: FolderCompareSide?
     /// 비교를 시작할 때마다 늘어난다. 줄 번호는 같은 비교 안에서만 통한다.
     private(set) var generation = 0
     /// 비교하는 두 폴더의 `FolderKey`. 비교를 시작하고 조금 뒤에 정해진다. 다른 작업이 그 안을 바꿨는지 보는 데 쓴다.
@@ -55,6 +57,7 @@ final class FolderCompareSession {
         watcher = nil
         let generation = self.generation
         comparison = nil
+        disconnectedSide = nil
         folderKeys = nil
         state = .comparing(.init())
         onChange?(true)
@@ -88,6 +91,7 @@ final class FolderCompareSession {
             watcher = nil
         }
         applyMatches()
+        comparison?.releaseUnchecked()
         onChange?(false)
     }
 
@@ -159,10 +163,12 @@ final class FolderCompareSession {
             readingActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "두 폴더의 파일 내용 비교")
         }
         run("Dachsniff.FolderContents") { [weak self] in
-            FolderContentChecker(comparison, cancellation: token) { matches, progress in
+            let checker = FolderContentChecker(comparison, cancellation: token) { matches, progress in
                 self?.publish(token) { $0.receive(matches, progress) }
-            }.run()
-            self?.publish(token) { $0.finishChecking() }
+            }
+            checker.run()
+            let disconnected = checker.disconnectedSide()
+            self?.publish(token) { $0.finishChecking(disconnected) }
         }
     }
 
@@ -173,10 +179,12 @@ final class FolderCompareSession {
         onChange?(false)
     }
 
-    private func finishChecking() {
+    private func finishChecking(_ disconnected: FolderCompareSide?) {
         checking = nil
+        disconnectedSide = disconnected
         endReadingActivity()
         applyMatches()
+        comparison?.releaseUnchecked()
         onChange?(false)
     }
 

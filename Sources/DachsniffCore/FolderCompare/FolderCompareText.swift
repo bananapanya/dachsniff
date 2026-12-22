@@ -9,7 +9,7 @@ public enum FolderCompareText {
     public static func status(of row: FolderCompareRow) -> String {
         switch row.status {
         case .only(let side): return "\(name(of: side))에만 있음" + (row.items[side].flatMap(contents) ?? "")
-        case .contentsDiffer: return row.newerSide.map { "다름 · \(name(of: $0))이 최신" } ?? "내용이 다름"
+        case .contentsDiffer: return row.newerSide.map { "다름 · \(name(of: $0))이 최신" } ?? (row.mayBeDamaged ? "내용만 다름" : "내용이 다름")
         case .datesDiffer: return "날짜만 다름"
         case .kindsDiffer: return "종류가 다름"
         }
@@ -17,9 +17,8 @@ public enum FolderCompareText {
 
     /// 차이만으로는 무엇을 해야 할지 알기 어려운 줄의 풀이말.
     public static func statusHelp(of row: FolderCompareRow) -> String? {
-        guard row.status == .contentsDiffer, let left = row.items.left, let right = row.items.right,
-              left.size == right.size, row.newerSide == nil else { return nil }
-        return "크기와 수정일은 같지만 내용이 다릅니다. 한쪽이 손상됐을 수 있으니 양쪽을 열어 확인한 뒤 온전한 쪽에서 복사하세요."
+        guard row.mayBeDamaged else { return nil }
+        return "크기와 수정일이 같은데 내용이 다른 파일입니다. 한쪽이 손상됐을 수 있으니 양쪽을 열어 확인한 뒤 온전한 쪽에서 복사하세요."
     }
 
     /// 한 줄로 합친 폴더에 든 파일 수.
@@ -52,16 +51,9 @@ public enum FolderCompareText {
 
     /// 비교가 끝난 뒤의 한 줄. 비교하지 못한 것이 있으면 함께 알린다.
     public static func summary(_ comparison: FolderComparison) -> String {
-        let check = comparison.contentCheck, examined = "양쪽에서 항목 \(count(comparison.examinedCount))개를"
-        var parts: [String]
-        if let check, check.checkedCount < check.totalCount {
-            parts = ["\(examined) 비교했습니다.", "내용은 \(count(check.totalCount))개 중 \(count(check.checkedCount))개만 확인했습니다."]
-        } else {
-            parts = ["\(examined) \(check == nil ? "" : "내용까지 ")비교했습니다."]
-        }
-        if let check, check.unreadCount > 0 {
-            parts.append("\(count(check.unreadCount))개는 내용을 읽지 못했습니다.")
-        }
+        let isFull = comparison.contentCheck.map { $0.checkedCount >= $0.totalCount } ?? false
+        var parts = ["양쪽에서 항목 \(count(comparison.examinedCount))개를 \(isFull ? "내용까지 " : "")비교했습니다."]
+        if let gaps = contentGaps(comparison) { parts.append(gaps) }
         if comparison.unreadCount > 0 {
             parts.append("읽지 못한 폴더 \(count(comparison.unreadCount))개는 뺐습니다.")
         }
@@ -71,12 +63,24 @@ public enum FolderCompareText {
         return parts.joined(separator: " ")
     }
 
+    /// 내용까지 비교하기로 했는데 확인하지 못한 것. 없으면 nil. 다른 안내에 가려지면 모두 확인한 것으로 알게 되므로 늘 함께 보인다.
+    public static func contentGaps(_ comparison: FolderComparison) -> String? {
+        guard let check = comparison.contentCheck else { return nil }
+        var parts: [String] = []
+        if check.checkedCount < check.totalCount {
+            parts.append("내용은 \(count(check.totalCount))개 중 \(count(check.checkedCount))개만 확인했습니다.")
+        }
+        if check.unreadCount > 0 { parts.append("\(count(check.unreadCount))개는 내용을 읽지 못했습니다.") }
+        if check.changedCount > 0 { parts.append("\(count(check.changedCount))개는 그사이 바뀌어 확인하지 못했습니다.") }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
     /// 결과에 줄이 하나도 없을 때의 말. 아직 다 보지 않았거나 읽지 못한 것이 있으면 모두 같다고 하지 않는다.
     public static func noDifferences(_ comparison: FolderComparison) -> String {
         if let check = comparison.contentCheck, check.checkedCount < check.totalCount {
             return "지금까지 확인한 항목 중에는 다른 것이 없습니다."
         }
-        let isComplete = comparison.unreadCount == 0 && comparison.contentCheck?.unreadCount ?? 0 == 0
+        let isComplete = comparison.unreadCount == 0 && contentGaps(comparison) == nil
         return isComplete ? "다른 항목이 없습니다." : "읽은 항목 중에는 다른 것이 없습니다."
     }
 

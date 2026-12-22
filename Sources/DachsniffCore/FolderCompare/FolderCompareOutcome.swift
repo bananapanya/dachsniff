@@ -7,6 +7,8 @@ struct FolderCompareOutcome {
         var paths: BothSides<String>
         var items: BothSides<SeenItem?>
         var pending: [PendingContent] = []
+        /// 안에 읽지 못한 폴더가 있는 패키지. 읽은 파일이 모두 같아도 같다고 할 수 없다.
+        var isIncomplete = false
     }
 
     var rows: [Row] = []
@@ -20,7 +22,7 @@ struct FolderCompareOutcome {
     func comparison(roots: BothSides<URL>, checksContents: Bool) -> FolderComparison {
         var found = rows, unchecked = unchecked
         for unit in units {
-            switch unit.result {
+            switch unit.result(checksContents: checksContents) {
             case .same: break
             case .different(let row): found.append(row)
             case .unchecked(let row): unchecked.packages.append(row)
@@ -29,9 +31,11 @@ struct FolderCompareOutcome {
         var pending: [Int: [PendingContent]] = [:]
         let sorted = Self.order(found.map(\.paths.left)).enumerated().map { id, index -> FolderCompareRow in
             let row = found[index]
-            if row.status == .datesDiffer {
-                pending[id] = row.pending.isEmpty
-                    ? [PendingContent(paths: row.paths, size: row.items.left?.size ?? 0)] : row.pending
+            if !row.pending.isEmpty {
+                pending[id] = row.pending
+            } else if row.status == .datesDiffer, let left = row.items.left, let right = row.items.right {
+                pending[id] = [PendingContent(
+                    paths: row.paths, size: left.size, modified: BothSides(left: left.modified, right: right.modified), looksSame: false)]
             }
             return FolderCompareRow(id: id, status: row.status, paths: row.paths, items: row.items)
         }
@@ -39,7 +43,7 @@ struct FolderCompareOutcome {
             roots: roots, rows: sorted, examinedCount: examinedCount,
             unread: unread.sorted { ($0.path, $0.side == .left ? 0 : 1) < ($1.path, $1.side == .left ? 0 : 1) },
             unreadCount: unreadCount, skippedVolumeCount: skippedVolumeCount,
-            contentCheck: checksContents ? .init(totalCount: unchecked.count) : nil,
+            contentCheck: checksContents ? .init(totalCount: pending.count + unchecked.count) : nil,
             pendingContents: pending, unchecked: unchecked, firstUncheckedID: sorted.count)
     }
 
@@ -133,7 +137,9 @@ final class FolderCompareUnit {
     }
 
     /// 다 읽은 뒤의 결과.
-    var result: Result {
+    /// - Parameter checksContents: 내용까지 비교하는지. 그러면 이미 다르거나 다 읽지 못한 패키지도 나머지 파일을 읽어 본다.
+    ///   손상된 파일이 섞인 패키지를 최신이라고 하거나, 확인하지 않은 패키지를 말없이 넘기지 않기 위해서다.
+    func result(checksContents: Bool) -> Result {
         lock.lock()
         defer { lock.unlock() }
         let items = BothSides(
@@ -143,10 +149,15 @@ final class FolderCompareUnit {
         }
         if items.right == nil { return .different(row(.only(.left))) }
         if items.left == nil { return .different(row(.only(.right))) }
-        if differs { return .different(row(.contentsDiffer)) }
-        if isIncomplete || pending.isEmpty && unchecked.isEmpty { return .same }
+        if differs {
+            var different = row(.contentsDiffer)
+            different.pending = unchecked
+            return .different(different)
+        }
+        if isIncomplete && !checksContents || pending.isEmpty && unchecked.isEmpty { return .same }
         var undecided = row(.datesDiffer)
-        undecided.pending = pending + unchecked
-        return pending.isEmpty ? .unchecked(undecided) : .different(undecided)
+        undecided.pending = unchecked + pending
+        undecided.isIncomplete = isIncomplete
+        return pending.isEmpty || isIncomplete ? .unchecked(undecided) : .different(undecided)
     }
 }

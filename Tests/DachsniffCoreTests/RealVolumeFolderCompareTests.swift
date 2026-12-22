@@ -65,7 +65,7 @@ import Testing
         // 내용까지 비교하면 FAT에서도 가린다.
         var fourth = try #require(try FolderComparer(left: left, right: disk, checksContents: true).run())
         fourth.checkContents()
-        #expect(fourth.lines == ["a.txt 내용이 다름"])
+        #expect(fourth.lines == [fileSystem.contains("FAT32") ? "a.txt 내용만 다름" : "a.txt 내용이 다름"])
     }
 
     /// 비교 창을 열어 둔 채로도 디스크를 꺼낼 수 있어야 한다.
