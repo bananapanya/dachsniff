@@ -29,4 +29,24 @@ public enum FolderSizeHistoryText {
     public static func change(_ bytes: Int64) -> String {
         (bytes > 0 ? "+" : bytes < 0 ? "−" : "") + BrowserStatusText.bytes(abs(bytes))
     }
+
+    // MARK: - 추이 그래프
+
+    /// 그래프 옆에 보일 비교. 예: "12월 15일(7일 전) 84.1GB → 12월 22일(오늘) 112.5GB". 비교한 날의 크기를 모르면 지금만.
+    public static func trend(from past: FolderSizeTrend.Point?, to last: FolderSizeTrend.Point, today: CalendarDay) -> String {
+        [past, last].compactMap { $0 }.map { point($0, today: today) }.joined(separator: " → ")
+    }
+
+    /// 예: "12월 15일(7일 전) 84.1GB".
+    public static func point(_ point: FolderSizeTrend.Point, today: CalendarDay) -> String {
+        day(point.day, today: today) + " " + BrowserStatusText.bytes(point.size)
+    }
+
+    /// 그래프를 보지 않고도 알 수 있게 처음, 가장 컸던 날, 마지막을 적는다.
+    public static func trendSummary(_ trend: FolderSizeTrend, today: CalendarDay) -> String {
+        guard let first = trend.points.first, let last = trend.points.last,
+              let largest = trend.points.max(by: { $0.size < $1.size }) else { return "" }
+        return "기록 \(trend.points.count)개. 처음 \(point(first, today: today)), 가장 클 때 \(point(largest, today: today)), "
+            + "마지막 \(point(last, today: today))"
+    }
 }

@@ -150,6 +150,22 @@ final class FolderSizeHistoryService {
         }
     }
 
+    /// `subjects`의 기록이 시작된 때부터 `current`까지의 추이. 기록을 모두 읽으므로 몇 초 걸릴 수 있다.
+    /// 돌려준 것을 버리면 멈추고 `completion`을 부르지 않는다. 같은 작업 큐를 쓰므로, 새로 견주기 전에 버려야 표가 늦어지지 않는다.
+    func loadTrends(
+        of subjects: [FolderSizeTrend.Subject], to current: FolderSizeSample,
+        completion: @escaping ([FolderSizeTrend.Subject: FolderSizeTrend]) -> Void
+    ) -> Observation {
+        let cancellation = SearchCancellation()
+        queue.async { [store] in
+            guard let trends = store.trends(of: subjects, to: current, isCancelled: { cancellation.isCancelled }) else { return }
+            DispatchQueue.main.async {
+                if !cancellation.isCancelled { completion(trends) }
+            }
+        }
+        return Observation { cancellation.cancel() }
+    }
+
     /// 지워진 폴더도 있으므로 디스크 대신 확장자로 가린다.
     private static func isPackage(_ path: String) -> Bool {
         let name = (path as NSString).pathExtension

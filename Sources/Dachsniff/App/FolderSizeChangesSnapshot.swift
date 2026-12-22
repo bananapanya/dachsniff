@@ -3,12 +3,21 @@ import DachsniffCore
 
 /// 용량 변화 창의 개발용 스냅샷. `DACHSNIFF_SNAPSHOT_SCENARIO=folder-size-changes`일 때 쓴다.
 ///
-/// 먼저 색인도 기록 파일도 쓰지 않고, 지어낸 크기로 창의 상태를 하나씩 보이며 `출력-상태.png`로 저장한다.
-/// 실제 창처럼 `FolderSizeChangeReport.compute`가 만든 줄을 보인다.
+/// 먼저 색인 없이, 지어낸 1년치 크기로 창의 상태를 하나씩 보이며 `출력-상태.png`로 저장한다.
+/// 실제 창처럼 `FolderSizeChangeReport.compute`가 만든 줄과 임시 폴더의 기록에서 읽은 추이를 보인다.
 /// 그다음 임시 폴더를 색인해 실제 창을 열고(`-real`), 표에서 고른 폴더를 탐색 창에서 연다(`-opened`).
 enum FolderSizeChangesSnapshot {
     static var isRequested: Bool {
         DebugSnapshot.isActive && ProcessInfo.processInfo.environment["DACHSNIFF_SNAPSHOT_SCENARIO"] == "folder-size-changes"
+    }
+
+    private struct State {
+        var name: String
+        var content: FolderSizeChangesContent
+        /// 고를 줄.
+        var row: Int?
+        /// 추이에서 마우스를 올릴 가로 자리(0~1).
+        var hover: CGFloat?
     }
 
     /// 실행하는 동안 잡아 두는 창.
@@ -23,7 +32,9 @@ enum FolderSizeChangesSnapshot {
         show(states, in: content, window: window) {
             // 가장 작은 창에서도 글이 잘리지 않는지 본다.
             window.setContentSize(window.contentMinSize)
-            let small = states.filter { ["off", "unsaved", "changes"].contains($0.name) }.map { (name: $0.name + "-small", content: $0.content) }
+            let small = states.filter { ["off", "quiet", "unsaved", "changes", "changes-selected"].contains($0.name) }.map {
+                State(name: $0.name + "-small", content: $0.content, row: $0.row)
+            }
             show(small, in: content, window: window) {
                 let written = DebugSnapshot.write(window, to: url)
                 window.close()
@@ -85,47 +96,59 @@ enum FolderSizeChangesSnapshot {
     // MARK: - 상태마다 찍기
 
     private static func show(
-        _ states: [(name: String, content: FolderSizeChangesContent)], in controller: FolderSizeChangesViewController, window: NSWindow,
-        then finish: @escaping () -> Void
+        _ states: [State], in controller: FolderSizeChangesViewController, window: NSWindow, then finish: @escaping () -> Void
     ) {
         guard let state = states.first else { return finish() }
         controller.show(state.content)
+        let table = controller.table.tableView
+        table.selectRowIndexes(state.row.map { [$0] } ?? [], byExtendingSelection: false)
+        table.scrollRowToVisible(state.row ?? 0)
         // 이름과 아이콘이 읽힐 시간을 준다.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            // 이 Mac에도 있는 폴더(문서)를 골라 단추가 켜진 모습을 본다.
-            if state.name == "changes" { controller.table.tableView.selectRowIndexes([6], byExtendingSelection: false) }
+            let plot = controller.trend.plot
+            plot.hover(at: state.hover.map { $0 * plot.bounds.width })
             DebugSnapshot.capture(window, name: state.name)
+            plot.hover(at: nil)
             show(Array(states.dropFirst()), in: controller, window: window, then: finish)
         }
     }
 
     // MARK: - 지어낸 기록
 
-    private static func states() -> [(name: String, content: FolderSizeChangesContent)] {
+    private static func states() -> [State] {
         let today = CalendarDay(Date())
         func content(_ state: FolderSizeChangesContent.State, recording: Bool = true) -> FolderSizeChangesContent {
             FolderSizeChangesContent(state: state, today: today, isRecording: recording)
         }
-        var changes = content(.changes(report(growth: 1)))
-        changes.entries = [1, 2, 3, 4, 5, 6, 7, 14, 21].map {
-            .init(day: CalendarDay(Date(timeIntervalSinceNow: Double(-$0) * 86_400)), coverage: "c")
+        func changes(growth: Int64) -> FolderSizeChangesContent {
+            let (report, trends) = history(growth: growth)
+            var changes = content(.changes(report))
+            changes.entries = recordedAges.map { .init(day: today.adding(days: -$0), coverage: "c") }
+            changes.selected = changes.entries[6]
+            changes.trends = trends
+            return changes
         }
-        changes.selected = changes.entries[6]
-        var unsaved = changes
+        let grown = changes(growth: 1)
+        var unsaved = grown
         unsaved.saveError = "디스크에 공간이 부족하여 파일을 저장할 수 없습니다."
-        var quiet = changes
-        quiet.state = .changes(report(growth: 0))
         return [
-            ("off", content(.off, recording: false)),
-            ("preparing", content(.preparing("색인 중… 1,234,567개"))),
-            ("first-day", content(.firstDay)),
-            ("incomparable", content(.incomparable)),
-            ("failed", content(.failed("디스크에 공간이 부족하여 파일을 저장할 수 없습니다."))),
-            ("quiet", quiet),
-            ("unsaved", unsaved),
-            ("changes", changes),
+            State(name: "off", content: content(.off, recording: false)),
+            State(name: "preparing", content: content(.preparing("색인 중… 1,234,567개"))),
+            State(name: "first-day", content: content(.firstDay)),
+            State(name: "incomparable", content: content(.incomparable)),
+            State(name: "failed", content: content(.failed("디스크에 공간이 부족하여 파일을 저장할 수 없습니다."))),
+            State(name: "quiet", content: changes(growth: 0)),
+            State(name: "unsaved", content: unsaved),
+            State(name: "changes", content: grown),
+            State(name: "changes-hover", content: grown, hover: 0.5),
+            State(name: "changes-grown", content: grown, row: 0),
+            // 이 Mac에도 있는 폴더(문서)를 골라 단추가 켜진 모습을 본다.
+            State(name: "changes-selected", content: grown, row: 6),
         ]
     }
+
+    /// 한 달은 날마다, 그 앞은 한 주에 하나씩.
+    private static let recordedAges = Array(1...30) + Array(stride(from: 37, through: 365, by: 7))
 
     /// 폴더(홈은 `~`)와 일주일 전 크기, 그 뒤의 변화(MB).
     private static let folders: [(path: String, before: Int64, change: Int64)] = [
@@ -137,11 +160,18 @@ enum FolderSizeChangesSnapshot {
         ("/private/var/db", 5_200, 12), ("/opt/homebrew/Cellar", 4_800, 17),
     ]
 
-    private static func report(growth: Int64) -> FolderSizeChangeReport {
-        func sample(daysAgo: Double, growth: Int64, availableBytes: Int64) -> FolderSizeSample {
+    /// 일주일 전과 지금을 비교한 결과와 1년 동안의 추이. `growth`가 0이면 일주일 동안 그대로다.
+    private static func history(growth: Int64) -> (FolderSizeChangeReport, [FolderSizeTrend.Subject: FolderSizeTrend]) {
+        /// 일주일 전까지는 1년에 걸쳐 천천히, 그 뒤로는 지금까지 빠르게 변한다.
+        func megabytes(_ folder: (path: String, before: Int64, change: Int64), daysAgo: Int) -> Double {
+            let slow = 1 - 0.35 * Double(max(0, daysAgo - 7)) / 358
+            let wave = daysAgo > 7 ? 1 + 0.03 * sin(Double(daysAgo) / 9 + Double(folder.before)) : 1
+            return Double(folder.before) * slow * wave + Double(folder.change * growth) * Double(max(0, 7 - daysAgo)) / 7
+        }
+        func sample(daysAgo: Int, availableBytes: Int64? = nil) -> FolderSizeSample {
             var totals: [String: Int64] = ["/": 0]
             for folder in folders {
-                let size = (folder.before + folder.change * growth) * 1_000_000
+                let size = Int64(megabytes(folder, daysAgo: daysAgo) * 1_000_000)
                 var path = folder.path.replacingOccurrences(of: "~", with: NSHomeDirectory())
                 while path != "/" {
                     totals[path, default: 0] += size
@@ -150,13 +180,19 @@ enum FolderSizeChangesSnapshot {
                 totals["/", default: 0] += size
             }
             return FolderSizeSample(
-                date: Date(timeIntervalSinceNow: -daysAgo * 86_400), coverage: "c", availableBytes: availableBytes,
+                date: Date(timeIntervalSinceNow: Double(-daysAgo) * 86_400), coverage: "c", availableBytes: availableBytes,
                 folders: totals.filter { $0.value >= FolderSizeSample.minimumSize }.map { ($0.key, $0.value) })
         }
-        return FolderSizeChangeReport.compute(
-            from: sample(daysAgo: 7, growth: 0, availableBytes: 212_300_000_000),
-            to: sample(daysAgo: 0, growth: growth, availableBytes: growth == 0 ? 212_100_000_000 : 184_100_000_000),
+        let current = sample(daysAgo: 0, availableBytes: growth == 0 ? 212_100_000_000 : 184_100_000_000)
+        let report = FolderSizeChangeReport.compute(
+            from: sample(daysAgo: 7, availableBytes: 212_300_000_000), to: current,
             home: NSHomeDirectory(), isPackage: { $0.hasSuffix(".app") || $0.hasSuffix(".photoslibrary") }
         ) ?? FolderSizeChangeReport(pastDate: Date(), currentDate: Date(), totalChange: 0, rows: [])
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("dachsniff-trend-snapshot-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FolderSizeHistoryStore(directory: directory)
+        for age in recordedAges { try? store.save(sample(daysAgo: age)) }
+        return (report, store.trends(of: [.everything] + report.rows.map(\.trendSubject), to: current) ?? [:])
     }
 }

@@ -36,6 +36,18 @@ public struct CalendarDay: Hashable, Comparable {
         other.number - number
     }
 
+    /// `count`일 뒤. 음수면 앞선 날.
+    public func adding(days count: Int) -> CalendarDay {
+        CalendarDay(Date(timeIntervalSince1970: Double(number + count) * 86_400), in: Self.utc)
+    }
+
+    /// 이 달의 1일에서 `count`달 뒤의 1일.
+    func firstOfMonth(adding count: Int = 0) -> CalendarDay {
+        // `DateComponents`는 12를 넘거나 0 이하인 달을 해로 넘긴다.
+        let date = Self.utc.date(from: DateComponents(year: year, month: month + count, day: 1))
+        return date.map { CalendarDay($0, in: Self.utc) } ?? self
+    }
+
     /// 월요일에 시작하는 주(ISO 8601)의 번호. 같은 주의 날은 값이 같다.
     var week: Int {
         // 1970년 1월 1일은 목요일이다.

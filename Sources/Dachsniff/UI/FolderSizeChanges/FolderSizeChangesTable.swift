@@ -70,7 +70,7 @@ final class FolderSizeChangesTable: NSView {
 
     // MARK: - 글자
 
-    private static func name(_ row: Row) -> String {
+    static func name(_ row: Row) -> String {
         FolderDisplayCache.shared.name(for: url(row)) + (row.separateFolders.isEmpty ? "" : " (나머지)")
     }
 

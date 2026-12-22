@@ -25,6 +25,8 @@ struct FolderSizeChangesContent {
     var isRecording = false
     /// 오늘 기록을 저장하지 못한 이유. 지난 기록과의 비교는 그대로 보인다.
     var saveError: String?
+    /// 줄마다, 그리고 전체의 추이. 견준 결과보다 늦게 온다. 다시 견주는 동안에는 앞의 것이 남아 있다.
+    var trends: [FolderSizeTrend.Subject: FolderSizeTrend] = [:]
 }
 
 /// 용량 변화 창에 보일 것을 정한다. 창이 열려 있고 견줄 기록이 있는 동안만 색인을 켜 둔다. 메인 스레드에서 쓴다.
@@ -43,6 +45,8 @@ final class FolderSizeChangesModel {
     private var observations: [Observation] = []
     private var reader: FolderSizeReader?
     private var current: FolderSizeSample?
+    /// 추이를 읽는 동안 들고 있는다.
+    private var trendLoading: Observation?
     /// 읽어 보니 깨져 있던 기록.
     private var broken: Set<Entry> = []
 
@@ -77,6 +81,8 @@ final class FolderSizeChangesModel {
         observations = []
         reader = nil
         current = nil
+        trendLoading = nil
+        content.trends = [:]
         content.state = initialState
     }
 
@@ -110,6 +116,8 @@ final class FolderSizeChangesModel {
         guard next.selected != nil else {
             reader = nil
             current = nil
+            trendLoading = nil
+            next.trends = [:]
             let recordedToday = all.contains { $0.day == next.today && $0.coverage == coverage }
             next.state = stateWithoutPast(recordedToday: recordedToday, hasOtherRecords: !past.isEmpty)
             content = next
@@ -144,15 +152,24 @@ final class FolderSizeChangesModel {
 
     private func compare() {
         guard let entry = content.selected, let current else { return }
+        trendLoading = nil
         history.compare(entry, with: current) { [weak self] report in
             guard let self, self.isOpen, self.content.selected == entry else { return }
             if let report {
                 self.content.state = .changes(report)
+                self.loadTrends(for: report, to: current)
                 return
             }
             // 색인하는 범위가 그사이 바뀌었으면 견줄 날부터 다시 고른다. 아니면 깨진 기록이다.
             if entry.coverage == current.coverage { self.broken.insert(entry) }
             self.loadEntries()
+        }
+    }
+
+    private func loadTrends(for report: FolderSizeChangeReport, to current: FolderSizeSample) {
+        trendLoading = history.loadTrends(of: [.everything] + report.rows.map(\.trendSubject), to: current) { [weak self] in
+            self?.trendLoading = nil
+            self?.content.trends = $0
         }
     }
 
