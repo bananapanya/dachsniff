@@ -3,7 +3,8 @@ import DachsniffCore
 
 /// 용량 변화 창의 내용. 무엇을 보일지는 `FolderSizeChangesModel`이 정한다.
 ///
-/// 위에는 고른 날보다 전체가 얼마나 변했는지, 가운데에는 변한 폴더의 표(없으면 안내), 아래에는 하루 한 번 기록할지와 여는 단추를 둔다.
+/// 위에는 고른 날보다 전체가 얼마나 변했는지, 가운데에는 변한 폴더의 표(없으면 안내), 그 아래에는 고른 폴더(없으면
+/// 전체)의 추이, 맨 아래에는 하루 한 번 기록할지와 여는 단추를 둔다.
 final class FolderSizeChangesViewController: NSViewController {
     var onSelectDay: ((FolderSizeHistoryStore.Entry) -> Void)?
     var onSetRecording: ((Bool) -> Void)?
@@ -11,6 +12,7 @@ final class FolderSizeChangesViewController: NSViewController {
     var onReveal: ((URL) -> Void)?
 
     let table = FolderSizeChangesTable()
+    let trend = FolderSizeTrendView()
     private let headline = SettingsUI.heading("")
     private let detail = SettingsUI.note("")
     let dayPopup = NSPopUpButton()
@@ -26,11 +28,13 @@ final class FolderSizeChangesViewController: NSViewController {
     let openButton = NSButton(title: "열기", target: nil, action: nil)
     private lazy var footer = NSStackView(views: [])
     private var entries: [FolderSizeHistoryStore.Entry] = []
+    private var content: FolderSizeChangesContent?
 
     // MARK: - 표시
 
     func show(_ content: FolderSizeChangesContent) {
         _ = view
+        self.content = content
         var report: FolderSizeChangeReport?
         if case .changes(let changes) = content.state { report = changes }
         header.isHidden = report == nil
@@ -51,6 +55,7 @@ final class FolderSizeChangesViewController: NSViewController {
         if let report, let selected = content.selected { show(report, since: selected, in: content) }
         table.show(report?.rows ?? [])
         updateButtons()
+        showTrend()
         // 표가 나타나면 바로 화살표 키로 고를 수 있게 한다.
         if !table.isHidden, let window = view.window, window.firstResponder === window {
             window.makeFirstResponder(table.tableView)
@@ -108,6 +113,30 @@ final class FolderSizeChangesViewController: NSViewController {
         openButton.isEnabled = exists
     }
 
+    /// 고른 줄의 추이를 보인다. 아직 읽지 못했으면 전체의 것을 보이고, 선을 그을 만큼 기록이 없으면 숨긴다.
+    private func showTrend() {
+        guard let content, case .changes = content.state else {
+            trend.isHidden = true
+            return
+        }
+        let row = table.selectedRow.flatMap { content.trends[$0.trendSubject] == nil ? nil : $0 }
+        guard let points = content.trends[row?.trendSubject ?? .everything], points.points.count > 1 else {
+            trend.isHidden = true
+            return
+        }
+        trend.show(.init(
+            name: row.map(FolderSizeChangesTable.name) ?? "전체", trend: points,
+            comparedDay: content.selected?.day, today: content.today))
+        guard trend.isHidden else { return }
+        // 그래프가 나타나며 표가 줄어도 고른 줄은 계속 보이게 한다.
+        let selected = table.tableView.selectedRow
+        let isSelectionVisible = selected >= 0 && table.tableView.visibleRect.intersects(table.tableView.rect(ofRow: selected))
+        trend.isHidden = false
+        guard isSelectionVisible else { return }
+        view.layoutSubtreeIfNeeded()
+        table.tableView.scrollRowToVisible(selected)
+    }
+
     // MARK: - 동작
 
     /// 앱이나 보관함 같은 패키지는 안을 여는 대신 상위 폴더에서 고른다.
@@ -137,7 +166,7 @@ final class FolderSizeChangesViewController: NSViewController {
     // MARK: - 구성
 
     override func loadView() {
-        view = PanelBackground(frame: NSRect(x: 0, y: 0, width: 760, height: 480))
+        view = PanelBackground(frame: NSRect(origin: .zero, size: FolderSizeChangesWindowController.defaultSize))
         connect()
 
         headline.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -165,7 +194,7 @@ final class FolderSizeChangesViewController: NSViewController {
         messageText.preferredMaxLayoutWidth = 500
 
         let body = NSView()
-        let stack = NSStackView(views: [header, body, footer])
+        let stack = NSStackView(views: [header, body, trend, footer])
         stack.orientation = .vertical
         stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 0, bottom: 14, right: 0)
@@ -183,6 +212,7 @@ final class FolderSizeChangesViewController: NSViewController {
             stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             header.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36),
             body.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            trend.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36),
             footer.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36),
             table.leadingAnchor.constraint(equalTo: body.leadingAnchor),
             table.trailingAnchor.constraint(equalTo: body.trailingAnchor),
@@ -208,7 +238,10 @@ final class FolderSizeChangesViewController: NSViewController {
         revealButton.keyEquivalentModifierMask = .command
         dayPopup.setAccessibilityLabel("비교할 기록")
         dayPopup.toolTip = "비교할 기록"
-        table.onSelectionChange = { [weak self] in self?.updateButtons() }
+        table.onSelectionChange = { [weak self] in
+            self?.updateButtons()
+            self?.showTrend()
+        }
         table.onOpen = { [weak self] in self?.openSelected(nil) }
     }
 }

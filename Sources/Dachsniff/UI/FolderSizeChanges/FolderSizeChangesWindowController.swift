@@ -3,6 +3,9 @@ import DachsniffCore
 
 /// 용량 변화 창(윈도우 > 용량 변화…). 앱에 하나만 둔다.
 final class FolderSizeChangesWindowController: NSWindowController, NSWindowDelegate {
+    /// 추이를 보여도 표가 열 줄쯤 보이는 크기.
+    static let defaultSize = NSSize(width: 760, height: 600)
+
     let content = FolderSizeChangesViewController()
     private let model: FolderSizeChangesModel
 
@@ -23,14 +26,14 @@ final class FolderSizeChangesWindowController: NSWindowController, NSWindowDeleg
 
     static func makeWindow(_ content: NSViewController) -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 760, height: 480),
+            contentRect: NSRect(origin: .zero, size: defaultSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         window.title = "용량 변화"
         window.isReleasedWhenClosed = false
         window.backgroundColor = Theme.surface
         window.contentViewController = content
-        window.setContentSize(NSSize(width: 760, height: 480))
-        window.contentMinSize = NSSize(width: 620, height: 320)
+        window.setContentSize(defaultSize)
+        window.contentMinSize = NSSize(width: 620, height: 420)
         return window
     }
 

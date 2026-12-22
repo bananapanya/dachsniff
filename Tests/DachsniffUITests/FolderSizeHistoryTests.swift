@@ -8,7 +8,7 @@ extension BrowsingUITests {
     // MARK: - 기록
 
     /// 기록과 창을 시험할 폴더 하나와 그 색인.
-    private struct Fixture {
+    struct FolderSizeFixture {
         let folder: URL
         let index: SearchIndexService
         let store: FolderSizeHistoryStore
@@ -36,7 +36,7 @@ extension BrowsingUITests {
     }
 
     /// `folders`(이름과 MB)를 실제로 만든다.
-    private func fixture(_ folders: [String: Int] = [:], enabled: Bool = false) throws -> Fixture {
+    func folderSizeFixture(_ folders: [String: Int] = [:], enabled: Bool = false) throws -> FolderSizeFixture {
         let folder = try temporaryFolder(["a.txt"])
         for (name, megabytes) in folders {
             let url = folder.appendingPathComponent(name, isDirectory: true)
@@ -48,13 +48,13 @@ extension BrowsingUITests {
         let suite = folder.path + ".defaults"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.set(enabled, forKey: FolderSizeHistoryService.enabledKey)
-        return Fixture(
+        return FolderSizeFixture(
             folder: folder, index: index, store: store,
             history: FolderSizeHistoryService(index: index, store: store, defaults: defaults), suite: suite)
     }
 
     @Test func nothingIsRecordedOrIndexedUntilTheUserTurnsItOn() async throws {
-        let fixture = try fixture(["큰 폴더": 2])
+        let fixture = try folderSizeFixture(["큰 폴더": 2])
         defer { fixture.remove() }
         #expect(!fixture.history.isEnabled)
         fixture.history.start()
@@ -80,7 +80,7 @@ extension BrowsingUITests {
     }
 
     @Test func turningRecordingOffStopsTheIndex() async throws {
-        let fixture = try fixture()
+        let fixture = try folderSizeFixture()
         defer { fixture.remove() }
         fixture.history.isEnabled = true
         await wait { fixture.index.isRunning }
@@ -92,7 +92,7 @@ extension BrowsingUITests {
 
     /// 앱을 켜 둔 채 날이 바뀌면 아무것도 하지 않아도 그날의 기록이 생기고, 그때만 색인이 켜진다.
     @Test func everyDayIsRecordedWhileTheAppStaysOpen() async throws {
-        let fixture = try fixture(enabled: true)
+        let fixture = try folderSizeFixture(enabled: true)
         defer { fixture.remove() }
         var today = Date(timeIntervalSinceNow: -2 * 86_400)
         let history = FolderSizeHistoryService(
@@ -110,7 +110,7 @@ extension BrowsingUITests {
     }
 
     @Test func aRecordThatCannotBeSavedIsReported() async throws {
-        let fixture = try fixture()
+        let fixture = try folderSizeFixture()
         defer { fixture.remove() }
         // 기록 폴더 자리에 파일이 있어 만들 수 없다.
         try? FileManager.default.removeItem(at: fixture.folder.appendingPathExtension("history"))
@@ -139,13 +139,13 @@ extension BrowsingUITests {
 
     // MARK: - 창
 
-    private func changesWindow(_ fixture: Fixture) -> (FolderSizeChangesWindowController, FolderSizeChangesModel) {
+    func changesWindow(_ fixture: FolderSizeFixture) -> (FolderSizeChangesWindowController, FolderSizeChangesModel) {
         let model = FolderSizeChangesModel(history: fixture.history)
         return (FolderSizeChangesWindowController(model: model), model)
     }
 
     @Test func theWindowExplainsRecordingBeforeItIsOn() async throws {
-        let fixture = try fixture()
+        let fixture = try folderSizeFixture()
         defer { fixture.remove() }
         let (controller, model) = changesWindow(fixture)
         defer { controller.close() }
@@ -165,7 +165,7 @@ extension BrowsingUITests {
     }
 
     @Test func theWindowListsWhatGrewSinceTheChosenDay() async throws {
-        let fixture = try fixture(["영상": 60, "그대로": 30, "보관함.photoslibrary": 25])
+        let fixture = try folderSizeFixture(["영상": 60, "그대로": 30, "보관함.photoslibrary": 25])
         defer { fixture.remove() }
         try fixture.record(daysAgo: 7, ["영상": 10, "그대로": 30, "지운 폴더": 90])
         try fixture.record(daysAgo: 1, ["영상": 60, "그대로": 30, "보관함.photoslibrary": 25])
@@ -228,7 +228,7 @@ extension BrowsingUITests {
 
     /// 창을 연 채 폴더를 지우고 돌아오면 줄어든 크기를 보인다.
     @Test func comingBackToTheWindowCountsAgain() async throws {
-        let fixture = try fixture(["영상": 60])
+        let fixture = try folderSizeFixture(["영상": 60])
         defer { fixture.remove() }
         try fixture.record(daysAgo: 1, ["영상": 10])
         let (controller, model) = changesWindow(fixture)
@@ -244,7 +244,7 @@ extension BrowsingUITests {
     }
 
     @Test func recordsOfAnotherRangeAreNotCompared() async throws {
-        let fixture = try fixture(["영상": 60], enabled: true)
+        let fixture = try folderSizeFixture(["영상": 60], enabled: true)
         defer { fixture.remove() }
         try fixture.record(daysAgo: 7, ["영상": 10], coverage: "other")
         let (controller, model) = changesWindow(fixture)
@@ -255,7 +255,7 @@ extension BrowsingUITests {
     }
 
     @Test func aBrokenRecordFallsBackToAnotherDay() async throws {
-        let fixture = try fixture(["영상": 60])
+        let fixture = try folderSizeFixture(["영상": 60])
         defer { fixture.remove() }
         try fixture.record(daysAgo: 7, ["영상": 10])
         try fixture.record(daysAgo: 2, ["영상": 20])

@@ -43,7 +43,7 @@
 | `QuickSearchEngine` (`FileIndex`, `IndexBuilder`, `IndexUpdater`, `IndexSnapshot`, `IndexSearcher`, `FileEventStream`) | 빠른 검색 파일명 색인: 병렬 최초 색인, FSEvents 반영, 스냅샷 저장·재생, 멀티스레드 검색(`SearchQuery`) |
 | `BrowserStatusText` | 상태 줄 문구: 항목 수·선택과 크기(폴더 전체 또는 고른 항목의 합), 볼륨 이름과 남은 공간 |
 | `FolderSizeTable` | 색인으로 센 폴더 크기: 색인이 들고 있는 폴더별 디스크 사용량(할당 크기) 합(`IndexStore.subtreeAllocated`, 변경마다 상위 폴더에 차이만 더함)을 읽어 목록 항목에 채우기. 폴더를 열 때는 색인 잠금을 기다리지 않음 |
-| `FolderSizeHistory/` (`FolderSizeSample`, `FolderSizeHistoryStore`, `FolderSizeChangeReport`, `FolderSizeChangeTree`, `CalendarDay`, `FolderSizeHistoryText`) | 용량 변화: 색인에서 큰 폴더의 크기 모으기, 하루에 한 파일로 저장하고 오래된 것 솎아 내기, 두 기록의 차이를 겹치지 않는 줄로 나누기, 창의 문구 |
+| `FolderSizeHistory/` (`FolderSizeSample`, `FolderSizeHistoryStore`, `FolderSizeChangeReport`, `FolderSizeChangeTree`, `FolderSizeTrend`, `FolderSizeTrendBuilder`, `FolderSizeTrendAxis`, `CalendarDay`, `FolderSizeHistoryText`) | 용량 변화: 색인에서 큰 폴더의 크기 모으기, 하루에 한 파일로 저장하고 오래된 것 솎아 내기, 두 기록의 차이를 겹치지 않는 줄로 나누기, 여러 폴더의 날짜별 크기(추이)를 기록을 한 번만 훑어 만들기, 추이 그래프의 눈금, 창의 문구 |
 | `FreedMemory` | 색인을 내린 뒤 할당기가 붙들고 있는 메모리를 시스템에 돌려주기 |
 | `SpotlightQueryString` | 검색어 → Spotlight 질의(이름, 내용 포함, 와일드카드, 따옴표) |
 | `PaneSearchRequest`, `SearchResultSet`, `PaneSearchStatusText` | 칸 안 검색: 어디에 물을지(색인 병합 여부, 태그로 찾기), 결과 합치기(경로 중복 제거·상한), 상태 줄 문구와 결과 위치 |
@@ -70,7 +70,7 @@
 | `FolderCompareSession` | 폴더 비교 창 하나의 비교: 백그라운드에서 비교하고 이어서 내용을 확인한다. 다시 시작하면 앞 비교의 늦은 결과는 버린다 |
 | `ThumbnailCache` | Quick Look 썸네일 생성과 메모리 캐시. 아이콘·갤러리·미리보기 컬럼·미리보기 패널이 같이 쓴다 |
 | `SearchIndexService` (`+Volumes`, `+Exclusions`) | 빠른 검색을 처음 열거나 색인 다시 만들기를 선택할 때 색인을 시작한다. 종료 시 저장, 상태 관찰, 제외 폴더 관리도 담당한다. `beginTemporaryUse`는 돌려준 것을 들고 있는 동안만 색인을 켠다 |
-| `FolderSizeHistoryService`, `FolderSizeReader` | 용량 변화: 사용자가 켰으면 하루에 한 번 색인을 잠깐 켜서 폴더 크기를 기록하고, 고른 날의 기록과 지금을 비교한다 |
+| `FolderSizeHistoryService`, `FolderSizeReader` | 용량 변화: 사용자가 켰으면 하루에 한 번 색인을 잠깐 켜서 폴더 크기를 기록하고, 고른 날의 기록과 지금을 비교하고, 이어서 추이를 읽는다 |
 | `FolderSizeService` | 앱에 하나인 폴더 크기 표(`SearchIndexService.folderSizes`): 색인이 바뀌면 몇 초 안에 탐색 화면에 알림(다시 세지 않음) |
 | `SpotlightSearch` | `NSMetadataQuery`로 이름·내용·태그 검색(폴더 아래 또는 이 Mac), 찾는 대로 묶음 전달 |
 | `TagCenter`, `InfoWindowPresenter`, `PendingMetadataWrites` | 태그 읽기·쓰기 창구(바뀌면 알림), 정보 창·요약 창 띄우기(속성이 바뀌면 알림), 종료 전에 끝나기를 기다릴 속성 쓰기 |
@@ -109,7 +109,7 @@
 | `FileOperationErrorPresenter` | 오류별 경로·사유 전체 표시와 실패 항목 재시도 |
 | `QuickSearchWindowController` (`QuickSearchViewController`, `QuickSearchResultsView`, `QuickSearchFilterBar`, `QuickSearchStatusBar`) | 빠른 검색 창: 입력할 때마다 색인 검색, 종류·정렬, 색인 상태와 권한 안내, 열기·탐색 창에서 보기 |
 | `FolderCompare/` (`FolderCompareWindowController`, `FolderCompareViewController`, `FolderCompareResultsView`, `FolderCompareRootView`) | 폴더 비교 창: 두 폴더 고르기, 차이 목록과 거르기, 한쪽으로 복사(대치하기 전에 묻기), 훑어보기·탐색 창에서 보기 |
-| `FolderSizeChanges/` (`FolderSizeChangesPresenter`, `FolderSizeChangesModel`, `FolderSizeChangesViewController`, `FolderSizeChangesTable`, `FolderSizeChangesWindowController`) | 용량 변화 창: 기록 켜고 끄기, 비교할 날 고르기, 변한 폴더 목록, 탐색 창에서 열기. 창이 열려 있고 비교할 기록이 있는 동안만 색인을 켜 둔다 |
+| `FolderSizeChanges/` (`FolderSizeChangesPresenter`, `FolderSizeChangesModel`, `FolderSizeChangesViewController`, `FolderSizeChangesTable`, `FolderSizeTrendView`, `FolderSizeTrendPlot`, `FolderSizeChangesWindowController`) | 용량 변화 창: 기록 켜고 끄기, 비교할 날 고르기, 변한 폴더 목록, 고른 폴더(없으면 전체)의 추이 그래프, 탐색 창에서 열기. 창이 열려 있고 비교할 기록이 있는 동안만 색인을 켜 둔다 |
 | `SearchBarView` (`LiveSearchField`), `PaneSearchController`, `BrowserViewController+Search` | 칸 안 검색(⌘F): 막대(조합 중인 한글까지 바로 찾는 입력란), Spotlight와 색인 결과 합치기, 결과 모드의 목록·상태 줄·명령, 사이드바 태그로 찾기 |
 | `FileContextMenu` | 항목 문맥 메뉴(모든 보기 방식): 열릴 때마다 대상에 맞춰 다음으로 열기·공유·태그·iCloud·꺼내기를 채운다 |
 | `BrowserViewController+SystemCommands` | 정보 가져오기, iCloud 내려받기·비우기, 꺼내기, 공유 단추, 이동 메뉴 목적지, 서비스 메뉴에 선택 내주기 |
@@ -195,3 +195,14 @@ Everything처럼 파일명을 즉시 검색한다. APFS에는 NTFS의 MFT·USN �
   더하면 전체 변화와 같다.
 - 읽지 못한 폴더의 변화는 모르는 것으로 보고 상위 폴더에서도 뺀다. 권한이 생긴 날 갑자기 커진 것처럼 보이지 않게 하기 위해서다.
 - 센 범위(색인 루트와 제외 규칙)가 다른 기록끼리는 비교하지 않는다. 외장 볼륨은 연결한 날에만 보이므로 적지 않는다.
+- 추이는 표를 보인 뒤에 읽는다. 기록 하나를 푸는 일(압축 풀기와 JSON 읽기)이 시간의 대부분이라, 표의 모든 줄과 전체의 점을 기록마다
+  한 번만 풀어 함께 만들고 푼 기록은 바로 버린다. 폴더 3만 개짜리 기록 79개(1년치)에 2초 안팎이다. 새로 비교하거나 창을 닫으면 기록 하나를
+  읽는 사이에 멈춘다. 줄을 고르는 것만으로는 다시 읽지 않는다.
+- 추이의 값은 표와 뜻이 같다. 어느 날의 점에서 지금까지의 차이는 그날과 비교한 표의 변화와 같고, "(나머지)" 줄은 따로 표시한 폴더를 뺀 크기다.
+- 추이에서 읽지 못한 폴더는 이렇게 다룬다(`FolderSizeTrend`).
+  - 그날 읽지 못한 폴더와 그 안의 폴더는 그날의 점이 없다.
+  - 그 상위 폴더는 표처럼 "그사이 변하지 않았다"고 보고 지금 크기로 채운다. 시동 디스크에는 늘 읽지 못하는 폴더가 있어서, 하나라도 있는
+    날을 모두 빼면 전체의 점이 남지 않는다.
+  - 다만 그 뒤 처음 읽힌 크기가 지금과 20MB 넘게 다르면 채운 값이 없던 오르내림을 만들므로 그날의 점을 뺀다.
+- 추이의 세로축은 큰 폴더의 1% 변화도 보이게 0에서 시작하지 않을 수 있다. 대신 눈금마다 값을 적고, 축의 폭을 크기의 2% 아래로 줄이지 않아
+  거의 그대로인 폴더는 평평하게 보인다. 가로 자리는 날짜에 비례한다(한 달은 날마다, 그 앞은 한 주에 하나).
