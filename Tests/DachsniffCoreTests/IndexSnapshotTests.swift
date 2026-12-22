@@ -117,6 +117,19 @@ import Foundation
         #expect(throws: IndexSnapshotError.checksumMismatch) { try IndexSnapshot.load(from: self.file) }
     }
 
+    /// 해시를 맞춰 보기 전에 읽는 개수와 길이가 깨져도 앱이 죽지 않고 거부한다.
+    @Test func rejectsAFlippedBitAnywhereWithoutCrashing() throws {
+        try IndexSnapshot.save(sampleIndex(), info: info, to: file)
+        let data = try Data(contentsOf: file)
+
+        for offset in data.indices {
+            var damaged = data
+            damaged[offset] ^= 0x80
+            try damaged.write(to: file)
+            #expect(throws: IndexSnapshotError.self, "offset \(offset)") { try IndexSnapshot.load(from: self.file) }
+        }
+    }
+
     @Test func rejectsTruncatedFile() throws {
         try IndexSnapshot.save(sampleIndex(), info: info, to: file)
         let data = try Data(contentsOf: file)

@@ -1,18 +1,36 @@
 import Foundation
 
-// MARK: - 지난번에 열리지 않던 폴더
+// MARK: - 열리지 않던 폴더
 
 extension QuickSearchEngine {
-    /// 곧 저장한다. 늦게 열린 폴더 수백 개(동의 하나로 한꺼번에 풀린 컨테이너 등)가 잇달아 끝나도
-    /// 수백 MB 스냅샷을 한 번만 쓰도록 `delay`초 모은다. 작업 큐에서 부른다.
-    func scheduleSave(after delay: TimeInterval = 5) {
-        guard !isStopping, !saveScheduled else { return }
-        saveScheduled = true
-        workQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self else { return }
-            self.saveScheduled = false
-            if !self.isStopping, self.index.changeCount != self.savedChangeCount { self.saveNow() }
+    /// 열기를 기다리던 폴더의 읽기가 끝났다(허용됐거나 거부됐다). 상태를 고친다.
+    func lateDirectoryFinished(_ late: IndexBuilder.LateDirectory) {
+        workQueue.async { [self] in
+            catchUpSkipped(under: late.path)
+            updateStatus {
+                $0.setBlocked(blocked.all)
+                if late.denied {
+                    $0.permissionDeniedCount += 1
+                    if $0.deniedPaths.count < IndexBuilder.deniedPathLimit { $0.deniedPaths.append(late.path) }
+                }
+            }
         }
+    }
+
+    /// 갱신 중 멈췄던 경로가 열렸다. 그 폴더를 다시 읽는다.
+    func rescanUnblocked(_ path: String) {
+        guard let updater, !isStopping else { return }
+        updater.skippedDirectories.remove(path)
+        var outcome = IndexUpdater.Outcome()
+        updater.rescan(path, outcome: &outcome)
+        updateStatus { $0.setBlocked(blocked.all) }
+    }
+
+    /// 빌더가 `path`를 늦게 채우는 동안 그 아래에서 바뀐 것은 갱신기가 건너뛰었다. 그런 것이 있었으면 폴더를 다시 읽어 맞춘다.
+    /// 작업 큐에서 부른다.
+    func catchUpSkipped(under path: String) {
+        guard updater?.skippedDirectories.contains(path) == true else { return }
+        rescanUnblocked(path)
     }
 
     /// 스냅샷에서 시작했을 때, 그 색인 때 열리지 않던 폴더(동의 대기 등)를 백그라운드에서 다시 읽어 본다.
@@ -36,10 +54,7 @@ extension QuickSearchEngine {
             let report = builder.indexContents(of: work, onProgress: nil)
             guard let self, !report.cancelled else { return }
             self.setRetryBuilder(nil)
-            self.workQueue.async {
-                self.updateStatus { $0.setBlocked(self.blocked.all) }
-                if report.progress.entries > 0 { self.scheduleSave() }
-            }
+            self.workQueue.async { self.updateStatus { $0.setBlocked(self.blocked.all) } }
         }
     }
 }

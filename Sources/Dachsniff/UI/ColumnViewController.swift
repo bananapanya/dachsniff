@@ -39,7 +39,6 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
     /// 사용자가 선택으로 가장 깊은 폴더를 바꿨을 때. 칸의 현재 폴더·이력을 맞추는 용도.
     var onColumnPathChange: ((URL) -> Void)?
     var onBeforeColumnChange: (() -> Void)?
-    /// 컬럼을 읽지 못했을 때(상태 표시용).
     /// 컬럼 하나를 읽었을 때(그 컬럼의 폴더).
     var onColumnLoad: ((URL) -> Void)?
     /// 컬럼 테이블을 새로 만들었을 때(끌어 놓기 형식 등록, 이름 바꾸기 준비 등).
@@ -173,9 +172,11 @@ final class ColumnViewController: NSViewController, ColumnNavigatingView {
 
     // MARK: - FileBrowsingView
 
-    /// 가장 깊은 폴더 컬럼의 항목. 사용자가 그 오른쪽을 고른 상태에서도 선택이 깊은 쪽부터 보인다.
+    /// 명령의 대상이 되는 컬럼: 키 입력을 받는 컬럼. 거기서 고른 것이 없으면 고른 것이 있는 가장 깊은 컬럼.
+    /// 필터가 떠 있으면 필터가 걸린 마지막 컬럼이다.
     private var selectedColumn: BrowserColumn? {
         if let last = columns.last, activeIndex == columns.count - 1 || last.filterBar != nil { return last }
+        if columns.indices.contains(activeIndex), columns[activeIndex].tableView.numberOfSelectedRows > 0 { return columns[activeIndex] }
         return columns.last { $0.tableView.numberOfSelectedRows > 0 }
     }
 

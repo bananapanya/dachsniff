@@ -108,6 +108,10 @@ final class PaneAreaViewController: NSViewController {
             topRightBar = bar
             bar?.updateBadge = updateBadge
         }
+        for (index, pane) in panes.enumerated() {
+            let name = panes.count == 1 ? "탭" : "패널 \(index + 1)의 탭" + (pane.id == layout.activePaneID ? ", 사용 중" : "")
+            paneControllers[pane.id]?.tabBar.setAccessibilityLabel(name)
+        }
         discardUnused(paneIDs: Set(panes.map(\.id)), splitIDs: Self.splitIDs(in: layout.root), tabIDs: tabIDs)
     }
 

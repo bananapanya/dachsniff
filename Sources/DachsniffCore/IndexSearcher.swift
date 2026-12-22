@@ -79,7 +79,8 @@ enum IndexSearcher {
         let keepCount = limit > Int.max - offset ? Int.max : offset + limit
         let (total, keys) = try store.withScanView { view -> (Int, [RankKey]) in
             let chunkCount = (view.count + chunkSize - 1) / chunkSize
-            var results = [ChunkResult](repeating: ChunkResult(top: TopKeys(capacity: keepCount)), count: chunkCount)
+            let top = TopKeys(capacity: keepCount, tieBreak: nameTieBreak(compiled.sort, view))
+            var results = [ChunkResult](repeating: ChunkResult(top: top), count: chunkCount)
             termBytes.withUnsafeBufferPointer { terms in
                 let scanner = ChunkScanner(
                     view: view, query: compiled, terms: terms.baseAddress!, termRanges: termRanges,
@@ -96,7 +97,7 @@ enum IndexSearcher {
             if results.contains(where: \.cancelled) || cancellation?.isCancelled == true {
                 throw SearchError.cancelled
             }
-            let merged = results.flatMap(\.top.keys).sorted()
+            let merged = results.flatMap(\.top.keys).sorted(by: top.precedes)
             return (results.reduce(0) { $0 + $1.count }, merged)
         }
 
@@ -104,6 +105,21 @@ enum IndexSearcher {
         let hits = pageKeys.map { makeHit($0, store: store, compiled: compiled) }
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1e9
         return SearchPage(totalCount: total, offset: offset, hits: hits, elapsed: elapsed)
+    }
+
+    /// 이름순에서 정렬 키에 든 앞 16바이트가 같은 두 이름은 그 뒤를 비교한다.
+    private static func nameTieBreak(_ sort: SearchQuery.Sort, _ view: IndexScanView) -> ((UInt32, UInt32) -> Int32)? {
+        guard case .name(let ascending) = sort else { return nil }
+        let keyed = 16
+        return { left, right in
+            let leftLength = Int(view.foldLength[Int(left)]), rightLength = Int(view.foldLength[Int(right)])
+            let common = min(leftLength, rightLength) - keyed
+            var order = common <= 0 ? 0 : memcmp(
+                view.bytes + Int(view.foldOffset[Int(left)]) + keyed, view.bytes + Int(view.foldOffset[Int(right)]) + keyed, common
+            )
+            if order == 0 { order = Int32(leftLength - rightLength) }
+            return ascending ? order : -order
+        }
     }
 
     private static func makeHit(_ key: RankKey, store: IndexStore, compiled: CompiledQuery) -> SearchHit {

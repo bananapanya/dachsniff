@@ -38,12 +38,23 @@ extension WorkspaceCoordinator {
         }
     }
 
-    func observeUnmounts() {
-        unmountObservation = NotificationObservation(
-            name: NSWorkspace.didUnmountNotification, object: nil, center: NSWorkspace.shared.notificationCenter,
-            receiving: { [weak self] note in
-                guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
-                self?.volumeDidUnmount(volume)
-            })
+    /// 볼륨이 붙으면 그 볼륨 안을 보던 탭을 다시 읽는다. 디스크보다 앱이 먼저 켜졌으면 복원한 탭이 읽지 못한 채 남아 있다.
+    func volumeDidMount(_ volume: URL) {
+        for controller in controllers { controller.reloadTabs(in: volume) }
+    }
+
+    func observeVolumes() {
+        let events: [(Notification.Name, (WorkspaceCoordinator) -> (URL) -> Void)] = [
+            (NSWorkspace.didMountNotification, WorkspaceCoordinator.volumeDidMount),
+            (NSWorkspace.didUnmountNotification, WorkspaceCoordinator.volumeDidUnmount),
+        ]
+        volumeObservations = events.map { name, action in
+            NotificationObservation(
+                name: name, object: nil, center: NSWorkspace.shared.notificationCenter,
+                receiving: { [weak self] note in
+                    guard let self, let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+                    action(self)(volume)
+                })
+        }
     }
 }

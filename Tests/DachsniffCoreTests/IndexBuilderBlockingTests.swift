@@ -116,7 +116,7 @@ final class LateRecorder: @unchecked Sendable {
         #expect(index.lookup(path: tree.fullPath("docs/a.txt")) != nil)
         #expect(index.lookup(path: tree.fullPath("protected")) != nil)
         #expect(index.lookup(path: tree.fullPath("protected/top.txt")) == nil)
-        #expect(builder.blockedDirectories.covers(tree.fullPath("protected/inner")))
+        #expect(builder.blockedDirectories.covering(tree.fullPath("protected/inner")) == [tree.fullPath("protected")])
 
         lister.release()
 
@@ -203,11 +203,11 @@ final class LateRecorder: @unchecked Sendable {
         updater.apply([FileEvent(path: tree.fullPath("protected"), flags: .mustScanSubDirs, id: 1)])
 
         #expect(Date().timeIntervalSince(started) < 2)
-        #expect(updater.blockedDirectories.covers(tree.fullPath("protected/x")))
+        #expect(updater.blockedDirectories.covering(tree.fullPath("protected/x")) == [tree.fullPath("protected")])
         #expect(index.lookup(path: tree.fullPath("protected/top.txt")) != nil)
         lister.release()
         #expect(await eventually { unblocked.get() == [self.tree.fullPath("protected")] })
-        #expect(!updater.blockedDirectories.covers(tree.fullPath("protected")))
+        #expect(updater.blockedDirectories.isEmpty)
         var outcome = IndexUpdater.Outcome()
         updater.rescan(tree.fullPath("protected"), outcome: &outcome)
         #expect(index.lookup(path: tree.fullPath("protected/added-later.txt")) != nil)

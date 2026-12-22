@@ -71,7 +71,9 @@ final class SearchSettingsBinding: SearchSettingsControlling {
         set { index.indexesNetworkVolumes = newValue }
     }
 
-    func addExcludedFolder(_ folder: URL) -> Bool { index.addExcludedFolder(folder) }
+    func addExcludedFolders(_ folders: [URL], completion: @escaping () -> Void) {
+        index.addExcludedFolders(folders, completion: completion)
+    }
     func removeExcludedFolder(_ folder: URL) { index.removeExcludedFolder(folder) }
     func rebuildIndex() { index.rebuild() }
 }

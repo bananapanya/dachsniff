@@ -111,10 +111,8 @@ extension BrowserViewController {
         case #selector(duplicateSelectedItems(_:)), #selector(makeAliasOfSelectedItems(_:)),
              #selector(moveSelectedItemsToTrash(_:)), #selector(cut(_:)), #selector(copy(_:)):
             return available && activeView.actionItemCount > 0
-        case #selector(paste(_:)):
-            return hasFolder && fileOperations?.pasteboard.pendingTransfer(forceMove: false) != nil
-        case #selector(moveCopiedItemsHere(_:)):
-            return hasFolder && fileOperations?.pasteboard.pendingTransfer(forceMove: true) != nil
+        case #selector(paste(_:)), #selector(moveCopiedItemsHere(_:)):
+            return hasFolder && fileOperations?.pasteboard.canPaste == true
         case #selector(undo(_:)):
             menuItem.title = fileOperations?.undoMenuTitle ?? "실행 취소"
             return fileOperations?.canUndo ?? false

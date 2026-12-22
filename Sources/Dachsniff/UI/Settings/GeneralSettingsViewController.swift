@@ -21,6 +21,7 @@ final class GeneralSettingsViewController: NSViewController {
     private let updateButton = NSButton(title: "지금 확인", target: nil, action: nil)
     private let setupButton = NSButton(title: "초기 설정…", target: nil, action: nil)
     private let otherAppTag = -1
+    private var activeObserver: NSObjectProtocol?
 
     init(terminal: TerminalSettingsControlling, launchAtLogin: LaunchAtLoginControlling, defaultViewer: DefaultViewerControlling,
          updates: UpdateControlling? = nil, showSetupAssistant: (() -> Void)? = nil) {
@@ -89,12 +90,21 @@ final class GeneralSettingsViewController: NSViewController {
     override func viewWillAppear() {
         super.viewWillAppear()
         updates?.onChange = { [weak self] in self?.refreshUpdates() }
+        // 시스템 설정에서 로그인 항목을 허용하고 돌아왔을 때 바로 반영한다.
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.refreshLogin()
+            self?.refreshViewer()
+        }
         refresh()
     }
 
     override func viewDidDisappear() {
         super.viewDidDisappear()
         updates?.onChange = nil
+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+        activeObserver = nil
     }
 
     // MARK: - 표시

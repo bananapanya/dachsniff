@@ -1,7 +1,7 @@
 import AppKit
 import DachsniffCore
 
-// MARK: - 컬럼 줄 관리, 선택에 따른 갱신, 키보드, 너비 조절
+// MARK: - 컬럼 줄 관리, 선택에 따른 갱신, 키보드
 
 extension ColumnViewController {
     /// 계획대로 컬럼을 맞춘다. 앞 컬럼마다 다음 컬럼의 폴더를 선택해 둔다(알리지 않는다).
@@ -69,7 +69,7 @@ extension ColumnViewController {
         }
         column.onFocus = { [weak self] column in
             guard let self, let index = self.columns.firstIndex(where: { $0 === column }) else { return }
-            self.activeIndex = index
+            self.activate(index)
         }
         column.onLoad = { [weak self] column, selectionChanged in
             guard let self, self.columns.contains(where: { $0 === column }) else { return }
@@ -82,6 +82,7 @@ extension ColumnViewController {
             if selectionChanged {
                 self.columnSelectionDidChange(column)
             } else if column === self.columns.last {
+                self.refreshPreviewedItem()
                 self.onSelectionChange?()
             }
         }
@@ -102,6 +103,14 @@ extension ColumnViewController {
     }
 
     // MARK: - 선택
+
+    /// 키 입력을 받는 컬럼을 바꾼다. 명령의 대상도 그 컬럼에서 고른 것으로 바뀌므로 알린다.
+    private func activate(_ index: Int) {
+        guard activeIndex != index else { return }
+        activeIndex = index
+        previewService.refresh()
+        onSelectionChange?()
+    }
 
     /// 사용자가 컬럼 하나의 선택을 바꿨을 때: 그 오른쪽을 다시 만든다.
     func columnSelectionDidChange(_ column: BrowserColumn) {
@@ -139,6 +148,12 @@ extension ColumnViewController {
         layoutColumns()
     }
 
+    /// 미리보기 컬럼의 파일이 그 자리에서 바뀌었으면 새 내용으로 고친다.
+    private func refreshPreviewedItem() {
+        guard let previewColumn, let item = columns.last?.selectedItems.first, item != previewColumn.item else { return }
+        if item.url == previewColumn.item.url { previewColumn.update(item) } else { refreshFollowers() }
+    }
+
     func applySort() {
         columns.forEach { $0.sort = (sortKey, sortAscending) }
     }
@@ -159,10 +174,7 @@ extension ColumnViewController {
         }
     }
 
-    var isFocusInside: Bool {
-        guard let responder = view.window?.firstResponder as? NSView else { return false }
-        return responder.isDescendant(of: view)
-    }
+    var isFocusInside: Bool { view.containsFirstResponder }
 
     // MARK: - 키보드
 
@@ -185,7 +197,7 @@ extension ColumnViewController {
     private func moveLeft(from index: Int) {
         guard index > 0 else { return }
         columns[index].deselectAll(notify: true)
-        activeIndex = index - 1
+        activate(index - 1)
         view.window?.makeFirstResponder(columns[index - 1].tableView)
         reveal(columns[index - 1].view.frame)
     }
@@ -199,7 +211,7 @@ extension ColumnViewController {
         }
         guard columns.indices.contains(index + 1) else { return }
         let next = columns[index + 1]
-        activeIndex = index + 1
+        activate(index + 1)
         view.window?.makeFirstResponder(next.tableView)
         next.selectFirstIfEmpty()
         reveal(next.view.frame)
@@ -211,81 +223,5 @@ extension ColumnViewController {
         guard upDownKeyCodes.contains(event.keyCode), columns.indices.contains(activeIndex) else { return false }
         columns[activeIndex].tableView.keyDown(with: event)
         return true
-    }
-
-    // MARK: - 배치와 너비
-
-    func layoutColumns() {
-        let clip = scrollView.contentView.bounds
-        var x: CGFloat = 0
-        for column in columns {
-            column.view.frame = NSRect(x: x, y: 0, width: column.width, height: clip.height)
-            x += column.width
-        }
-        if let previewColumn {
-            previewColumn.frame = NSRect(x: x, y: 0, width: ColumnPreviewView.defaultWidth, height: clip.height)
-            x += ColumnPreviewView.defaultWidth
-        }
-        strip.frame = NSRect(x: 0, y: 0, width: max(x, clip.width), height: clip.height)
-    }
-
-    /// 맨 오른쪽(미리보기 또는 마지막 컬럼)이 보이게 가로로 스크롤한다.
-    func revealLastColumn() {
-        guard let frame = previewColumn?.frame ?? columns.last?.view.frame else { return }
-        reveal(frame)
-    }
-
-    private func reveal(_ frame: NSRect) {
-        strip.scrollToVisible(frame)
-    }
-
-    private func resize(index: Int, from startWidths: [CGFloat], by delta: CGFloat, allColumns: Bool) {
-        if allColumns {
-            for (offset, column) in columns.enumerated() where startWidths.indices.contains(offset) {
-                column.width = Self.clampedWidth(startWidths[offset] + delta)
-                column.autoSizesWidth = false
-            }
-            defaultColumnWidth = Self.clampedWidth(startWidths[index] + delta)
-        } else {
-            columns[index].width = Self.clampedWidth(startWidths[index] + delta)
-            columns[index].autoSizesWidth = false
-        }
-        layoutColumns()
-    }
-
-    /// 가장 긴 이름이 잘리지 않는 너비로 맞춘다.
-    private func fitWidth(of column: BrowserColumn) {
-        column.autoSizesWidth = false
-        column.width = Self.clampedWidth(neededWidth(of: column, sampleLimit: .max))
-        layoutColumns()
-    }
-
-    /// 처음 읽은 컬럼의 너비를 내용에 맞춘다(`ColumnAutoWidth`). 기본 너비보다 좁히지는 않는다.
-    private func autoSize(_ column: BrowserColumn) {
-        guard column.loadError == nil, !column.items.isEmpty else { return }
-        let others = columns.lazy.filter { $0 !== column }.map(\.width).reduce(0, +)
-        let preview = previewColumn == nil ? 0 : ColumnPreviewView.defaultWidth
-        let room = scrollView.contentView.bounds.width - others - preview
-        let width = ColumnAutoWidth.width(needed: neededWidth(of: column, sampleLimit: 5000),
-                                          base: defaultColumnWidth, room: room,
-                                          minimumWidth: Self.minColumnWidth, maximumWidth: Self.maxColumnWidth)
-        guard abs(width - column.width) > 0.5 else { return }
-        column.width = width
-        layoutColumns()
-        if column === columns.last { revealLastColumn() }
-    }
-
-    /// 가장 긴 이름(앞에서 `sampleLimit`개까지)이 잘리지 않는 컬럼 너비.
-    private func neededWidth(of column: BrowserColumn, sampleLimit: Int) -> CGFloat {
-        let attributes: [NSAttributedString.Key: Any] = [.font: column.font]
-        let widest = ColumnAutoWidth.widestCandidates(column.items.prefix(sampleLimit).map(\.name)).lazy
-            .map { ($0 as NSString).size(withAttributes: attributes).width }.max() ?? 0
-        // 테이블 inset 스타일의 좌우 여백, 세로 스크롤 막대, 손잡이 자리.
-        let extra = ColumnCellView.chromeWidth + 20 + NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay)
-        return ceil(widest) + extra + ColumnResizeHandle.width
-    }
-
-    static func clampedWidth(_ width: CGFloat) -> CGFloat {
-        min(max(width, minColumnWidth), maxColumnWidth)
     }
 }

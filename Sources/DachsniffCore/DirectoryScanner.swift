@@ -118,6 +118,22 @@ enum DirectoryScanner {
         }
     }
 
+    /// 디스크에 저장된 이름 그대로. 읽을 수 없으면 nil.
+    static func storedName(of path: String) -> String? {
+        var request = attrlist()
+        request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        request.commonattr = attrgroup_t(ATTR_CMN_NAME)
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        guard getattrlist(path, &request, &buffer, buffer.count, UInt32(FSOPT_NOFOLLOW)) == 0 else { return nil }
+        return buffer.withUnsafeBytes { raw in
+            // 전체 길이(4바이트) 다음에 이름의 위치와 길이(끝의 0 포함)가 온다.
+            let reference = raw.loadUnaligned(fromByteOffset: 4, as: attrreference_t.self)
+            let start = 4 + Int(reference.attr_dataoffset), count = Int(reference.attr_length) - 1
+            guard count > 0, start + count <= raw.count else { return nil }
+            return String(decoding: raw[start..<start + count], as: UTF8.self)
+        }
+    }
+
     /// 항목 하나의 속성을 `lstat`으로 읽는다. 없으면 nil. 할당 크기는 `st_blocks`(512바이트 단위)로 센다.
     static func attributes(of path: String) -> DiskAttributes? {
         var info = stat()

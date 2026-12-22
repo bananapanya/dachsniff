@@ -54,6 +54,26 @@ extension BrowsingUITests {
         #expect(browser.activeView.selectedItems.map(\.name) == finished.suffix(1))
     }
 
+    /// 다음 폴더를 읽는 동안에는 앞 폴더의 목록과 선택이 남아 있다. 그 선택은 사용자가 새로 고른 것이 아니다.
+    @Test func selectionLeftInThePreviousListingDoesNotCount() async throws {
+        let folder = try temporaryFolder(["a.txt"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sub = folder.appendingPathComponent("sub", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        try Data().write(to: sub.appendingPathComponent("inner.txt"))
+        let (browser, window) = await browser(sub)
+        defer { window.close() }
+        let list = try #require(browser.activeView as? FileListViewController)
+        list.select([sub.appendingPathComponent("inner.txt")])
+
+        browser.goUp(nil)
+        // 앞 폴더에서 펼치던 하위 폴더를 이제 다 읽었다.
+        list.onTreeChange?()
+
+        await wait { browser.hasCurrentListing && browser.pendingSelection == nil }
+        #expect(list.selectedItems.map(\.name) == ["sub"])
+    }
+
     @Test func failedRenameShowsOriginalName() async throws {
         let folder = try temporaryFolder(["a.txt", "c.txt"])
         defer { try? FileManager.default.removeItem(at: folder) }

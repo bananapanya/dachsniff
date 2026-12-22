@@ -6,6 +6,14 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         case permissionDenied
         case readOnlyVolume
         case diskFull
+        /// 볼륨이 받는 파일 크기 한도를 넘는다(FAT32는 4GB).
+        case fileTooLarge
+        /// 본 항목과 함께 옮기거나 담을 수 없는 `._이름` 항목(몇 개인지)을 원본에 남겼다. `url`은 그 첫 항목이다.
+        case attributeFilesLeftOut(Int)
+        /// 원본을 지우면 macOS가 옆의 `._이름` 파일까지 지우는데, 사본에 담기지 않는 내용이라 옮기지 않았다.
+        case wouldDeleteCompanion
+        /// 휴지통이 없는 위치다(네트워크 볼륨 등).
+        case trashUnavailable
         case notFound
         case itemChanged
         /// 대상 이름이 이미 있다(되돌리기 중 원래 자리가 차 있는 경우 등).
@@ -46,6 +54,13 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         case .permissionDenied: return "“\(name)” 항목에 접근할 권한이 없습니다."
         case .readOnlyVolume: return "볼륨이 읽기 전용이라 “\(name)” 항목을 변경할 수 없습니다."
         case .diskFull: return "디스크 공간이 부족하여 “\(name)” 항목을 처리할 수 없습니다."
+        case .fileTooLarge: return "“\(name)” 파일이 너무 커서 이 디스크에 저장할 수 없습니다. FAT32로 포맷한 디스크에는 4GB보다 작은 파일만 저장할 수 있습니다."
+        case .attributeFilesLeftOut(let count):
+            let items = count > 1 ? "“\(name)” 외 \(count - 1)개 항목은" : "“\(name)” 항목은"
+            return "\(items) 함께 옮기거나 복사할 수 없어 원래 위치에 그대로 두었습니다. USB 메모리에 흔한 형식(exFAT, FAT32)에서는 macOS가 “._”로 시작하는 이름에 태그 같은 정보를 저장합니다."
+        case .wouldDeleteCompanion:
+            return "“\(name)” 항목을 옮기면 옆에 있는 “._\(name)” 파일이 지워지므로 옮기지 않았습니다. 대신 복사할 수 있습니다."
+        case .trashUnavailable: return "“\(name)” 항목이 있는 위치에서는 휴지통을 사용할 수 없습니다."
         case .itemChanged: return "“\(name)” 항목이 변경되어 작업을 중단했습니다."
         case .notFound: return "“\(name)” 항목을 찾을 수 없습니다."
         case .alreadyExists: return "“\(name)” 이름의 항목이 이미 있습니다."
@@ -79,6 +94,7 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
             case NSFileWriteOutOfSpaceError: return .diskFull
             case NSFileNoSuchFileError, NSFileReadNoSuchFileError: return .notFound
             case NSFileWriteFileExistsError: return .alreadyExists
+            case NSFeatureUnsupportedError: return .trashUnavailable
             default: break
             }
         }
@@ -93,6 +109,7 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         case EACCES, EPERM: return .permissionDenied
         case EROFS: return .readOnlyVolume
         case ENOSPC, EDQUOT: return .diskFull
+        case EFBIG: return .fileTooLarge
         case ENOENT: return .notFound
         case EEXIST, ENOTEMPTY: return .alreadyExists
         default: return .other

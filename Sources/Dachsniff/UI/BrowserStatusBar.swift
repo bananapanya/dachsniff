@@ -16,9 +16,8 @@ final class BrowserStatusBar: NSView {
     /// 백그라운드에서 실행한다. 스냅샷에서는 응답이 늦은 볼륨을 흉내 낸다.
     var volumeReader: (URL) -> String = { url in
         let fresh = URL(fileURLWithPath: url.path, isDirectory: true)
-        let values = try? fresh.resourceValues(forKeys: [.volumeLocalizedNameKey, .volumeAvailableCapacityForImportantUsageKey])
-        return BrowserStatusText.volume(
-            name: values?.volumeLocalizedName, availableBytes: values?.volumeAvailableCapacityForImportantUsage)
+        let values = try? fresh.resourceValues(forKeys: URLResourceValues.availableCapacityKeys.union([.volumeLocalizedNameKey]))
+        return BrowserStatusText.volume(name: values?.volumeLocalizedName, availableBytes: values?.availableCapacity)
     }
 
     override init(frame frameRect: NSRect) {

@@ -84,9 +84,22 @@ struct TopKeys {
     /// 가득 차기 전에는 최댓값이다.
     private(set) var worstPrimary: UInt64 = .max
 
-    init(capacity: Int) {
+    /// 정렬 키가 같은 두 항목(ID)의 순서. 키에 이름 앞부분만 드는 이름순에서 나머지를 비교한다. nil이면 ID 순.
+    private let tieBreak: ((UInt32, UInt32) -> Int32)?
+
+    init(capacity: Int, tieBreak: ((UInt32, UInt32) -> Int32)?) {
         self.capacity = capacity
+        self.tieBreak = tieBreak
         keys.reserveCapacity(min(capacity, 4096))
+    }
+
+    @inline(__always)
+    func precedes(_ lhs: RankKey, _ rhs: RankKey) -> Bool {
+        if let tieBreak, lhs.primary == rhs.primary, lhs.secondary == rhs.secondary {
+            let order = tieBreak(lhs.id, rhs.id)
+            if order != 0 { return order < 0 }
+        }
+        return lhs < rhs
     }
 
     @inline(__always)
@@ -95,7 +108,7 @@ struct TopKeys {
         if keys.count < capacity {
             keys.append(key)
             siftUp(keys.count - 1)
-        } else if key < keys[0] {
+        } else if precedes(key, keys[0]) {
             keys[0] = key
             siftDown(0)
         } else {
@@ -108,7 +121,7 @@ struct TopKeys {
         var child = start
         while child > 0 {
             let parent = (child - 1) / 2
-            guard keys[parent] < keys[child] else { return }
+            guard precedes(keys[parent], keys[child]) else { return }
             keys.swapAt(parent, child)
             child = parent
         }
@@ -120,8 +133,8 @@ struct TopKeys {
             let left = parent * 2 + 1
             guard left < keys.count else { return }
             var largest = left
-            if left + 1 < keys.count && keys[largest] < keys[left + 1] { largest = left + 1 }
-            guard keys[parent] < keys[largest] else { return }
+            if left + 1 < keys.count && precedes(keys[largest], keys[left + 1]) { largest = left + 1 }
+            guard precedes(keys[parent], keys[largest]) else { return }
             keys.swapAt(parent, largest)
             parent = largest
         }

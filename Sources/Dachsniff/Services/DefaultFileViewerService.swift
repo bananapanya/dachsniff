@@ -17,8 +17,9 @@ import DachsniffCore
 /// `LSSetDefaultRoleHandlerForContentType`도, 대상이 Finder여도 마찬가지다(2026-12-04 확인). 그때는 `FolderHandlerChangeRefused`를 던져
 /// `NSFileViewer`만 등록한다.
 final class SystemFileViewerPreferences: FileViewerPreferences {
-    private static let fileViewerKey = "NSFileViewer" as CFString
+    static let fileViewerKey = "NSFileViewer" as CFString
 
+    /// 이 프로세스에서만 덮어쓴 값(`ExternalLauncher.keepFinderAsViewer`)이 아니라 전역 값을 읽는다.
     func globalFileViewer() -> String? {
         CFPreferencesCopyValue(Self.fileViewerKey, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? String
     }

@@ -111,6 +111,102 @@ final class ChangeRecorder: @unchecked Sendable {
         withExtendedLifetime(watcher) {}
     }
 
+    /// 폴더를 읽기 시작하면서 만들면, 읽는 사이의 변경이 모두 와야 한다. 등록보다 먼저 지나간 변경은 폴더를 다시 읽으라는 알림으로 온다.
+    @Test func reportsChangesMadeRightAfterItIsCreated() async throws {
+        let recorders = (0..<10).map { _ in ChangeRecorder() }
+        var watchers: [DirectoryWatcher] = []
+        for (index, recorder) in recorders.enumerated() {
+            watchers.append(watch("watched", recorder))
+            try tree.makeFile("watched/now\(index).txt")
+        }
+        for (index, recorder) in recorders.enumerated() {
+            #expect(await eventually {
+                recorder.names.contains("now\(index).txt") || recorder.all.contains(where: \.directoryChanged)
+            }, "\(index)")
+        }
+        withExtendedLifetime(watchers) {}
+    }
+
+    /// 다른 폴더를 보느라 스트림이 돌고 있어도, 새로 연 폴더의 지난 변경은 알리지 않는다.
+    @Test func doesNotReportWhatHappenedBeforeItWasCreated() async throws {
+        let quiet = watch("other", ChangeRecorder())
+        await settle()
+        // 지난 변경에 모두 번호가 매겨질 때까지 따로 지켜본다.
+        let observer = DirectoryWatchCenter(), old = ChangeRecorder()
+        let token = observer.register(path: CanonicalPath.resolve(tree.url("watched").path), since: FileEventStream.currentEventID) { old.record($0) }
+        for number in 0..<20 { try tree.makeFile("watched/old\(number).txt") }
+        #expect(await eventually { old.names.count >= 20 })
+        observer.unregister(token)
+
+        let recorder = ChangeRecorder()
+        let watcher = watch("watched", recorder)
+        await settle()
+        try tree.makeFile("watched/new.txt")
+
+        #expect(await eventually { recorder.names.contains("new.txt") })
+        #expect(recorder.names == ["new.txt"])
+        withExtendedLifetime((quiet, watcher)) {}
+    }
+
+    /// 응답하지 않는 볼륨 때문에 감시 큐가 멈춰도 등록하는 쪽은 기다리지 않는다.
+    @Test func registeringDoesNotWaitForAStuckStream() async throws {
+        let center = DirectoryWatchCenter()
+        let stuck = DispatchSemaphore(value: 0), entered = ChangeRecorder(), recorder = ChangeRecorder()
+        let path = CanonicalPath.resolve(tree.url("watched").path)
+        let first = center.register(path: path, since: FileEventStream.currentEventID) {
+            entered.record($0)
+            if entered.all.count == 1 { stuck.wait() }
+        }
+        try tree.makeFile("watched/one.txt")
+        #expect(await eventually { !entered.all.isEmpty })
+
+        let registered = ChangeRecorder()
+        let other = CanonicalPath.resolve(tree.url("other").path)
+        DispatchQueue.global().async(execute: DispatchWorkItem {
+            _ = center.register(path: other, since: FileEventStream.currentEventID) { recorder.record($0) }
+            registered.record(.init())
+        })
+        let returned = await eventually(timeout: 5) { !registered.all.isEmpty }
+        center.unregister(first)
+        stuck.signal()
+        #expect(returned)
+        try tree.makeFile("other/two.txt")
+        #expect(await eventually { recorder.names.contains("two.txt") })
+    }
+
+    /// 다른 폴더의 감시가 생기고 사라져도 보고 있는 폴더의 변경은 빠지지 않고, 스트림은 쌓이지 않는다.
+    @Test func changesSurviveWhileOtherFoldersComeAndGo() async throws {
+        let center = DirectoryWatchCenter(sourceLimit: 3, overlap: 0.5), recorder = ChangeRecorder()
+        let watched = CanonicalPath.resolve(tree.url("watched").path), other = CanonicalPath.resolve(tree.url("other").path)
+        let token = center.register(path: watched, since: FileEventStream.currentEventID) { recorder.record($0) }
+        var others: [Int] = []
+        for number in 0..<60 {
+            others.append(center.register(path: other + "/\(number)", since: FileEventStream.currentEventID) { _ in })
+            try tree.makeFile("watched/n\(number).txt")
+            try await Task.sleep(nanoseconds: 15_000_000)
+            if others.count > 5 { center.unregister(others.removeFirst()) }
+        }
+        others.forEach(center.unregister)
+        #expect(await eventually { recorder.names.count >= 60 })
+        #expect(await eventually { center.sourceCount <= 3 })
+        center.unregister(token)
+        #expect(await eventually { center.sourceCount == 0 })
+    }
+
+    /// 이미 보는 폴더에 늦게 등록되어도, 만든 뒤의 변경을 모른 채 지나가지 않는다.
+    @Test func lateRegistrationLearnsWhatItMissed() async throws {
+        let center = DirectoryWatchCenter(), first = ChangeRecorder(), second = ChangeRecorder()
+        let watched = CanonicalPath.resolve(tree.url("watched").path)
+        _ = center.register(path: watched, since: FileEventStream.currentEventID) { first.record($0) }
+        await settle()
+        let created = FileEventStream.currentEventID
+        try tree.makeFile("watched/missed.txt")
+        #expect(await eventually { first.names.contains("missed.txt") })
+        _ = center.register(path: watched, since: created) { second.record($0) }
+        #expect(await eventually { second.all.contains(where: \.directoryChanged) })
+        #expect(center.sourceCount == 1)
+    }
+
     @Test func manyWatchersShareAndStopAfterCancel() async throws {
         let first = ChangeRecorder()
         let second = ChangeRecorder()

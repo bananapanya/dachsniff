@@ -39,7 +39,10 @@ final class InfoSummaryWindowController: InfoWindowBase {
                 self.reload()
             }
         }
-        folderSize.onUpdate = { [weak self] totals, finished in self?.showSize(folders: totals, finished: finished) }
+        folderSize.onUpdate = { [weak self] totals, finished in
+            self?.lastFolderTotals = (totals, finished)
+            self?.showLastFolderSize()
+        }
         observers = observeChanges(for: { [urls] in urls }, reload: { [weak self] in self?.reload() })
 
         header.update(icon: Self.icon, name: "항목 \(urls.count)개",
@@ -83,11 +86,19 @@ final class InfoSummaryWindowController: InfoWindowBase {
         lockedBox.state = Self.state(infos.map(\.isLocked))
         hiddenBox.state = Self.state(infos.map(\.isHidden))
 
-        if isFirstLoad { folderSize.start(summary.foldersNeedingSize) }
+        // 폴더 크기는 처음 한 번만 세고, 다시 읽을 때는 그 값에 새로 읽은 파일 크기를 더해 보여준다.
+        if isFirstLoad { folderSize.start(summary.foldersNeedingSize) } else { showLastFolderSize() }
         fitToContent()
     }
 
     private static var icon: NSImage? { NSImage(named: NSImage.multipleDocumentsName) }
+
+    private var lastFolderTotals: (FolderSizeTotals, Bool)?
+
+    private func showLastFolderSize() {
+        guard let (totals, finished) = lastFolderTotals else { return }
+        showSize(folders: totals, finished: finished)
+    }
 
     private func showSize(folders: FolderSizeTotals, finished: Bool) {
         guard let summary else { return }
@@ -125,7 +136,7 @@ final class InfoSummaryWindowController: InfoWindowBase {
 
     private func edit(_ change: @escaping (FileAttributeEditor, URL) throws -> Void) {
         let targets = infos.map(\.url)
-        queue.async { [weak self] in
+        PendingMetadataWrites.run(on: queue) { [weak self] in
             let editor = FileAttributeEditor()
             var changed: [URL] = []
             var errors: [Error] = []

@@ -43,7 +43,7 @@ extension SidebarViewController {
         let operation: NSDragOperation
         if draggedFavoriteIndex(info) != nil {
             operation = .move
-        } else if !droppableFolders(info).isEmpty {
+        } else if hasDroppableFolder(info) {
             operation = info.draggingSourceOperationMask.contains(.link) ? .link : .generic
         } else {
             return []
@@ -72,7 +72,7 @@ extension SidebarViewController {
 
         // 여러 폴더를 놓으면 끌어온 순서대로 이어서 넣는다.
         var position = target
-        for url in droppableFolders(info) {
+        for url in FileDragSupport.fileURLs(info) {
             if favorites.add(url, at: position) {
                 position += 1
             }
@@ -137,12 +137,11 @@ extension SidebarViewController {
         return index
     }
 
-    /// 끌어온 것 중 즐겨찾기에 넣을 수 있는 폴더.
-    private func droppableFolders(_ info: NSDraggingInfo) -> [URL] {
-        let urls = info.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL] ?? []
-        return urls.filter(favorites.canAdd)
+    /// 끌어온 것 중 즐겨찾기에 넣을 수 있는 폴더가 있는지. 마우스가 움직일 때마다 묻는다.
+    private func hasDroppableFolder(_ info: NSDraggingInfo) -> Bool {
+        if let checkedDrag, checkedDrag.sequence == info.draggingSequenceNumber { return checkedDrag.hasFolder }
+        let hasFolder = FileDragSupport.fileURLs(info).contains(where: favorites.canAdd)
+        checkedDrag = (info.draggingSequenceNumber, hasFolder)
+        return hasFolder
     }
 }

@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // "Finder에서 보기" 이벤트는 앱이 그 요청으로 켜질 때도 받도록 일찍 등록한다. 스냅샷 모드는 시스템과 엮이지 않는다.
         if !DebugSnapshot.isActive { router.installSystemHooks() }
+        ExternalLauncher.keepFinderAsViewer()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -117,9 +118,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // 정보 창과 태그 패널은 닫힐 때 입력하던 설명과 태그를 저장한다.
+        TagEditorPresenter.shared.close()
+        InfoWindowPresenter.shared.closeAll()
         coordinator?.saveNow()
         router.uninstallSystemHooks()
         FolderViewSettings.shared.flush()
+        TrashCatalog.flush(timeout: 2)
+        PendingMetadataWrites.wait(timeout: 2)
         // 받아 둔 새 버전을 설치한다(앱 번들을 바꿔 놓는 것뿐이라 바로 끝난다). 스냅샷 모드에서는 받은 것이 없어 아무 일도 하지 않는다.
         router.updates.installBeforeQuit()
         guard let searchIndex, searchIndex.isStarted else { return }
@@ -162,12 +168,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.updates.applicationDidBecomeActive()
     }
 
-    /// Dock의 ↑를 보고 바로 설치 창을 열 수 있게 한다. 왼쪽 클릭은 그대로 탐색 창을 연다.
+    /// 업데이트가 준비되면 Dock의 ↑를 보고 바로 설치 창을 열 수 있게 한다. 왼쪽 클릭은 그대로 탐색 창을 연다.
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
-        guard case .ready = router.updates.state else { return nil }
         let menu = NSMenu()
-        menu.addItem(withTitle: router.updates.menuTitle, action: #selector(checkForUpdates(_:)), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "새 윈도우", action: #selector(newWindowFromDock(_:)), keyEquivalent: "").target = self
+        if case .ready = router.updates.state {
+            menu.addItem(withTitle: router.updates.menuTitle, action: #selector(checkForUpdates(_:)), keyEquivalent: "").target = self
+        }
         return menu
+    }
+
+    /// Dock 메뉴는 앱을 앞으로 가져오지 않는다.
+    @objc private func newWindowFromDock(_ sender: Any?) {
+        NSApp.activate(ignoringOtherApps: true)
+        newWindow(sender)
     }
 
     /// 폴더 열기(Dock 아이콘에 놓기, `open -a Dachsniff 폴더`, 기본 앱으로 지정한 뒤 다른 앱의 폴더 열기).
@@ -182,6 +196,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 새 윈도우(⌘N). 창이 하나도 없을 때도 받을 수 있게 앱 delegate에 둔다.
     @objc func newWindow(_ sender: Any?) {
         coordinator?.openNewWindow()
+    }
+
+    // 다음 세 명령은 탐색 창이 앞에 있으면 그 창이 받는다. 설정·정보 창이 앞에 있거나 창이 없을 때만 여기로 온다.
+
+    /// 새 탭(⌘T). 맨 앞 탐색 창에 열고, 탐색 창이 없으면 새 창을 연다.
+    @objc func newBrowserTab(_ sender: Any?) {
+        guard let coordinator, let controller = coordinator.frontmostController else { return newWindow(sender) }
+        controller.newBrowserTab(sender)
+        coordinator.bringToFront(controller)
+    }
+
+    /// 탭 닫기(⌘W). 앞에 있는 창을 닫는다.
+    @objc func closeBrowserTab(_ sender: Any?) {
+        NSApp.keyWindow?.performClose(sender)
+    }
+
+    /// 닫은 탭 다시 열기(⇧⌘T). 탐색 창이 하나도 없으면 마지막으로 닫은 창을 다시 연다.
+    @objc func reopenClosedTab(_ sender: Any?) {
+        router.reopen()
     }
 
     /// 작업 진행 상황 창을 연다.
@@ -235,6 +268,13 @@ extension AppDelegate: NSMenuItemValidation {
         switch menuItem.action {
         case #selector(toggleQuickSearch(_:)):
             return quickSearch != nil
+        case #selector(newBrowserTab(_:)):
+            // 대화상자가 붙어 있는 창에는 그 뒤로 탭이 열린다.
+            return coordinator?.frontmostController?.window?.attachedSheet == nil
+        case #selector(closeBrowserTab(_:)):
+            return NSApp.keyWindow.map { $0.attachedSheet == nil && $0.styleMask.contains(.closable) } ?? false
+        case #selector(reopenClosedTab(_:)):
+            return coordinator?.controllers.isEmpty ?? false
         case #selector(checkForUpdates(_:)):
             menuItem.title = router.updates.menuTitle
             return true

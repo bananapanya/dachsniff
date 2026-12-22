@@ -3,7 +3,8 @@ import os
 
 /// 폴더 하나의 바로 아래 항목이 바뀌면 알린다. 열린 폴더를 실시간으로 다시 읽는 데 쓴다.
 ///
-/// - 만들고 버리는 비용이 작다. 모든 감시자는 FSEvents 스트림 하나를 나눠 쓴다.
+/// - 만들고 버리는 비용이 작다. 감시자들은 FSEvents 스트림을 나눠 쓴다.
+/// - 만든 순간부터의 변경을 알린다. 실제 감시는 백그라운드에서 이어서 시작하므로 만드는 쪽은 디스크를 기다리지 않는다.
 /// - 짧은 시간에 몰린 변경은 `coalescingInterval` 동안 모아 한 번만 알린다.
 /// - `cancel()` 하거나 해제되면 더 알리지 않는다(전달 큐에서 부른 경우 보장).
 public final class DirectoryWatcher {
@@ -19,58 +20,40 @@ public final class DirectoryWatcher {
             self.directoryChanged = directoryChanged
         }
 
-        mutating func merge(_ other: Change) {
+        public mutating func merge(_ other: Change) {
             changedNames.formUnion(other.changedNames)
             directoryChanged = directoryChanged || other.directoryChanged
         }
     }
 
     public let directory: URL
-    /// FSEvents가 보고하는 형태로 정리한 경로.
-    public let resolvedPath: String
     public let coalescingInterval: TimeInterval
     private let queue: DispatchQueue
     private let onChange: (Change) -> Void
-    private let center: DirectoryWatchCenter
-    private let state = OSAllocatedUnfairLock(initialState: PendingState())
-    private var token: Int?
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
-    private struct PendingState {
+    private struct State {
         var pending: Change?
         var cancelled = false
+        var registration: (center: DirectoryWatchCenter, token: Int)?
     }
 
     /// 바로 감시를 시작한다. `onChange`는 `queue`(기본 메인)에서 불린다.
-    public convenience init(
+    public init(
         directory: URL,
         coalescingInterval: TimeInterval = 0.1,
         queue: DispatchQueue = .main,
         onChange: @escaping (Change) -> Void
     ) {
-        self.init(
-            directory: directory,
-            coalescingInterval: coalescingInterval,
-            queue: queue,
-            center: .shared,
-            onChange: onChange
-        )
-    }
-
-    init(
-        directory: URL,
-        coalescingInterval: TimeInterval,
-        queue: DispatchQueue,
-        center: DirectoryWatchCenter,
-        onChange: @escaping (Change) -> Void
-    ) {
         self.directory = directory
-        resolvedPath = CanonicalPath.resolve(directory.path)
         self.coalescingInterval = coalescingInterval
         self.queue = queue
         self.onChange = onChange
-        self.center = center
-        token = center.register(path: resolvedPath) { [weak self] change in
-            self?.receive(change)
+        let eventID = FileEventStream.currentEventID
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // FSEvents가 보고하는 형태의 경로로 등록한다.
+            let path = CanonicalPath.resolve(directory.path)
+            self?.register(path, since: eventID)
         }
     }
 
@@ -79,14 +62,25 @@ public final class DirectoryWatcher {
     }
 
     public func cancel() {
-        state.withLock {
-            $0.cancelled = true
-            $0.pending = nil
+        let registration = state.withLockUnchecked { state in
+            state.cancelled = true
+            state.pending = nil
+            defer { state.registration = nil }
+            return state.registration
         }
-        if let token {
-            center.unregister(token)
-            self.token = nil
+        if let registration { registration.center.unregister(registration.token) }
+    }
+
+    private func register(_ path: String, since eventID: UInt64) {
+        let center = DirectoryWatchCenter.center(forPath: path)
+        let token = center.register(path: path, since: eventID) { [weak self] change in
+            self?.receive(change)
         }
+        let isCancelled = state.withLockUnchecked { state in
+            if !state.cancelled { state.registration = (center, token) }
+            return state.cancelled
+        }
+        if isCancelled { center.unregister(token) }
     }
 
     // MARK: - 모으기

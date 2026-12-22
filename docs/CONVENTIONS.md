@@ -35,6 +35,9 @@ swift test -Xswiftc -Xfrontend -Xswiftc -load-plugin-library \
   -Xswiftc -Xfrontend -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib
 ```
 
+파일 작업 엔진이나 볼륨 색인을 고치면 `DACHSNIFF_REALVOLUME=1 swift test --filter RealVolume`도 실행한다. 작은 디스크 이미지를 붙여
+USB 디스크에 흔한 형식(ExFAT, FAT32)에서의 파일 작업과 볼륨 색인·꺼내기를 확인하고, 끝나면 떼고 지운다.
+
 임시 트리에서 퀵서치의 색인 후 유휴·변경 처리와 배열 메모리 증가를 측정하려면
 `DACHSNIFF_SESSION_BENCH=1 swift test -c release -Xswiftc -enable-testing --filter SearchSessionPerformanceTests`를 단독 실행한다.
 최초 색인 완료 후 10초 대기하고 50초 동안 파일 1,000개를 추가한다. 메모리는 색인 배열의 용량과 프로세스 최대 RSS를 구분한다.

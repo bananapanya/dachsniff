@@ -106,7 +106,7 @@ final class UpdateService: UpdateControlling {
 
     func applicationDidBecomeActive() {
         guard wakeObserver != nil else { return }
-        if announceOnActivation { showPanel() }
+        if announceOnActivation { showPanel(takingFocus: false) }
         if timer?.isValid == true, schedule.delay(now: Date()) == 0 { checkIfDue() }
     }
 
@@ -188,22 +188,6 @@ final class UpdateService: UpdateControlling {
         }
     }
 
-    private func failureDetail(_ error: Error) -> String {
-        let stage: String
-        switch state {
-        case .downloading(let version): stage = "버전 \(version) 다운로드 실패"
-        case .verifying(let version): stage = "버전 \(version) 검증 실패"
-        default: stage = "새 버전 확인 실패"
-        }
-        let reason: String
-        switch (error as? URLError)?.code {
-        case .notConnectedToInternet: reason = "인터넷에 연결되어 있지 않습니다."
-        case .timedOut: reason = "서버 응답 시간이 초과되었습니다."
-        default: reason = error.localizedDescription
-        }
-        return "\(stage)\n\(reason)"
-    }
-
     private func finish(_ result: State) {
         if problem == nil { schedule.succeeded(at: Date()) }
         state = result
@@ -251,6 +235,13 @@ final class UpdateService: UpdateControlling {
         }
         relaunchesAfterQuit = true
         NSApp.terminate(nil)
+        // 여기로 돌아왔으면 종료되지 않은 것이다. 남겨 두면 나중에 그냥 종료해도 앱이 다시 열린다.
+        relaunchesAfterQuit = false
+        guard let panel, NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { return }
+        let alert = NSAlert()
+        alert.messageText = "Dachsniff를 종료하지 못했습니다"
+        alert.informativeText = "열려 있는 대화상자를 닫은 뒤 다시 시도하세요."
+        alert.beginSheetModal(for: panel.window)
     }
 
     /// 이 프로세스가 끝나기를 기다렸다가 앱을 연다.
@@ -267,18 +258,19 @@ final class UpdateService: UpdateControlling {
     // MARK: - 알림
 
     private func announceWhenActive() {
-        if NSApp.isActive { showPanel() }
+        if NSApp.isActive { showPanel(takingFocus: false) }
         else { announceOnActivation = true }
     }
 
-    private func showPanel() {
+    /// 사용자가 열지 않은 알림은 입력하던 곳의 포커스를 뺏지 않는다.
+    private func showPanel(takingFocus: Bool = true) {
         announceOnActivation = false
         if panel == nil {
             panel = UpdatePanel(onRetry: { [weak self] in self?.checkNow() },
                                 onInstall: { [weak self] in self?.installAndRelaunch() })
         }
         panel?.update(self)
-        panel?.show()
+        panel?.show(takingFocus: takingFocus)
     }
 
     private func refreshPanel() {

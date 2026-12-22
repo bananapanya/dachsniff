@@ -98,6 +98,10 @@ final class ConflictDialogPresenter {
         let stop = alert.addButton(withTitle: "중단")
         stop.keyEquivalent = "\r"
         switch warning {
+        case .deletionWithoutTrash:
+            alert.alertStyle = .critical
+            stop.title = "취소"
+            alert.addButton(withTitle: "영구 삭제").hasDestructiveAction = true
         case .permanentDeletion:
             alert.alertStyle = .critical
             alert.addButton(withTitle: "영구 삭제하고 대치").hasDestructiveAction = true
@@ -106,7 +110,7 @@ final class ConflictDialogPresenter {
             alert.addButton(withTitle: "계속 진행")
         }
         let answer: (NSApplication.ModalResponse) -> Void = { reply($0 == .alertSecondButtonReturn) }
-        if let window = window ?? NSApp.mainWindow, window.isVisible, !window.isMiniaturized {
+        if let window = window ?? NSApp.mainWindow, window.isVisible, !window.isMiniaturized, window.attachedSheet == nil {
             if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
             alert.beginSheetModal(for: window, completionHandler: answer)
         } else {

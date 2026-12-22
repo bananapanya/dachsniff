@@ -80,13 +80,16 @@ extension DebugSystemScenario {
                 let retry = cache.requestThumbnail(for: other, pointSize: 64, scale: 1) { _ in received += 100 }
                 DispatchQueue.main.async {
                     retry?.cancel()
-                    renderer.finish(image)
-                    let cancelled = renderer.cancelled == 1 && received == 1 && cache.pendingCount == 0
-                    let retryable = failed == nil && retry != nil && renderer.renders == 3
-                    CachePressure.shared.observers.notify(true)
-                    let ok = limited && reused && started && retryable && cancelled && cache.cachedBytes == 0
-                    DebugSnapshot.log("  \(ok ? "확인" : "확인 실패") · 썸네일 동시 생성 제한, 축소 재사용, 취소, 실패 재시도, 메모리 회수")
-                    withExtendedLifetime((second, third)) { done() }
+                    // 만들던 썸네일은 다시 거는 칸이 없는지 보고 다음 차례에 취소한다.
+                    DispatchQueue.main.async {
+                        renderer.finish(image)
+                        let cancelled = renderer.cancelled == 1 && received == 1 && cache.pendingCount == 0
+                        let retryable = failed == nil && retry != nil && renderer.renders == 3
+                        CachePressure.shared.observers.notify(true)
+                        let ok = limited && reused && started && retryable && cancelled && cache.cachedBytes == 0
+                        DebugSnapshot.log("  \(ok ? "확인" : "확인 실패") · 썸네일 동시 생성 제한, 축소 재사용, 취소, 실패 재시도, 메모리 회수")
+                        withExtendedLifetime((second, third)) { done() }
+                    }
                 }
             }
         }

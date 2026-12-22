@@ -32,7 +32,7 @@ UI 확인용 스냅샷 모드와 작업 규칙은 [CONVENTIONS.md](CONVENTIONS.m
    `xcrun notarytool store-credentials dachsniff --apple-id <Apple ID> --team-id <팀 ID> --password <앱 암호>`.
    팀 ID는 Developer ID 인증서 이름 끝의 괄호 안 값이다(`security find-identity -v -p codesigning`).
 2. `Resources/Info.plist`의 `CFBundleShortVersionString`·`CFBundleVersion`을 올려 `main`에 커밋하고 푸시한다.
-3. `bash Scripts/release.sh <릴리스 노트 파일>`: 공증 빌드를 만들어 GitHub 릴리스(`bananapanya/dachsniff`)로 올린다.
+3. `bash Scripts/release.sh <릴리스 노트 파일>`: 테스트가 통과하면 공증 빌드를 만들어 GitHub 릴리스(`bananapanya/dachsniff`)로 올린다.
    자동 설치가 켜진 앱은 다음 확인 때 새 버전을 받아 종료 시 설치한다. 사이트의 다운로드 페이지는 몇 분 안에 바뀐다.
 
 릴리스 없이 공증 빌드만 만들려면 `bash Scripts/build-app.sh release --notarize`를 쓴다. 키체인의 Developer ID Application 인증서로 서명(hardened runtime)하고,

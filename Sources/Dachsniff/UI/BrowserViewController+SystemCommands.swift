@@ -131,7 +131,7 @@ extension BrowserViewController {
 extension BrowserViewController {
     /// 폴더를 읽은 뒤 이 항목들을 선택한다(이미 읽었으면 바로). 열기 요청의 "Finder에서 보기"가 쓴다.
     func select(afterLoading urls: [URL]) {
-        pendingSelection = (urls.map(\.standardizedFileURL), false)
+        pendingSelection = (urls.map(\.standardizedFileURL), false, selectionGuard())
         applyPendingSelection()
     }
 }

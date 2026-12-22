@@ -11,6 +11,31 @@ extension IndexStore {
             sizeChanges?.invalidateAll()
             roots.removeAll { $0 == id }
         }
+        freeSubtree(id)
+    }
+
+    /// `parentID`의 자식 여럿을 아래 전체와 함께 지운다. 하나씩 지우면 그때마다 형제 목록을 훑어, 큰 폴더를 비울 때 제곱으로 느려진다.
+    func removeChildren(_ doomed: Set<ID>, of parentID: ID) {
+        guard !doomed.isEmpty else { return }
+        var removedAllocated: Int64 = 0
+        var kept = Self.none
+        var child = firstChild[Int(parentID)]
+        while child != Self.none {
+            let next = nextSibling[Int(child)]
+            if doomed.contains(child) {
+                if kept == Self.none { firstChild[Int(parentID)] = next } else { nextSibling[Int(kept)] = next }
+                if entryFlags(child).contains(.directory) { sizeChanges?.insert(parentID) }
+                removedAllocated += subtreeAllocated[Int(child)]
+                freeSubtree(child)
+            } else {
+                kept = child
+            }
+            child = next
+        }
+        addToAncestors(from: parentID, -removedAllocated)
+    }
+
+    private func freeSubtree(_ id: ID) {
         var stack: [ID] = [id]
         while let current = stack.popLast() {
             var child = firstChild[Int(current)]

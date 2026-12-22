@@ -27,6 +27,16 @@ import Foundation
         #expect(ServerMountMatcher.matches(try address("smb://nas/x"), remountURL: URL(string: "smb://nas.local/x")))
     }
 
+    @Test func sameNameInAnotherDomainIsAnotherServer() throws {
+        let requested = try address("smb://nas.office.com/data")
+        #expect(!ServerMountMatcher.isAlreadyMounted(requested, remountURL: URL(string: "smb://nas.home.arpa/data")))
+        #expect(ServerMountMatcher.isAlreadyMounted(requested, remountURL: URL(string: "smb://nas.office.com/data")))
+        // 도메인을 모르는 이름(짧은 이름, Bonjour)은 같은 서버일 수 있다.
+        for host in ["nas", "nas.local", "NAS._smb._tcp.local"] {
+            #expect(ServerMountMatcher.isAlreadyMounted(requested, remountURL: URL(string: "smb://\(host)/data")), "\(host)")
+        }
+    }
+
     @Test func ipAddressMustBeIdentical() throws {
         let requested = try address("smb://192.168.0.5/x")
         #expect(ServerMountMatcher.matches(requested, remountURL: URL(string: "smb://192.168.0.5/x")))

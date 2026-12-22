@@ -5,7 +5,7 @@ import DachsniffCore
 /// 아이콘·갤러리 보기의 공통 부분: 항목과 구간, 선택, 키보드, 문맥 메뉴, Quick Look, 썸네일 수명, 잘라내기 표시.
 ///
 /// 배치와 칸 모양은 하위 클래스가 정한다(`itemStyle`, `makeSections`, `navigationColumns`, `viewSettingsDidChange`).
-/// 데이터 소스·delegate는 `+DataSource`, 키 입력은 `+Keyboard`, 위치 조회는 `+Geometry`,
+/// 데이터 소스·delegate는 `+DataSource`, 칸 채우기는 `+Cells`, 키 입력은 `+Keyboard`, 위치 조회는 `+Geometry`,
 /// 항목 갱신은 `+Update`, 끌어 놓기는 `+DragDrop`, 그 자리 이름 변경은 `+Rename`에 있다.
 class FileCollectionController: NSViewController, PaneContentView, FileCollectionBrowsing {
     var onOpen: (([FileItem]) -> Void)?
@@ -34,15 +34,19 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
     var sections: [ItemSection] = []
     /// 화살표 이동의 기준(마지막으로 옮겨 가거나 클릭한 항목).
     var cursor: IndexPath?
+    /// ⇧+화살표로 지나온 항목, 시작한 항목부터.
+    var extensionTrail: [ItemKey] = []
     var typeSelectBuffer = TypeSelectBuffer()
 
     /// 받은 항목(정렬 전).
     var allItems: [FileItem] = []
     weak var filterBar: FolderFilterBar?
     var cutPaths: Set<String> = []
-    var indexByPath: [String: IndexPath] = [:]
+    private(set) var indexByKey: [ItemKey: IndexPath] = [:]
     /// 표시 순서대로의 위치. type-select에 쓴다.
-    var displayOrder: [IndexPath] = []
+    private(set) var displayOrder: [IndexPath] = []
+    /// `displayOrder`와 같은 순서.
+    private var itemKeys: [ItemKey] = []
     /// 이름을 고치는 동안 받은 새 목록. 편집이 끝나면 반영한다.
     var deferredShow: (items: [FileItem], keepingState: Bool)?
     /// 이름 편집 입력란(아이콘 보기는 칸 이름 위에 얹는다).
@@ -82,6 +86,8 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
     func selectionDidChange() {}
     /// `show`로 항목을 새로 받은 뒤.
     func itemsDidLoad() {}
+    /// 같은 폴더의 항목이 바뀌었지만 선택은 그대로일 때.
+    func itemsDidUpdate() {}
     /// 장식(태그·iCloud)이 바뀐 뒤(갤러리가 큰 미리보기 아래 장식을 고치는 데 쓴다).
     func decorationsDidChange(_ keys: Set<String>) {}
     /// 그 자리 이름 변경에 쓸 입력란. 기본은 칸 이름 자리에 얹는 입력란(`+Rename`).
@@ -172,6 +178,7 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
             regroupKeepingSelection()
         }
         viewSettingsDidChange(from: old)
+        moveRenameField()
     }
 
     /// 화면 안 조작으로 설정을 바꾼다. `finished`면 `onViewSettingsChange`로 알린다(제스처 끝).
@@ -189,7 +196,28 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
     }
 
     func indexPath(for url: URL) -> IndexPath? {
-        indexByPath[Self.pathKey(url)]
+        indexByKey[ItemKey(url)]
+    }
+
+    /// 구간을 바꾸고 항목마다의 자리를 다시 매긴다.
+    func setSections(_ newSections: [ItemSection]) {
+        var known = KnownItemKeys(items: items, keys: itemKeys)
+        sections = newSections
+        let count = newSections.reduce(0) { $0 + $1.items.count }
+        indexByKey = [:]
+        displayOrder = []
+        itemKeys = []
+        indexByKey.reserveCapacity(count)
+        displayOrder.reserveCapacity(count)
+        itemKeys.reserveCapacity(count)
+        for (sectionIndex, section) in newSections.enumerated() {
+            for (itemIndex, item) in section.items.enumerated() {
+                let path = IndexPath(item: itemIndex, section: sectionIndex), key = known.key(of: item)
+                indexByKey[key] = path
+                displayOrder.append(path)
+                itemKeys.append(key)
+            }
+        }
     }
 
     // MARK: - 선택
@@ -208,50 +236,6 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         onSelectionChange?()
     }
 
-    // MARK: - 칸 구성
-
-    func isDimmed(_ file: FileItem) -> Bool {
-        file.isHidden || cutPaths.contains(Self.pathKey(file.url)) || interactions.isCut(file.url)
-    }
-
-    var backingScale: CGFloat {
-        view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-    }
-
-    /// 칸에 항목을 채운다. 캐시에 있는 이미지(없으면 아이콘)를 바로 넣고, 필요하면 썸네일을 요청한다.
-    func configure(_ cell: FileIconItem, with file: FileItem) {
-        let style = itemStyle, scale = backingScale
-        let (image, isFinal) = thumbnails.image(for: file, pointSize: style.iconSize, scale: scale)
-        cell.configure(file, style: style, image: image, isDimmed: isDimmed(file), isEmphasized: collectionView.isEmphasized)
-        cell.setMenuTarget(collectionView.menuTarget.item?.url == file.url)
-        cell.view.toolTip = showsItemLocations ? file.url.deletingLastPathComponent().path : nil
-        // 이름을 그리지 않는 칸(갤러리의 필름 띠)에는 장식을 붙이지 않는다.
-        cell.setDecoration(style.labelLines > 0 ? interactions.decorations.decoration(for: file.url) : nil)
-        guard !isFinal else {
-            cell.thumbnailRequest = nil
-            return
-        }
-        cell.thumbnailRequest = thumbnails.requestThumbnail(for: file, pointSize: style.iconSize, scale: scale) { [weak cell] image in
-            guard let cell, cell.file?.url == file.url else { return }
-            cell.setImage(image)
-        }
-    }
-
-    /// 보이는 칸을 다시 그린다. `fully`면 크기·이미지까지, 아니면 흐림·강조만.
-    func refreshVisibleItems(fully: Bool) {
-        let emphasized = collectionView.isEmphasized
-        for visible in collectionView.visibleItems() {
-            guard let cell = visible as? FileIconItem, let path = collectionView.indexPath(for: visible),
-                  let file = item(at: path) else { continue }
-            if fully {
-                configure(cell, with: file)
-            } else {
-                cell.setDimmed(isDimmed(file))
-                cell.setEmphasized(emphasized)
-            }
-        }
-    }
-
     // MARK: - 내부
 
     private func bindCollectionView() {
@@ -263,7 +247,7 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
         collectionView.onDoubleClick = { [weak self] path, commandHeld in self?.open(at: path, commandHeld: commandHeld) }
         collectionView.onEmphasisChange = { [weak self] in self?.refreshVisibleItems(fully: false) }
         collectionView.onBackingScaleChange = { [weak self] in self?.refreshVisibleItems(fully: true) }
-        collectionView.itemAtPath = { [weak self] path in self?.item(at: path) }
+        collectionView.itemAtPoint = { [weak self] point in self?.item(at: point) }
         collectionView.onMenuTargetChange = { [weak self] target in self?.showMenuTarget(target) }
     }
 

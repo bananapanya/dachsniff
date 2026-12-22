@@ -133,9 +133,15 @@ final class IconGridLayout: NSCollectionViewLayout {
         return attributes
     }
 
-    /// 끌어 놓기 대상: 놓는 위치의 항목(폴더에 놓기). 빈 곳이면 nil(폴더 자체에 놓기는 통합 단계가 정한다).
+    /// 끌어 놓기 대상: 놓는 위치의 항목(폴더에 놓기). 빈 곳이면 마지막 항목 뒤의 틈(지금 폴더에 놓기)이다.
+    /// nil이면 컬렉션 뷰가 놓기를 아예 받지 않는다. 끼울 자리를 보여 주는 것이 아니므로 틈의 크기는 0이다.
     override func layoutAttributesForDropTarget(at pointInCollectionView: NSPoint) -> NSCollectionViewLayoutAttributes? {
-        guard let indexPath = collectionView?.indexPathForItem(at: pointInCollectionView) else { return nil }
-        return layoutAttributesForItem(at: indexPath)
+        if let indexPath = collectionView?.indexPathForItem(at: pointInCollectionView) {
+            return layoutAttributesForItem(at: indexPath)
+        }
+        let end = IndexPath(item: sections.last?.count ?? 0, section: max(sections.count - 1, 0))
+        let gap = NSCollectionViewLayoutAttributes(forInterItemGapBefore: end)
+        gap.frame = NSRect(origin: pointInCollectionView, size: .zero)
+        return gap
     }
 }

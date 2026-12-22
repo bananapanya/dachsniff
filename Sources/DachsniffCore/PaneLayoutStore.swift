@@ -8,11 +8,10 @@ public struct PaneLayoutStore: Sendable {
         self.fileURL = fileURL
     }
 
-    /// 파일이 없거나, 읽을 수 없거나, 형식이 깨졌으면 nil. 오류를 던지지 않는다.
+    /// 파일이 없거나, 읽을 수 없거나, 형식이 깨졌으면 nil(깨진 파일은 사본을 남긴다, `StateFile`). 오류를 던지지 않는다.
     /// 고칠 수 있는 손상은 디코딩 중에 고친다(`PaneLayout+Codable.swift` 참고).
     public func load() -> WorkspaceState? {
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? JSONDecoder().decode(WorkspaceState.self, from: data)
+        StateFile.load(WorkspaceState.self, from: fileURL)
     }
 
     /// 부모 폴더가 없으면 만들고, 원자적으로 덮어쓴다. 실패하면 파일 시스템 오류를 던진다.

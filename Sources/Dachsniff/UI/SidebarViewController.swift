@@ -13,7 +13,7 @@ import DachsniffCore
 /// browser.onNavigate = { url in sidebar.showCurrent(url) }
 /// ```
 final class SidebarViewController: NSViewController {
-    /// 사용자가 행을 누르거나 키보드로 옮겼을 때. 사라진 즐겨찾기도 그대로 알린다.
+    /// 사용자가 폴더·볼륨 행을 누르거나 키보드로 옮겼을 때. 사라진 즐겨찾기도 그대로 알린다.
     var onSelect: ((URL) -> Void)?
     /// 메뉴의 "새 탭에서 열기".
     var onOpenInNewTab: ((URL) -> Void)?
@@ -25,7 +25,7 @@ final class SidebarViewController: NSViewController {
     let favorites: FavoritesStore
     let volumeMonitor: VolumeMonitor
 
-    let outlineView = NSOutlineView()
+    let outlineView = SidebarOutlineView()
     let favoritesGroup = SidebarItem(group: .favorites)
     var onShortcut: ((BrowserShortcut) -> Void)?
     let smartGroup = SidebarItem(group: .smartFolders)
@@ -44,11 +44,13 @@ final class SidebarViewController: NSViewController {
     /// 창이 알려준 현재 위치. 다시 그릴 때 이 위치의 행을 선택한다.
     private var currentURL: URL?
     /// 코드로 선택을 바꾸는 중에는 `onSelect`를 부르지 않는다.
-    private var isApplyingSelection = false
+    private(set) var isApplyingSelection = false
     private var observations: [Observation] = []
     private var activationToken: NSObjectProtocol?
     /// 이름·아이콘이 읽힐 때마다 다시 그리지 않고 한 번에 모아 그린다.
     private var isDisplayReloadScheduled = false
+    /// 지금 끌고 있는 것에 즐겨찾기로 넣을 폴더가 있는지(`+DragDrop`). 끌기마다 한 번만 확인한다.
+    var checkedDrag: (sequence: Int, hasFolder: Bool)?
 
     init(favorites: FavoritesStore, volumes: VolumeMonitor, tags: TagCenter = .shared, displayCache: FolderDisplayCache = .shared) {
         self.favorites = favorites
@@ -132,6 +134,10 @@ final class SidebarViewController: NSViewController {
         outlineView.delegate = self
         outlineView.target = self
         outlineView.action = #selector(rowClicked(_:))
+        outlineView.onOpenSelection = { [weak self] in
+            guard let self, let item = self.item(atRow: self.outlineView.selectedRow) else { return }
+            self.open(item)
+        }
         outlineView.setAccessibilityLabel("사이드바")
 
         let menu = NSMenu()
@@ -188,11 +194,15 @@ final class SidebarViewController: NSViewController {
 
     // MARK: - 선택
 
-    /// 현재 위치의 행을 선택한다. 즐겨찾기를 볼륨보다 먼저 찾는다.
+    /// 현재 위치의 행을 선택한다. 즐겨찾기를 볼륨보다 먼저 찾는다. 이미 그 위치의 행을 골랐으면 그대로 둔다
+    /// (볼륨을 즐겨찾기에도 넣었을 때, 화살표 키로 볼륨 행에 가면 즐겨찾기로 되돌아가지 않게).
     func applyCurrentSelection() {
         guard isViewLoaded else { return }
         let key = currentURL?.standardizedFileURL.path
-        let match = key.flatMap { key in (favoriteItems + volumeItems).first { $0.pathKey == key } }
+        let selected = item(atRow: outlineView.selectedRow)
+        let match = key.flatMap { key in
+            (([selected].compactMap { $0 }) + favoriteItems + volumeItems).first { $0.pathKey == key }
+        }
         let row = match.map { outlineView.row(forItem: $0) } ?? -1
 
         isApplyingSelection = true
@@ -225,74 +235,5 @@ final class SidebarViewController: NSViewController {
     func item(atRow row: Int) -> SidebarItem? {
         guard row >= 0 else { return nil }
         return outlineView.item(atRow: row) as? SidebarItem
-    }
-}
-
-// MARK: - NSOutlineViewDelegate
-
-extension SidebarViewController: NSOutlineViewDelegate {
-    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
-        guard let item = item as? SidebarItem else { return nil }
-        if item.isGroup {
-            let cell = outlineView.makeView(withIdentifier: SidebarCellFactory.headerIdentifier, owner: self) as? SidebarHeaderCell
-                ?? SidebarCellFactory.makeHeaderCell()
-            cell.heading.stringValue = item.title
-            return cell
-        }
-        let cell = item.ejectableVolume != nil ? dequeueEjectableCell() : dequeueItemCell()
-        cell.textField?.stringValue = item.title
-        cell.showIcon(for: item)
-        cell.alphaValue = item.isMissing ? 0.45 : 1
-        cell.toolTip = item.toolTip
-        return cell
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
-        guard let item = item as? SidebarItem, !item.isGroup else { return nil }
-        return SidebarRowView()
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, isGroupItem item: Any) -> Bool {
-        (item as? SidebarItem)?.isGroup ?? false
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
-        !((item as? SidebarItem)?.isGroup ?? true)
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, shouldShowOutlineCellForItem item: Any) -> Bool {
-        false
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, shouldCollapseItem item: Any) -> Bool {
-        false
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, typeSelectStringFor tableColumn: NSTableColumn?, item: Any) -> String? {
-        guard let item = item as? SidebarItem, !item.isGroup else { return nil }
-        return item.title
-    }
-
-    func outlineViewSelectionDidChange(_ notification: Notification) {
-        guard !isApplyingSelection else { return }
-        // 마우스로 바뀐 선택은 `rowClicked`에서 알린다. 여기서는 키보드 이동만 알린다.
-        if let event = NSApp.currentEvent, Self.mouseEvents.contains(event.type) { return }
-        guard let item = item(atRow: outlineView.selectedRow) else { return }
-        open(item)
-    }
-
-    private static let mouseEvents: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseUp, .leftMouseDragged]
-
-    private func dequeueEjectableCell() -> SidebarEjectableCell {
-        let cell = outlineView.makeView(withIdentifier: SidebarCellFactory.ejectableIdentifier, owner: self) as? SidebarEjectableCell
-            ?? SidebarCellFactory.makeEjectableCell()
-        cell.ejectButton.target = self
-        cell.ejectButton.action = #selector(ejectButtonClicked(_:))
-        return cell
-    }
-
-    private func dequeueItemCell() -> SidebarItemCell {
-        outlineView.makeView(withIdentifier: SidebarCellFactory.itemIdentifier, owner: self) as? SidebarItemCell
-            ?? SidebarCellFactory.makeItemCell()
     }
 }

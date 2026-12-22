@@ -26,7 +26,8 @@ extension BrowserViewController {
         showCurrentDirectory(selecting: fallback, restoring: history.position)
     }
 
-    private var hasCurrentListing: Bool {
+    /// 지금 폴더의 목록이 화면에 있는지(읽는 중이거나 읽지 못했으면 아니다).
+    var hasCurrentListing: Bool {
         if let columns = activeView as? ColumnViewController {
             guard let last = columns.columns.last, last.isLoaded, last.loadError == nil else { return false }
             return ColumnChain.isSame(last.directory, currentURL)
@@ -36,7 +37,12 @@ extension BrowserViewController {
 
     /// 마지막 컬럼까지 읽은 뒤 한 번만 적용한다. 없어진 항목은 다시 생겨도 선택하지 않는다.
     func restorePositionIfReady() {
-        guard let position = pendingPosition, !isShowingSearchResults, hasCurrentListing else { return }
+        guard let pending = pendingPosition, !isShowingSearchResults, hasCurrentListing else { return }
+        guard pending.isWanted() else {
+            pendingPosition = nil
+            return
+        }
+        let position = pending.position
         if pendingSelection == nil, folderFilter == nil, position.mode == .list,
            let list = activeView as? FileListViewController {
             guard !isLoadingFolder, list.restoreTreeIfReady(position.expandedFolders) else { return }

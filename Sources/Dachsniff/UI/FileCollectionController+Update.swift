@@ -4,7 +4,7 @@ import DachsniffCore
 // MARK: - 항목 갱신과 선택
 //
 // 같은 폴더를 다시 읽으면(⌘R, 작업 뒤, 실시간 갱신) 바뀐 것이 없을 때 아무것도 하지 않고, 속성만 바뀌고 순서가 같으면
-// 보이는 칸만 다시 채운다. 항목이 생기거나 사라지면 다시 배치하되 선택(URL로)과 스크롤 위치를 지킨다.
+// 보이는 칸만 다시 채운다. 순서가 바뀌거나 항목이 생기고 사라지면 다시 배치하되 선택(URL로)과 스크롤 위치를 지킨다.
 // 이름을 고치는 중이면 끝날 때까지 미룬다.
 
 extension FileCollectionController {
@@ -32,19 +32,26 @@ extension FileCollectionController {
         }
         let diff = ItemListDiff.between(allItems, items)
         guard !diff.isEmpty else { return }
-        let oldOrder = self.items.map { ItemListDiff.key(for: $0.url) }
         allItems = items
         if !diff.changesMembership {
-            let before = sections.map(\.id)
-            rebuildSections()
-            if sections.map(\.id) == before, self.items.map({ ItemListDiff.key(for: $0.url) }) == oldOrder {
-                // 순서가 그대로면 보이는 칸만 다시 채운다.
+            let updated = makeSections(items)
+            if Self.hasSamePlaces(sections, updated) {
+                sections = updated
                 refreshVisibleItems(fully: true)
                 previewService.refresh()
+                itemsDidUpdate()
                 return
             }
         }
+        // 선택은 자리 번호라서, 옛 `sections`로 URL을 읽은 뒤에 바꿔야 한다.
         reloadKeepingState()
+    }
+
+    /// 모든 항목이 같은 자리에 있는지. 이어 붙인 순서가 같아도 구간을 옮긴 항목이 있으면 자리가 다르다.
+    private static func hasSamePlaces(_ old: [ItemSection], _ new: [ItemSection]) -> Bool {
+        old.elementsEqual(new) { a, b in
+            a.id == b.id && a.items.elementsEqual(b.items) { $0.url == $1.url || ItemKey($0.url) == ItemKey($1.url) }
+        }
     }
 
     /// 보이는 항목만 선택하고 첫 항목이 보이게 한다. 하나라도 선택했으면 true.
@@ -78,19 +85,7 @@ extension FileCollectionController {
     // MARK: - 구간
 
     func rebuildSections() {
-        let displayed = filterBar?.matches ?? allItems
-        sections = filterBar?.orderedSections ?? makeSections(displayed)
-        indexByPath = [:]
-        indexByPath.reserveCapacity(displayed.count)
-        displayOrder = []
-        displayOrder.reserveCapacity(displayed.count)
-        for (sectionIndex, section) in sections.enumerated() {
-            for (itemIndex, item) in section.items.enumerated() {
-                let path = IndexPath(item: itemIndex, section: sectionIndex)
-                indexByPath[Self.pathKey(item.url)] = path
-                displayOrder.append(path)
-            }
-        }
+        setSections(filterBar?.orderedSections ?? makeSections(filterBar?.matches ?? allItems))
     }
 
     func regroupKeepingSelection() {
@@ -120,6 +115,7 @@ extension FileCollectionController {
             selectionChanged()
         } else {
             previewService.refresh()
+            itemsDidUpdate()
         }
     }
 }

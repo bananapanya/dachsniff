@@ -68,13 +68,12 @@ extension FileListViewController {
 
     /// 펼친 폴더를 다시 읽는다. 접었다가 다시 펼쳐도 마지막 요청만 반영한다.
     /// 읽는 중이면 끝난 뒤 한 번 더 읽는다. `restarting`이면 끊고 처음부터 읽는다(⌘R, 숨김 파일 설정).
-    @discardableResult
-    func reloadChild(_ folder: URL, restarting: Bool = false) -> Bool {
+    func reloadChild(_ folder: URL, restarting: Bool = false) {
         let key = ItemListDiff.key(for: folder)
-        guard !showsItemLocations, let url = expandedContents.keys.first(where: { ItemListDiff.key(for: $0) == key }) else { return false }
+        guard !showsItemLocations, let url = expandedContents.keys.first(where: { ItemListDiff.key(for: $0) == key }) else { return }
         if childRequests[url] != nil, !restarting {
             changedWhileLoading.insert(url)
-            return true
+            return
         }
         changedWhileLoading.remove(url)
         let sort = (key: viewSettings.sortKey, ascending: viewSettings.sortAscending)
@@ -115,7 +114,6 @@ extension FileListViewController {
                 }
             }
         }
-        return true
     }
 
     /// 펼친 폴더는 색인에서 크기만 가져온다. 바뀐 폴더가 여럿이어도 한 번만 다시 그린다.

@@ -115,15 +115,18 @@ extension BrowserViewController {
 
     @objc func revealOriginal(_ sender: Any?) {
         guard let link = itemTargets.first else { return }
+        let folder = currentURL
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let target = (try? FileInfoLoader().load(link))?.linkTarget?.resolvingSymlinksInPath()
             let reachable = target.flatMap { try? $0.checkResourceIsReachable() } == true
             DispatchQueue.main.async {
+                // 찾는 사이 다른 폴더로 갔으면 탭을 다시 옮기지 않는다.
+                guard let self, self.currentURL == folder else { return }
                 guard reachable, let target else {
-                    self?.statusLabel.stringValue = "원본을 찾을 수 없습니다."
+                    self.statusLabel.stringValue = "원본을 찾을 수 없습니다."
                     return
                 }
-                self?.reveal([target])
+                self.reveal([target])
             }
         }
     }

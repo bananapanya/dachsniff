@@ -62,7 +62,33 @@ extension TabItemView {
 
     /// 오른쪽 클릭 메뉴(탭 닫기, 새 창으로 옮기기, 분할해 옮기기 등). 내용은 창이 정한다.
     override func menu(for event: NSEvent) -> NSMenu? {
+        contextMenu
+    }
+
+    private var contextMenu: NSMenu? {
         (superview as? TabBarView)?.menuForTab?(tabID)
+    }
+
+    // MARK: - 손쉬운 사용
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let onSelect else { return false }
+        onSelect()
+        return true
+    }
+
+    override func accessibilityPerformShowMenu() -> Bool {
+        guard let menu = contextMenu else { return false }
+        return menu.popUp(positioning: nil, at: NSPoint(x: bounds.minX, y: bounds.maxY), in: self)
+    }
+
+    /// 닫기 단추는 마우스를 올려야 보이므로 따로 알린다.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        [NSAccessibilityCustomAction(name: "탭 닫기") { [weak self] in
+            guard let onClose = self?.onClose else { return false }
+            onClose()
+            return true
+        }]
     }
 }
 

@@ -106,6 +106,72 @@ import Foundation
         #expect(address.path == "share")
     }
 
+    /// 폴더 이름의 `@` 뒤를 서버로 보면 비밀번호가 다른 서버로 간다.
+    @Test(arguments: [
+        ("smb://nas/Team@Work", "nas", "Team@Work"),
+        ("smb://kim:secret@nas/Team@Work", "nas", "Team@Work"),
+        ("smb://kim:pa/ss@nas/Team@Work", "nas", "Team@Work"),
+        ("smb://nas:445/Team@Work", "nas", "Team@Work"),
+        ("smb://nas:/Team@Work", "nas", "Team@Work"),
+        ("smb://nas/a#b?c@d", "nas", "a#b?c@d"),
+        ("smb://[fe80::1]/Team@Work", "fe80::1", "Team@Work"),
+        ("smb://kim@[fe80::1]/Team@Work", "fe80::1", "Team@Work"),
+        ("smb://kim:secret@[fe80::1]:445/Team@Work", "fe80::1", "Team@Work"),
+        ("nas/Team@Work", "nas", "Team@Work"),
+        ("smb://nas/Team%40Work/a@b", "nas", "Team@Work/a@b"),
+    ])
+    func atSignInPathIsNotUserInfo(_ input: String, host: String, path: String) throws {
+        let address = try parse(input)
+        #expect(address.host == host)
+        #expect(address.path == path)
+        #expect(address.user == (input.contains("kim") ? "kim" : nil))
+        let again = try parse(address.storableString)
+        #expect(again.host == host && again.path == path)
+    }
+
+    /// 비밀번호를 경로로 보면 엉뚱한 호스트로 가고, 최근 서버 목록에 비밀번호가 남는다.
+    @Test(arguments: ["#abc", "?abc", "2024#x", "2024?x/y", "ab#c", "a/b#c", "a#b@c", "1#2/3@4"])
+    func passwordMayContainAnything(password: String) throws {
+        for scheme in ["smb", "vnc"] {
+            let address = try parse("\(scheme)://kim:\(password)@nas:445/Team@Work")
+            #expect(address.user == "kim" && address.password == password)
+            #expect(address.host == "nas" && address.port == 445 && address.path == "Team@Work")
+            #expect(address.storableString == "\(scheme)://kim@nas:445/Team@Work")
+            #expect(try parse(address.url.absoluteString) == address)
+        }
+    }
+
+    /// 이름이 메일 주소면 그 `@` 뒤를 서버로 보기 쉽다.
+    @Test(arguments: ["#pw", "?pw", "p#w", "12#w", "p?w/x", "pa/ss", "p@#w", "a#b@c"])
+    func userMayBeAnEmailAddress(password: String) throws {
+        for scheme in ["smb", "vnc"] {
+            let address = try parse("\(scheme)://kim@corp.com:\(password)@nas:445/Team@Work")
+            #expect(address.user == "kim@corp.com" && address.password == password)
+            #expect(address.host == "nas" && address.port == 445 && address.path == "Team@Work")
+            #expect(try parse(address.url.absoluteString) == address)
+        }
+        #expect(try parse("smb://kim@corp.com@nas/Team@Work").user == "kim@corp.com")
+        #expect(try parse("smb://kim:p@#w@nas").password == "p@#w")
+        // 포트를 잘못 적었다고 폴더 이름 뒤를 서버로 보고 비밀번호를 보내지 않는다.
+        #expect(throws: ServerAddress.ParseError.invalidPort) { try parse("smb://kim:secret@nas:44s/Team@Work") }
+    }
+
+    @Test(arguments: ["kim#a", "kim?a", "a/b", "회사\\kim"])
+    func userMayContainAnything(user: String) throws {
+        var allowed = CharacterSet.urlUserAllowed
+        allowed.remove(charactersIn: "/")
+        let encoded = try #require(user.addingPercentEncoding(withAllowedCharacters: allowed))
+        let address = try parse("smb://\(encoded)@nas/share")
+        #expect(address.user == user && address.host == "nas")
+        #expect(try parse(address.storableString) == address)
+    }
+
+    /// 0.4.3까지는 이름의 `#`를 그대로 저장했다.
+    @Test func readsUnescapedUserFromOlderList() throws {
+        let address = try parse("smb://kim#a@nas/share")
+        #expect(address.user == "kim#a" && address.host == "nas" && address.path == "share")
+    }
+
     @Test func storableStringKeepsKoreanReadableAndRoundTrips() throws {
         let address = try parse("smb://kim:pw@NAS:8445/내 공유/하위 100%?#")
         #expect(address.storableString == "smb://kim@nas:8445/내 공유/하위 100%25%3F%23")

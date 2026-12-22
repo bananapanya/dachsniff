@@ -43,21 +43,24 @@ final class BrowserViewController: NSViewController {
     var deferredFolderSizes = false
     /// 가려진 탭이 미룬 목록 갱신. 다시 보일 때 한다(`+Loading`).
     var deferredListing = false
-    private let resolver = PathResolver()
     let launcher = ExternalLauncher()
     let settings = BrowserSettings()
     /// 앱 전체의 폴더별 보기 기억.
     var folderSettings = FolderViewSettings.shared
 
     var history: NavigationHistory
-    var pendingPosition: NavigationHistory.Position?
+    /// 목록을 읽은 뒤 되돌릴 스크롤·선택·펼침. 그 전에 사용자가 다른 것을 골랐으면(`isWanted`) 버린다.
+    var pendingPosition: (position: NavigationHistory.Position, isWanted: () -> Bool)?
     var loadGeneration = 0
     var folderLoad: SearchCancellation?
 
     deinit { folderLoad?.cancel() }
-    /// 폴더 전체를 읽는 중인지. 그동안 온 실시간 변경은 다시 읽기로 처리한다.
+    /// 폴더 전체를 읽는 중인지. 그동안 온 실시간 변경은 `changeWhileLoading`에 모아 읽은 뒤에 반영한다.
     var isLoadingFolder = false
     var reloadsAfterLoad = false
+    var changeWhileLoading: DirectoryWatcher.Change?
+    /// 바뀐 항목만 다시 읽는 큐. 폴더마다 새로 만들어 멈춘 볼륨의 읽기가 다음 폴더를 막지 않게 한다.
+    var patchQueue = DispatchQueue(label: "Dachsniff.FolderPatch", qos: .userInitiated)
     var observations: [Any] = []
 
     /// 지금 적용한 보기 설정과, 그 설정이 속한 폴더(이 폴더에 기억한다). 다른 곳으로 이동하거나 보기 방식을 바꾸면
@@ -79,13 +82,13 @@ final class BrowserViewController: NSViewController {
         }
     }
     /// 다음에 목록을 읽은 뒤 선택할 항목(작업 결과, 상위로 올라간 뒤의 원래 폴더 등).
-    /// 목록에 나타날 때까지 유지하고, 다른 폴더로 가면 버린다.
-    var pendingSelection: (urls: [URL], rename: Bool)?
+    /// 목록에 나타날 때까지 유지하고, 다른 폴더로 가거나 그 사이 사용자가 다른 것을 고르면(`isWanted`) 버린다.
+    var pendingSelection: (urls: [URL], rename: Bool, isWanted: () -> Bool)?
     /// 마지막으로 화면에 반영한 폴더 목록. 같은 폴더를 다시 읽으면 선택과 스크롤 위치를 지키고, 실시간 갱신이 고친다.
     var shownFolder: (url: URL, items: [FileItem])?
     /// 보고 있는 폴더를 읽지 못한 이유(컬럼 보기는 컬럼이 갖는다). 다시 읽으면 바뀐다.
     var folderError: Error?
-    /// 작업이 끝나 이 화면이 스스로 고른 항목의 경로. 사용자가 고른 것과 구분한다(`+FileOperations`).
+    /// 작업이 끝나거나 폴더를 열면서 이 화면이 스스로 고른 항목의 경로. 사용자가 고른 것과 구분한다(`+FileOperations`).
     var resultSelection: Set<String> = []
 
     private(set) lazy var toolbar = BrowserToolbar(
@@ -203,9 +206,10 @@ final class BrowserViewController: NSViewController {
         pathBar.onSelect = { [weak self] url in
             self?.navigate(to: url)
         }
-        pathBar.onSubmit = { [weak self] text in
-            self?.submitPath(text) ?? false
+        pathBar.onSubmit = { [weak self] target in
+            if let file = target.file { self?.reveal([file]) } else { self?.navigate(to: target.folder) }
         }
+        pathBar.onSubmitFailure = { [weak self] in self?.statusLabel.stringValue = $0.localizedDescription }
         pathBar.onFinishEditing = { [weak self] in
             self?.focus()
         }
@@ -246,11 +250,12 @@ final class BrowserViewController: NSViewController {
     /// 하위 폴더로: 폴더 열기, 위로, 뒤로)은 컬럼 줄만 맞추고 설정은 그대로 둔다.
     func showCurrentDirectory(selecting child: URL? = nil, restoring position: NavigationHistory.Position? = nil) {
         (activeView as? FileListViewController)?.cancelSizeRequest()
+        interactions.renameController.endWithoutAsking()
         let url = history.current
         let staysInColumns = isWithinColumns(url)
         endSearchForNavigation()
         pendingSelection = nil
-        pendingPosition = position
+        pendingPosition = position.map { ($0, selectionGuard()) }
         pathBar.show(url)
         updateNavigationButtons()
         onNavigate?(url)
@@ -263,7 +268,7 @@ final class BrowserViewController: NSViewController {
     }
 
     func updateNavigationButtons() {
-        toolbar.updateNavigation(canGoBack: history.canGoBack || folderFilter != nil, canGoForward: history.canGoForward, canGoUp: hasParent(currentURL))
+        toolbar.updateNavigation(canGoBack: canGoBack, canGoForward: history.canGoForward, canGoUp: hasParent(currentURL))
     }
 
     /// 지금 폴더를 다시 읽는다. 검색 결과면 같은 조건으로 다시 묻고, 컬럼 보기면 컬럼을 맞춘다.
@@ -275,7 +280,7 @@ final class BrowserViewController: NSViewController {
             return
         }
         if let child {
-            pendingSelection = ([child], false)
+            pendingSelection = ([child], false, selectionGuard())
         }
         if columnView != nil {
             reloadColumns()
@@ -284,16 +289,6 @@ final class BrowserViewController: NSViewController {
                 for folder in list.expandedFolders { list.reloadChild(folder, restarting: true) }
             }
             loadFolder()
-        }
-    }
-
-    private func submitPath(_ text: String) -> Bool {
-        do {
-            navigate(to: try resolver.resolveDirectory(text))
-            return true
-        } catch {
-            statusLabel.stringValue = error.localizedDescription
-            return false
         }
     }
 }

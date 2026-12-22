@@ -64,6 +64,63 @@ import Testing
         #expect(sandbox.leftovers(in: "dest").isEmpty)
     }
 
+    // MARK: - 휴지통이 없는 위치에서 지우기
+
+    @Test func asksOnceBeforeDeletingWhereThereIsNoTrash() async throws {
+        let sandbox = try FileOperationSandbox()
+        let urls = [try sandbox.file("a"), try sandbox.file("폴더/b").deletingLastPathComponent(), try sandbox.file("c")]
+        let warnings = Recorder<FileOperationWarning>()
+        var options = FileOperationOptions()
+        options.tuning.trashUnavailable = true
+        options.confirmation = { warning, reply in
+            #expect(sandbox.names() == ["a", "c", "폴더"])
+            warnings.append(warning)
+            reply(true)
+        }
+        let result = await sandbox.run(.moveToTrash(urls), options: options)
+        #expect(warnings.values == [.deletionWithoutTrash(urls)])
+        #expect(result.failures.isEmpty)
+        #expect(result.record.effects == urls.map(FileEffect.deletedPermanently))
+        #expect(!result.record.isUndoable)
+        #expect(result.progress.completedItems == 3)
+        #expect(sandbox.names().isEmpty)
+    }
+
+    @Test func decliningKeepsEverythingAndNoAnswerFails() async throws {
+        let sandbox = try FileOperationSandbox()
+        let urls = [try sandbox.file("a"), try sandbox.file("b")]
+        var options = FileOperationOptions()
+        options.tuning.trashUnavailable = true
+        // 물을 수 없으면 지우지 않고 이유를 알린다.
+        let silent = await sandbox.run(.moveToTrash(urls), options: options)
+        #expect(silent.failures.map(\.kind) == [.trashUnavailable, .trashUnavailable])
+        options.confirmation = { _, reply in reply(false) }
+        let declined = await sandbox.run(.moveToTrash(urls), options: options)
+        #expect(declined.outcome == .stopped)
+        #expect(declined.record.effects.isEmpty)
+        #expect(sandbox.names() == ["a", "b"])
+    }
+
+    @Test func itemReplacedWhileAskingIsNotDeleted() async throws {
+        let sandbox = try FileOperationSandbox()
+        let changed = try sandbox.file("a"), same = try sandbox.file("b")
+        var options = FileOperationOptions()
+        options.tuning.trashUnavailable = true
+        options.confirmation = { _, reply in
+            do {
+                try FileManager.default.moveItem(at: changed, to: sandbox.url("saved"))
+                try sandbox.file("a", "교체됨")
+            } catch { Issue.record(error) }
+            reply(true)
+        }
+        let result = await sandbox.run(.moveToTrash([changed, same]), options: options)
+        #expect(result.failures.map(\.kind) == [.itemChanged])
+        #expect(sandbox.read("a") == "교체됨")
+        #expect(sandbox.names() == ["a", "saved"])
+    }
+
+    // MARK: - 여유 공간
+
     @Test func checksTotalBeforeAnyWriteAndHonorsStop() async throws {
         let sandbox = try FileOperationSandbox()
         let first = try sandbox.file("src/a", "123")

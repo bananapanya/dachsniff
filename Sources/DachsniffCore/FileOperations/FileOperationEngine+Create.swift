@@ -17,6 +17,7 @@ extension FileOperationEngine {
                       url.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame else {
                     throw FileOperationError(.alreadyExists, url: destination)
                 }
+                try AttributeFile.requireReturnable(url)
                 try FileSystemPrimitives.renameReplacing(url, to: destination)
             } else {
                 try FileSystemPrimitives.renameExclusivePreservingLock(url, to: destination)
@@ -44,6 +45,7 @@ extension FileOperationEngine {
         }
         let url = folder.appendingPathComponent(finalName, isDirectory: true)
         do {
+            try AttributeFile.requireNoneOverwritten(byPlacing: url)
             try fileManager.createDirectory(at: url, withIntermediateDirectories: false)
         } catch {
             throw FileOperationError.classify(error, url: url)

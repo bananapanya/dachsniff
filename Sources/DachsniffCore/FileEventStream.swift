@@ -5,6 +5,7 @@ import os
 /// `FSEventStream`을 감싼다. 파일 단위 이벤트를 묶음으로 지정한 큐에 전달한다.
 ///
 /// 계약:
+/// - 전달 큐가 바쁘면 그동안 온 이벤트를 모아 두었다가 한 묶음으로 전달한다.
 /// - `start()` 이후 `stop()` 전까지만 `onEvents`가 불린다. 전달 큐에서 `stop()`을 부르면 그 뒤로는
 ///   절대 불리지 않는다. 다른 스레드에서 부르면 이미 실행 중인 콜백 하나는 끝까지 돈다.
 /// - 해제되면 스스로 멈춘다. 콜백은 스트림을 강하게 잡지 않는다.
@@ -39,7 +40,8 @@ public final class FileEventStream {
 
     public let paths: [String]
     public let options: Options
-    private let queue: DispatchQueue
+    /// FSEvents 콜백을 받는 큐. 전달 큐가 바빠도 막히지 않게 따로 둔다.
+    private let receivingQueue = DispatchQueue(label: "Dachsniff.FileEvents", qos: .userInitiated)
     private let sink: EventSink
     private var stream: FSEventStreamRef?
 
@@ -51,8 +53,7 @@ public final class FileEventStream {
     ) {
         self.paths = paths
         self.options = options
-        self.queue = queue
-        sink = EventSink(handler: onEvents)
+        sink = EventSink(paths: paths, queue: queue, handler: onEvents)
     }
 
     deinit {
@@ -92,7 +93,7 @@ public final class FileEventStream {
         ) else { return false }
 
         sink.setActive(true)
-        FSEventStreamSetDispatchQueue(created, queue)
+        FSEventStreamSetDispatchQueue(created, receivingQueue)
         guard FSEventStreamStart(created) else {
             sink.setActive(false)
             FSEventStreamInvalidate(created)
@@ -111,18 +112,6 @@ public final class FileEventStream {
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
         FSEventStreamRelease(stream)
-    }
-
-    /// 쌓인 이벤트를 지금 전달 큐로 보내고 그 처리가 끝날 때까지 기다린다. 전달 큐에서 부르지 않는다.
-    public func flushSync() {
-        guard let stream else { return }
-        FSEventStreamFlushSync(stream)
-    }
-
-    /// 이 스트림이 마지막으로 본 이벤트 ID. 시작 전이면 nil.
-    public var latestEventID: UInt64? {
-        guard let stream else { return nil }
-        return FSEventStreamGetLatestEventId(stream)
     }
 
     /// 시스템 전체의 현재 이벤트 ID.
@@ -157,21 +146,58 @@ public final class FileEventStream {
 // MARK: - 콜백
 
 /// 스트림의 컨텍스트. 스트림이 따로 잡고 있으므로 `FileEventStream`보다 오래 살 수 있다.
+///
+/// 콜백에서는 받아 두기만 하고 전달 큐로 넘긴다. 콜백이 30초쯤 막히면 이벤트가 몇백 개뿐이어도 FSEvents가 그것을 버리고
+/// 감시 경로 전체를 다시 훑으라고 알린다(실측). 다시 훑는 동안 또 막히면 끝없이 되풀이된다.
 final class EventSink {
-    private let handler: ([FileEvent]) -> Void
-    private let active = OSAllocatedUnfairLock(initialState: false)
+    private struct State {
+        var isActive = false
+        var waiting: [FileEvent] = []
+    }
 
-    init(handler: @escaping ([FileEvent]) -> Void) {
+    private let paths: [String]
+    private let queue: DispatchQueue
+    private let limit: Int
+    private let handler: ([FileEvent]) -> Void
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// - Parameter limit: 이보다 많이 모이면(약 100MB) 낱낱의 변경을 버리고 감시 경로를 다시 훑게 한다.
+    init(paths: [String], queue: DispatchQueue, limit: Int = 500_000, handler: @escaping ([FileEvent]) -> Void) {
+        self.paths = paths
+        self.queue = queue
+        self.limit = limit
         self.handler = handler
     }
 
     func setActive(_ value: Bool) {
-        active.withLock { $0 = value }
+        state.withLock { $0 = State(isActive: value) }
     }
 
-    func deliver(_ events: [FileEvent]) {
-        guard active.withLock({ $0 }), !events.isEmpty else { return }
-        handler(events)
+    /// 콜백에서 부른다.
+    func receive(_ events: [FileEvent]) {
+        let isFirst = state.withLock { state -> Bool in
+            guard state.isActive, !events.isEmpty else { return false }
+            let isFirst = state.waiting.isEmpty
+            state.waiting += events
+            if state.waiting.count > limit { state.waiting = Self.collapsed(state.waiting, paths: paths) }
+            return isFirst
+        }
+        if isFirst { queue.async { self.deliver() } }
+    }
+
+    private func deliver() {
+        let events = state.withLock { state -> [FileEvent] in
+            defer { state.waiting = [] }
+            return state.waiting
+        }
+        if !events.isEmpty { handler(events) }
+    }
+
+    /// 항목의 변경만 다시 훑기 하나로 바꾼다. FSEvents가 넘쳤을 때 보내는 것과 같다.
+    private static func collapsed(_ events: [FileEvent], paths: [String]) -> [FileEvent] {
+        let last = events.reduce(0) { max($0, $1.id) }
+        return events.filter { !$0.flags.isDisjoint(with: .streamNotices) }
+            + paths.map { FileEvent(path: $0, flags: [.mustScanSubDirs, .userDropped], id: last) }
     }
 }
 
@@ -206,5 +232,5 @@ private func fileEventStreamCallback(
             inode: inode
         ))
     }
-    sink.deliver(events)
+    sink.receive(events)
 }

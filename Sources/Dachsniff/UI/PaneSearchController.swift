@@ -32,10 +32,12 @@ final class PaneSearchController {
     private var indexObservation: Observation?
     private var indexWasReady = false
     private var includeHidden = false
-    /// 범위 폴더를 가리키는 경로들(연 형태, 실제 경로). 범위 폴더 자신을 결과에서 빼고 위치를 짧게 적는 데 쓴다.
+    /// 범위 폴더를 가리키는 경로들(연 형태, 읽은 뒤에는 실제 경로도). 범위 폴더 자신을 결과에서 빼고 위치를 짧게 적는 데 쓴다.
     private(set) var scopePaths: [String] = []
-    /// 범위 폴더의 실제 경로(색인이 비교하는 형태). 이 Mac 범위면 nil.
+    /// 범위 폴더의 실제 경로(색인이 비교하는 형태). 아직 읽지 못했거나 이 Mac 범위면 nil.
     private var canonicalFolder: String?
+    /// 실제 경로를 읽는 큐. 답이 없는 폴더(끊긴 네트워크)에서 거듭 검색해도 스레드를 하나만 붙잡는다.
+    private let pathQueue = DispatchQueue(label: "Dachsniff.PaneSearch.path", qos: .userInitiated)
     /// 검색이 바뀔 때마다 늘린다. 백그라운드에서 돌아온 옛 결과를 버리는 데 쓴다.
     private var generation = 0
 
@@ -72,13 +74,11 @@ final class PaneSearchController {
         self.request = request
         self.includeHidden = includeHidden
         results = SearchResultSet(limit: maxResults)
+        canonicalFolder = nil
+        scopePaths = []
         if case .folder(let folder) = request.scope {
-            let canonical = SearchIndexService.canonicalPath(folder)
-            canonicalFolder = canonical
-            scopePaths = Array(Set([folder.standardized.path, canonical]))
-        } else {
-            canonicalFolder = nil
-            scopePaths = []
+            scopePaths = [folder.standardized.path]
+            resolve(folder)
         }
         runQueries()
         observeIndex()
@@ -143,6 +143,24 @@ final class PaneSearchController {
 
     // MARK: - 질의
 
+    /// 범위 폴더의 실제 경로를 읽고, 그것을 기다리던 색인 질의를 한다.
+    private func resolve(_ folder: URL) {
+        pathQueue.async { [weak self] in
+            let canonical = SearchIndexService.canonicalPath(folder)
+            DispatchQueue.main.async {
+                guard let self, self.canonicalFolder == nil, self.request?.scope == .folder(folder) else { return }
+                self.canonicalFolder = canonical
+                if !self.scopePaths.contains(canonical) {
+                    self.scopePaths.append(canonical)
+                    // Spotlight가 실제 경로로 먼저 준 범위 폴더 자신을 뺀다.
+                    self.results.remove([URL(fileURLWithPath: canonical, isDirectory: true)])
+                    self.onChange?(false)
+                }
+                self.runIndexQuery()
+            }
+        }
+    }
+
     private func runQueries() {
         guard let request else { return }
         generation += 1
@@ -158,13 +176,15 @@ final class PaneSearchController {
 
     private func runIndexQuery() {
         indexCancellation?.cancel()
-        guard let request, let searchIndex, searchIndex.isStarted, let canonicalFolder,
-              let query = request.indexQuery(canonicalFolder: canonicalFolder, includeHidden: includeHidden, limit: maxResults)
-        else {
+        guard let request, request.usesIndex, let searchIndex, searchIndex.isStarted else {
             indexPending = false
             return
         }
         indexPending = true
+        // 실제 경로를 아직 모르면 `resolve`가 읽은 뒤 다시 부른다.
+        guard let canonicalFolder,
+              let query = request.indexQuery(canonicalFolder: canonicalFolder, includeHidden: includeHidden, limit: maxResults)
+        else { return }
         let loader = self.loader
         let current = generation
         indexCancellation = searchIndex.search(query) { [weak self] page in

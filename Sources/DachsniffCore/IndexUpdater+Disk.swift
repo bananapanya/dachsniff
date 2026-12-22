@@ -34,15 +34,32 @@ extension IndexStore {
 // MARK: - 시간 제한을 둔 디스크 읽기
 
 extension IndexUpdater {
+    /// 막힌 폴더 아래라 건드리지 않을 경로인지. 그러면 그 폴더를 `skippedDirectories`에 적어 둔다.
+    func skipsBlocked(_ path: String) -> Bool {
+        let covering = blockedDirectories.covering(path)
+        skippedDirectories.formUnion(covering)
+        return !covering.isEmpty
+    }
+
     /// `lstat`. 막히면 그 상위 폴더를 막힌 목록에 넣는다(형제 경로도 같은 이유로 막히므로).
     func diskState(_ path: String) -> DiskState {
+        if skipsBlocked(path) { return .blocked }
         let key = CanonicalPath.parent(of: path) ?? path
         guard let result = disk.run(blockKey: key, { DirectoryScanner.attributes(of: path) }) else { return .blocked }
         return result.map(DiskState.present) ?? .missing
     }
 
+    /// 디스크에 저장된 이름이 `path`와 대소문자가 다른지. 대소문자를 가리지 않는 볼륨에서는 이제 없는 이름도 `lstat`에 잡힌다.
+    func isStoredInAnotherCase(_ path: String) -> Bool {
+        let key = CanonicalPath.parent(of: path) ?? path
+        guard let stored = disk.run(blockKey: key, { DirectoryScanner.storedName(of: path) }) ?? nil else { return false }
+        // `String` 비교는 정규화(NFC·NFD)가 달라도 같다고 보므로 대소문자 차이만 남는다.
+        return stored != CanonicalPath.lastComponent(of: path)
+    }
+
     /// 폴더 한 단계. 막히면 nil.
     func diskListing(_ directory: String) -> Result<DirectoryListing, DirectoryScanner.Failure>? {
+        if skipsBlocked(directory) { return nil }
         let lister = builder.lister
         return disk.run(blockKey: directory) { lister(directory) }
     }

@@ -25,7 +25,7 @@ final class SearchBarView: NSView {
     /// ↓ 키. 결과 목록으로 포커스를 넘기는 데 쓴다.
     var onMoveDown: (() -> Void)?
 
-    private let field = NSSearchField()
+    private let field = LiveSearchField()
     private let tagLabel = NSTextField(labelWithString: "")
     private let scopeControl = NSSegmentedControl(labels: ["현재 폴더", "이 Mac"], trackingMode: .selectOne, target: nil, action: nil)
     private let contentToggle = NSButton(checkboxWithTitle: "내용 포함", target: nil, action: nil)
@@ -94,7 +94,6 @@ final class SearchBarView: NSView {
 
     private func setUp() {
         field.placeholderString = "Spotlight 검색"
-        field.sendsSearchStringImmediately = true
         field.delegate = self
         field.target = self
         field.action = #selector(textChanged(_:))

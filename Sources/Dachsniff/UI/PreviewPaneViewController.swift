@@ -30,6 +30,7 @@ final class PreviewPaneViewController: NSViewController {
     private var generation = 0
     private var thumbnailRequest: ThumbnailRequest?
     private(set) var shownURLs: [URL] = []
+    private var shownItems: [FileItem] = []
 
     /// Quick Look 보기를 만든 적이 있는지. 지연 생성 속성을 정리할 때 새로 만들지 않기 위해 둔다.
     private var hasQuickLookView = false
@@ -42,17 +43,23 @@ final class PreviewPaneViewController: NSViewController {
 
     // MARK: - 외부 인터페이스
 
-    /// 선택을 보여 준다. `items`가 비었으면 `folder` 자체를 보여 준다.
+    /// 선택을 보여 준다. `items`가 비었으면 `folder` 자체를 보여 준다. 이미 보여 준 것과 같으면 아무것도 하지 않고,
+    /// 같은 파일의 내용만 바뀌었으면 새 정보가 올 때까지 앞의 것을 둔다.
     func show(_ items: [FileItem], folder: URL) {
         _ = view
+        let urls = items.isEmpty ? [folder] : items.map(\.url)
+        guard urls != shownURLs || items != shownItems else { return }
+        let isUpdate = urls == shownURLs && urls.count == 1
         generation += 1
         thumbnailRequest = nil
+        shownURLs = urls
+        shownItems = items
+        if isUpdate { return loadDetails(urls[0]) }
         clearInfo()
-        shownURLs = items.isEmpty ? [folder] : items.map(\.url)
         if items.count > 1 {
             showMultiple(items)
         } else {
-            showSingle(shownURLs[0])
+            showSingle(urls[0])
         }
     }
 
@@ -130,12 +137,15 @@ final class PreviewPaneViewController: NSViewController {
     // MARK: - 항목 하나
 
     private func showSingle(_ url: URL) {
-        let current = generation
         // 표시 이름은 디스크 읽기라 잠깐만 기다린다. 늦으면 파일 이름을 쓰고, 정보가 읽히면(`apply`) 바꾼다.
         nameLabel.stringValue = MetadataLookup.names.value(forPath: url.path) { url.lastPathComponent }
         subtitleLabel.stringValue = ""
         showImage(FilePreviewImages.icon(for: url))
+        loadDetails(url)
+    }
 
+    private func loadDetails(_ url: URL) {
+        let current = generation
         FileDetailsLoader.load(url) { [weak self] details in
             guard let self, self.generation == current else { return }
             guard let details else {
@@ -210,7 +220,11 @@ final class PreviewPaneViewController: NSViewController {
             previewArea.addSubview(quickLookView)
             pin(quickLookView, to: previewArea)
         }
-        quickLookView.previewItem = url as NSURL
+        if quickLookView.previewItem?.previewItemURL == url {
+            quickLookView.refreshPreviewItem()
+        } else {
+            quickLookView.previewItem = url as NSURL
+        }
         imageView.isHidden = true
     }
 

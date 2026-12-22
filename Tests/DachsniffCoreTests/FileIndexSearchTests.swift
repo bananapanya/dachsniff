@@ -115,6 +115,16 @@ import Foundation
         #expect(try index.paths("log") { $0.sort = .name(ascending: false) } == ["/r/c.log", "/r/b.log", "/r/a.log"])
     }
 
+    /// 한글은 글자마다 3바이트라 앞 몇 글자만 같아도 정렬 키에 든 부분이 같아진다.
+    @Test func sortsNamesThatDifferOnlyAfterALongPrefix() throws {
+        let index = makeIndex(["2024년 회의록 3월.txt", "2024년 회의록 1월.txt", "2024년 회의록", "2024년 회의록 2월.txt"])
+        let sorted = ["2024년 회의록", "2024년 회의록 1월.txt", "2024년 회의록 2월.txt", "2024년 회의록 3월.txt"].map { "/r/" + $0 }
+
+        #expect(try index.paths("회의록") { $0.sort = .name(ascending: true) } == sorted)
+        #expect(try index.paths("회의록") { $0.sort = .name(ascending: false) } == sorted.reversed())
+        #expect(try index.paths("회의록") { $0.sort = .name(ascending: true); $0.limit = 2 } == Array(sorted.prefix(2)))
+    }
+
     @Test func pagesAreStableAndReportTotal() throws {
         let names = (0..<250).map { String(format: "item-%03d.txt", $0) }
         let index = makeIndex(names)

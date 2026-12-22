@@ -68,7 +68,7 @@ final class TagCenter {
         guard !urls.isEmpty, !(added.isEmpty && removed.isEmpty) else { return }
         customTags.remember(added)
         let service = service
-        queue.async {
+        PendingMetadataWrites.run(on: queue) {
             let results = added.map { service.addTag($0, to: urls) } + removed.map { service.removeTag($0, from: urls) }
             var seen = Set<URL>()
             let changed = results.flatMap { result in

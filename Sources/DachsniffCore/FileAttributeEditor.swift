@@ -23,6 +23,13 @@ public struct FileAttributeEditor {
 
     public func setPermissions(_ permissions: PosixPermissions, at url: URL) throws {
         do {
+            // `setAttributes`는 링크를 따라간다. 링크의 권한에서 계산한 값을 대상에 쓰면 비공개 파일이 열릴 수 있다.
+            if let info = FileSystemPrimitives.lstatInfo(url), info.st_mode & S_IFMT == S_IFLNK {
+                guard lchmod(url.path, mode_t(permissions.mode)) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                return
+            }
             try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: permissions.mode)], ofItemAtPath: url.path)
         } catch {
             throw FileAttributeError.make(error, action: "권한 변경", url: url)

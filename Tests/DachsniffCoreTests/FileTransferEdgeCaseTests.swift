@@ -10,6 +10,51 @@ import Foundation
         sandbox = try FileOperationSandbox()
     }
 
+    // MARK: - 폴더와 그 안의 항목을 함께 고름
+
+    /// 펼친 목록에서 모두 고른 것처럼 `폴더`, 그 안의 항목, 이름이 비슷한 다른 폴더의 항목을 넘긴다.
+    private func nestedSelection() throws -> [URL] {
+        try sandbox.file("폴더/안.txt", "안")
+        try sandbox.file("폴더/더 안/깊은.txt", "깊은")
+        try sandbox.file("폴더 2/밖.txt", "밖")
+        return ["폴더", "폴더/안.txt", "폴더/더 안", "폴더/더 안/깊은.txt", "폴더 2/밖.txt"].map(sandbox.url)
+    }
+
+    @Test(arguments: [TransferIntent.copy, .move]) func nestedItemsFollowTheirFolder(intent: TransferIntent) async throws {
+        let sources = try nestedSelection()
+        let destination = try sandbox.folder("대상")
+
+        let result = await sandbox.run(.transfer(sources.reversed(), into: destination, intent: intent))
+
+        #expect(result.failures.isEmpty)
+        #expect(sandbox.names(in: "대상") == ["밖.txt", "폴더"])
+        #expect(sandbox.names(in: "대상/폴더") == ["더 안", "안.txt"])
+        #expect(sandbox.exists("폴더") == (intent == .copy))
+        #expect(await sandbox.undo()?.failures.isEmpty == true)
+        #expect(sandbox.read("폴더/더 안/깊은.txt") == "깊은")
+        #expect(sandbox.names(in: "대상").isEmpty)
+    }
+
+    @Test func nestedItemsGoToTrashWithTheirFolder() async throws {
+        let result = await sandbox.run(.moveToTrash(try nestedSelection()))
+
+        #expect(result.failures.isEmpty)
+        #expect(result.record.effects.count == 2)
+        #expect(!sandbox.exists("폴더") && sandbox.names(in: "폴더 2").isEmpty)
+    }
+
+    /// 링크를 복사하면 링크만 간다. 링크를 펼쳐 함께 고른 안쪽 항목은 따로 복사한다.
+    @Test func itemsBehindAChosenLinkAreKept() async throws {
+        try sandbox.file("원본/안.txt", "안")
+        try FileManager.default.createSymbolicLink(at: sandbox.url("링크"), withDestinationURL: sandbox.url("원본"))
+        let destination = try sandbox.folder("대상")
+
+        let result = await sandbox.run(.copy([sandbox.url("링크"), sandbox.url("링크/안.txt")], to: destination))
+
+        #expect(result.failures.isEmpty)
+        #expect(sandbox.names(in: "대상") == ["링크", "안.txt"])
+    }
+
     // MARK: - 심볼릭 링크
 
     /// 병합은 심볼릭 링크를 따라 들어가지 않는다. 링크가 가리키는 폴더는 그대로다.

@@ -111,6 +111,53 @@ import Foundation
         #expect(service.tags(of: url) == [blue])
     }
 
+    @Test func addingToUnreadableTagsKeepsThem() throws {
+        guard tree.supportsExtendedAttributes() else { return }
+        let hidden = try tree.file("쓰기 전용.txt"), odd = try tree.file("모르는 형식.txt")
+        try service.setTags([red, FinderTag(name: "업무")], of: hidden)
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: hidden.path)
+        try ExtendedAttributes.writePropertyList(["업무", 5] as [Any], name: ExtendedAttributes.userTags, at: odd)
+        let stored = ExtendedAttributes.read(ExtendedAttributes.userTags, at: odd)
+
+        let result = service.addTag(blue, to: [hidden, odd])
+
+        #expect(result.succeeded.isEmpty && result.failed.count == 2)
+        #expect(result.failed.first?.error.reason == .permissionDenied)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: hidden.path)
+        #expect(service.tags(of: hidden) == [red, FinderTag(name: "업무")])
+        #expect(ExtendedAttributes.read(ExtendedAttributes.userTags, at: odd) == stored)
+    }
+
+    /// Finder와 다른 앱은 태그를 지운 뒤에도 남은 색 레이블을 그 색의 태그로 보여 준다.
+    @Test func colorLabelFollowsTheLastColoredTag() throws {
+        guard tree.supportsExtendedAttributes() else { return }
+        let url = try tree.file("a.txt")
+        func label() throws -> Int? {
+            try URL(fileURLWithPath: url.path).resourceValues(forKeys: [.labelNumberKey]).labelNumber
+        }
+        try (url as NSURL).setResourceValue(["빨간색", "파란색"], forKey: .tagNamesKey)
+        #expect(try label() == TagColor.blue.labelNumber)
+
+        try service.removeTag(blue, from: url)
+        #expect(try label() == TagColor.red.labelNumber)
+        try service.setTags([red, FinderTag(name: "업무", color: .green), FinderTag(name: "개인")], of: url)
+        #expect(try label() == TagColor.green.labelNumber)
+        try service.setTags([], of: url)
+        #expect(try label() == 0)
+        #expect(try URL(fileURLWithPath: url.path).resourceValues(forKeys: [.tagNamesKey]).tagNames?.isEmpty != false)
+    }
+
+    @Test func labelWithoutTagsReadsAsItsColorAndCanBeRemoved() throws {
+        guard tree.supportsExtendedAttributes() else { return }
+        let url = try tree.file("a.txt")
+        try (url as NSURL).setResourceValue(TagColor.purple.labelNumber, forKey: .labelNumberKey)
+        #expect(service.tags(of: url) == [StandardTags.tag(for: .purple)!])
+
+        try service.removeTag(StandardTags.tag(for: .purple)!, from: url)
+
+        #expect(service.tags(of: url).isEmpty)
+    }
+
     @Test func batchAddRemoveAndMixedState() throws {
         guard tree.supportsExtendedAttributes() else { return }
         let urls = [try tree.file("a.txt"), try tree.file("b.txt"), try tree.file("c.txt")]

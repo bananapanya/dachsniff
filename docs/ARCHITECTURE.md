@@ -6,25 +6,26 @@
 |---|---|
 | `Sources/DachsniffCore` | UI와 무관한 모델·로직 (테스트 대상) |
 | `FileItem` | 항목 스냅샷 |
-| `DirectoryLoader` | 디렉터리 한 단계 읽기 |
+| `DirectoryLoader`, `LinkTargetReader` | 디렉터리 한 단계 읽기, 링크가 폴더를 가리키는지(끊긴 네트워크 볼륨이면 잠깐만 기다림) |
 | `FileItemSorter` | 정렬 (폴더 우선) |
 | `NavigationHistory` | 뒤로/앞으로 이력 |
-| `PathResolver` | 입력 경로 검증·변환 |
+| `PathResolver` | 입력한 경로(따옴표, `\ `, `file://` 포함)를 열 폴더와 고를 파일로 |
 | `PaneLayout` (`Pane`, `PaneSplit`, `PaneNode`, `PaneTab`) | 창 하나의 N분할 트리, 칸마다의 탭, 활성 칸, 분할 비율. 탭을 칸 내용 영역에 놓기(`+TabDrop`), 창 사이 탭 주고받기(`+Transfer`: 같은 id로 떼기·넣기) |
 | `WorkspaceState`, `WindowState`, `PaneLayoutStore` | 모든 창의 배치·사이드바·창 위치 저장/복원, 사라진 폴더는 홈으로 |
 | `PaneGeometry` | 분할 비율 ↔ 포인트, 탭을 놓을 위치 계산 |
 | `PaneDropZone` | 탭을 칸 내용 영역에 끌어 놓을 자리(가장 가까운 변의 바깥 28% 띠면 그쪽, 아니면 가운데)와 표시할 사각형 |
 | `TearOffPlacement` | 창 밖으로 떼어 낸 창의 위치(잡은 탭이 커서 아래, 화면의 보이는 영역 안으로) |
 | `FavoritesStore` | 즐겨찾기 저장/복원 |
-| `VolumeLister`, `VolumeInfo` | 마운트된 볼륨 목록 |
+| `StateFile` | 상태 JSON 읽기. 해석할 수 없는 파일은 덮어쓰기 전에 `.bak`으로 남긴다 |
+| `VolumeLister`, `VolumeInfo`, `MountTable` | 마운트된 볼륨 목록, 응답 없는 네트워크 볼륨에서 멈추지 않고 확인해도 되는 경로인지 |
 | `ColumnLayout` | 목록 컬럼 표시·순서·너비·정렬(보기 설정의 `listColumns`). `fittedWidths(viewport:inset:spacing:)`는 저장한 컬럼 구성을 바꾸지 않고 현재 표시할 너비를 계산한다 |
 | `ColumnLayoutStore` | 2단계의 전역 목록 컬럼 저장. 이제는 첫 실행 때 보기 기본값으로 한 번 옮겨 오는 데만 쓴다 |
 | `ViewSettings` (`ViewMode`, `Grouping`) | 폴더 하나의 보기 설정: 보기 방식, 정렬, 그룹, 아이콘·글자 크기, 미리보기, 목록 컬럼 |
 | `ViewModeStore` | 폴더별 보기 기억(`view-settings.json`): 폴더마다의 설정과 전역 기본값, 오래 쓰지 않은 기억부터 버림 |
 | `ViewModeSwitch` | 보기 방식 전환의 결정: 실제로 띄울 화면(컬럼의 검색 결과는 목록), 옮길 선택, 컬럼 줄의 시작, 아이콘 크기 단계 |
 | `ItemGrouper`, `SectionedRows` | 종류·날짜·크기로 묶기(구간과 순서), 목록의 머리글 줄 |
-| `ItemListDiff`, `ItemListPatch`, `RowChanges` | 실시간 갱신: 다시 읽은 목록의 차이, 바뀐 이름만 고치기, 행 단위로 지우고 끼울 수 있는지 |
-| `DirectoryWatcher` (`DirectoryWatchCenter`) | FSEvents로 폴더 바로 아래의 변경 알림(스트림 하나를 나눠 씀, 몰린 변경은 모아서) |
+| `ItemListDiff`, `ItemListPatch`, `RowChanges`, `ListAlignment`, `ItemKey` | 실시간 갱신: 다시 읽은 목록의 차이, 바뀐 이름만 고치기, 행 단위로 지우고 끼울 수 있는지. 큰 목록은 나란히 훑어 그대로인 항목을 건너뛰고, 앞 목록에서 만든 비교용 키를 다시 쓴다 |
+| `DirectoryWatcher` (`DirectoryWatchCenter`) | FSEvents로 폴더 바로 아래의 변경 알림(몰린 변경은 모아서). 스트림 몇 개를 모든 탭이 나눠 쓰고, 폴더를 더할 때 돌던 스트림을 바꾸지 않아 그 사이의 변경을 놓치지 않는다 |
 | `ColumnChain` | 컬럼 보기의 컬럼 줄 계산(첫 컬럼, 다시 쓸 컬럼) |
 | `PathCompleter`, `PathCompletionState` | 경로 자동완성 후보와 키 입력 규칙(Tab, ↑↓, Return, Esc) |
 | `FileOperations/` (`FileOperationQueue`, `FileOperation`, `FileUndoStack`, `FileConflict`) | 파일 작업 엔진: 복사·이동·이름 변경·새 폴더·복제·가상본·압축·휴지통, 볼륨별 큐, 진행률, 충돌, 실행 취소/복귀 |
@@ -33,7 +34,9 @@
 | `CutMarker`, `PastePlanner` | 잘라내기 표시(클립보드 변경 번호에 묶임)와 붙여넣기 판정 |
 | `FileOperationResult+Summary` | 작업이 바꾼 폴더(목록 다시 읽기), 실패 요약 문구 |
 | `FileOperationRecord`, `FileOperationRetry` | 효과별 파일 식별자, 재시도할 원본과 병합 하위 항목 |
-| `FilePreflight`, `FileOperationWarning` | 볼륨별 여유 공간 사전 검사, 공간 부족·영구 삭제 개별 확인 |
+| `FilePreflight`, `FileOperationWarning` | 볼륨별 여유 공간 사전 검사, 공간 부족·영구 삭제(대치, 휴지통이 없는 위치) 확인 |
+| `FileCopier`, `FileSystemPrimitives`, `TransferVersion` | copyfile(3) 복사(생성일 유지, 소켓 건너뛰기), 볼륨 형식의 차이를 흡수하는 이름 바꾸기, 복사하는 동안 원본이 바뀌었는지 |
+| `AttributeFile` | ExFAT·FAT32에서 태그 같은 속성이 담기는 `._이름` 파일: 본 항목의 속성만 든 것은 따로 옮기지 않고, 그 볼륨이 담지 못하는 보통 파일은 빼고 복사한 뒤 원본을 남기고 알린다. macOS가 이름을 붙이거나 원본을 지우면서 사용자의 파일을 덮어쓰거나 지우게 되는 작업은 거절한다 |
 | `FileOperationQuitGuard` | 완료 콜백이 끝난 뒤 종료, 오류 발생 시 종료 예약 취소 |
 | `QuickSearchEngine` (`FileIndex`, `IndexBuilder`, `IndexUpdater`, `IndexSnapshot`, `IndexSearcher`, `FileEventStream`) | 빠른 검색 파일명 색인: 병렬 최초 색인, FSEvents 반영, 스냅샷 저장·재생, 멀티스레드 검색(`SearchQuery`) |
 | `BrowserStatusText` | 상태 줄 문구: 항목 수·선택과 크기(폴더 전체 또는 고른 항목의 합), 볼륨 이름과 남은 공간 |
@@ -41,10 +44,10 @@
 | `SpotlightQueryString` | 검색어 → Spotlight 질의(이름, 내용 포함, 와일드카드, 따옴표) |
 | `PaneSearchRequest`, `SearchResultSet`, `PaneSearchStatusText` | 칸 안 검색: 어디에 물을지(색인 병합 여부, 태그로 찾기), 결과 합치기(경로 중복 제거·상한), 상태 줄 문구와 결과 위치 |
 | `FileInfo`, `FileInfoLoader`, `FileAttributeEditor`, `InfoText`, `PosixPermissions` | 정보 가져오기: 항목·여러 항목 요약 정보, 잠금·숨김·확장자·설명·권한 바꾸기, 표시 문구 |
-| `FinderTag`, `TagService`, `TagSelection`, `TagCatalog`, `CustomTagStore` | Finder 태그(xattr) 읽기·쓰기, 여러 항목의 태그 상태, 사용자 태그 목록, 태그 점 색 |
+| `FinderTag`, `TagService`, `FinderLabel`, `TagSelection`, `TagCatalog`, `CustomTagStore` | Finder 태그(xattr)와 옛 색 레이블 읽기·쓰기, 여러 항목의 태그 상태, 사용자 태그 목록, 태그 점 색 |
 | `CloudSyncReader`, `CloudSyncStatus` | iCloud 상태(최신·내려받는 중·올리는 중·자리 표시자·오류)와 지금 다운로드·다운로드 항목 제거 |
 | `ItemDecorationLoader`, `DecorationRequestQueue` | 행 장식(태그·iCloud)을 한 번에 읽기, 보이는 항목만 묶음으로 읽는 예약표 |
-| `SystemIntegration/` (`OpenWithAppList`, `ServerAddress`, `RecentServersStore`, `ServerMountMatcher`, `VolumeEject`, `VolumeEjectTarget`, `GoDestination`, `FileMenuPlan`) | 다음으로 열기 앱 목록, 서버 주소·최근 서버·마운트 대응, 꺼낼 수 있는 볼륨과 ⌘E 대상, 이동 메뉴 목적지, 문맥·파일 메뉴의 iCloud·꺼내기 줄 |
+| `SystemIntegration/` (`OpenWithAppList`, `ServerAddress`, `RecentServersStore`, `ServerMountMatcher`, `VolumeEject`, `VolumeEjectTarget`, `DiskImageVolume`, `GoDestination`, `FileMenuPlan`) | 다음으로 열기 앱 목록, 서버 주소·최근 서버·마운트 대응, 꺼낼 수 있는 볼륨과 ⌘E 대상, 디스크 이미지 알아보기, 이동 메뉴 목적지, 문맥·파일 메뉴의 iCloud·꺼내기 줄 |
 | `OpenRequest` (`OpenRequestParser`) | 다른 앱이 보낸 폴더 열기·"Finder에서 보기"를 요청으로 바꾸기 |
 | `HotKeyAction`, `KeyCombination`, `HotKeySettingsStore` | 전역 단축키 동작·조합·저장(기본값 없음) |
 | `DefaultFileViewerManager` | 기본 파일 뷰어(`NSFileViewer`, 폴더 기본 앱) 등록·복원과 이전 값 기억 |
@@ -61,16 +64,18 @@
 | `FolderViewSettings` | 앱에 하나인 폴더별 보기 기억(`ViewModeStore`). 바뀌면 같은 폴더를 보는 탭에 알림, 잇따르는 변경은 모아서 저장 |
 | `FolderWatchController` | 탐색 화면 하나가 보는 폴더들(컬럼 보기면 모든 컬럼)의 `DirectoryWatcher` |
 | `ThumbnailCache` | Quick Look 썸네일 생성과 메모리 캐시. 아이콘·갤러리·미리보기 컬럼·미리보기 패널이 같이 쓴다 |
-| `SearchIndexService` | 빠른 검색을 처음 열거나 색인 다시 만들기를 선택할 때 색인을 시작한다. 종료 시 저장, 상태 관찰, 제외 폴더 관리도 담당한다. |
+| `SearchIndexService` (`+Volumes`, `+Exclusions`) | 빠른 검색을 처음 열거나 색인 다시 만들기를 선택할 때 색인을 시작한다. 종료 시 저장, 상태 관찰, 제외 폴더 관리도 담당한다. |
 | `FolderSizeService` | 앱에 하나인 폴더 크기 표(`SearchIndexService.folderSizes`): 색인이 바뀌면 몇 초 안에 탐색 화면에 알림(다시 세지 않음) |
 | `SpotlightSearch` | `NSMetadataQuery`로 이름·내용·태그 검색(폴더 아래 또는 이 Mac), 찾는 대로 묶음 전달 |
-| `TagCenter`, `InfoWindowPresenter` | 태그 읽기·쓰기 창구(바뀌면 알림), 정보 창·요약 창 띄우기(속성이 바뀌면 알림) |
+| `TagCenter`, `InfoWindowPresenter`, `PendingMetadataWrites` | 태그 읽기·쓰기 창구(바뀌면 알림), 정보 창·요약 창 띄우기(속성이 바뀌면 알림), 종료 전에 끝나기를 기다릴 속성 쓰기 |
+| `BoundedLookup`, `FolderDisplayCache`, `FolderProbe` | 메인 스레드를 오래 막지 않는 디스크 읽기: 짧게만 기다리는 조회, 폴더 이름·아이콘, 폴더가 곧바로 답하는지 |
 | `OpenWithMenu`, `ShareMenu`, `SystemServices`, `FileServicesProvider` | 다음으로 열기·공유 하위 메뉴와 공유 선택기, 앱 메뉴의 서비스 메뉴와 선택한 파일 내주기 |
 | `VolumeEjector`, `VolumeEjectCommand`, `ServerConnector` | 볼륨 꺼내기(실패하면 한국어 설명), 서버 주소 열기와 마운트 기다리기 |
 | `OpenRequestHandler`, `HotKeyController` (`GlobalHotKey`), `LaunchAtLoginService`, `DefaultFileViewerService`, `FullDiskAccessService` | 열기 요청 받기, 전역 단축키 등록, 로그인 시 실행, 기본 파일 뷰어, 전체 디스크 접근 권한 확인·설정 화면 열기 |
 | `UpdateService` (`UpdateSchedule`, `UpdateClient`, `UpdateInstaller`, `UpdateSignature`, `UpdatePanel`) | 자동 업데이트와 직접 확인, 재시도 일정, 내려받기와 서명 검증, 진행 상황 표시, 종료 시 앱 번들 교체 |
 | `Sources/Dachsniff/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 보기 방식 화면, 경로 바, 검색 막대, 빠른 검색 창 |
 | `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적, 탐색 화면 만들기·연결(`+Browsers`), 탭 끌어 놓기와 창 사이 주고받기(`+TabTransfer`), 탭 문맥 메뉴(`+TabMenu`) |
+| `MenuCommandScope` | 시트나 패널 앞에서 누른 단축키를 뒤의 탐색 창이 받아도 되는지 |
 | `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
 | `SidebarViewController` | 사이드바(즐겨찾기·위치) 표시와 선택 |
 | `PaneAreaViewController` | 분할 트리를 중첩 분할 뷰로 그림. 탭 id별 탐색 화면을 살려 둠 |
@@ -80,7 +85,7 @@
 | `TabBarView`, `TabItemView` (`+Drag`), `TabMenuButton`, `TabDropIndicatorView` | 탭 막대와 탭: 선택, 닫기, 문맥 메뉴, 끌어서 순서 바꾸기·다른 칸·다른 창으로 옮기기. 탭 막대에서 창 배치와 테마를 바꾸고, 칸이 여럿이면 활성 칸의 탭에 점을 표시한다. 탭 추가·닫기·순서 바꾸기와 놓을 자리 표시는 짧게 움직인다 |
 | `TabDragSession` | 받는 곳 없이 끝난 탭 끌기: 탐색 창 밖이면 새 창으로 떼어 내기(Esc 취소는 무시) |
 | `BrowserViewController` | 탐색 화면 하나(경로 바 + 보기 방식 화면 + 상태). 탭 하나가 이 컨트롤러 하나. 화면과는 `PaneContentView`로만 이야기한다 |
-| `BrowserViewController+ViewMode`, `+ViewMenu`, `+Loading` | 보기 방식 전환·폴더별 보기 기억 적용, 보기 메뉴 명령과 검사, 폴더 읽기와 실시간 갱신 |
+| `BrowserViewController+ViewMode`, `+ViewMenu`, `+Loading`, `+LiveRefresh`, `+FolderSizes` | 보기 방식 전환·폴더별 보기 기억 적용, 보기 메뉴 명령과 검사, 폴더 읽기, 실시간 갱신, 목록의 폴더 크기 |
 | `BrowserStatusBar` | 맨 아래 줄: 왼쪽은 항목 수·선택·크기, 오른쪽은 볼륨과 남은 공간(백그라운드에서 읽음) |
 | `BrowserToolbar` (`BrowserToolbarView`, `ViewModeSwitcher`, `ViewModeMenuButton`, `ToolbarButton`) | 위쪽 줄: 뒤로·앞으로·위로, 경로 바, 보기 방식 단추, 공유, 터미널, 검색(칸 안 검색 막대 열기·닫기). 좁은 칸에서는 터미널 → 공유를 숨기고 보기 방식을 메뉴 단추 하나로 접어 경로 바 자리를 지킨다. 검색 단추는 접지 않는다 |
 | `BrowserContentController` | 내용 영역: 지금 보기 방식의 화면 하나(옛 화면은 버림)와 오른쪽 미리보기 패널(접기·너비 조절) |
@@ -97,7 +102,7 @@
 | `FileDragSupport` | 목록·탭·사이드바가 같이 쓰는 파일 끌어 놓기 판정과 커서 표시 |
 | `FileOperationErrorPresenter` | 오류별 경로·사유 전체 표시와 실패 항목 재시도 |
 | `QuickSearchWindowController` (`QuickSearchViewController`, `QuickSearchResultsView`, `QuickSearchFilterBar`, `QuickSearchStatusBar`) | 빠른 검색 창: 입력할 때마다 색인 검색, 종류·정렬, 색인 상태와 권한 안내, 열기·탐색 창에서 보기 |
-| `SearchBarView`, `PaneSearchController`, `BrowserViewController+Search` | 칸 안 검색(⌘F): 막대, Spotlight와 색인 결과 합치기, 결과 모드의 목록·상태 줄·명령, 사이드바 태그로 찾기 |
+| `SearchBarView` (`LiveSearchField`), `PaneSearchController`, `BrowserViewController+Search` | 칸 안 검색(⌘F): 막대(조합 중인 한글까지 바로 찾는 입력란), Spotlight와 색인 결과 합치기, 결과 모드의 목록·상태 줄·명령, 사이드바 태그로 찾기 |
 | `FileContextMenu` | 항목 문맥 메뉴(모든 보기 방식): 열릴 때마다 대상에 맞춰 다음으로 열기·공유·태그·iCloud·꺼내기를 채운다 |
 | `BrowserViewController+SystemCommands` | 정보 가져오기, iCloud 내려받기·비우기, 꺼내기, 공유 단추, 이동 메뉴 목적지, 서비스 메뉴에 선택 내주기 |
 | `ItemDecorationController`, `FileNameCellView`, `IconDecorationViews` | 칸 하나의 태그 점·iCloud 배지: 보이는 항목만 백그라운드에서 읽고 태그·속성 알림과 실시간 갱신에 다시 읽기, 목록·컬럼 이름 칸 끝과 아이콘 이름 첫 줄 앞뒤, 갤러리 정보 줄 |
@@ -118,8 +123,13 @@
 Everything처럼 파일명을 즉시 검색한다. APFS에는 NTFS의 MFT·USN 저널에 해당하는 공개 API가 없어 자체 인덱스를 만든다.
 
 - 최초 색인: `getattrlistbulk`로 볼륨을 병렬 순회한다 (이름, 부모, 크기, 수정일).
-- 실시간 반영: FSEvents로 변경분만 갱신한다.
-- 재실행: 인덱스 스냅샷과 마지막 FSEvents 이벤트 ID를 저장하고, 그 이후 변경분만 재생한다.
+- 실시간 반영: FSEvents로 변경분만 갱신한다. 이벤트는 힌트로만 쓰고 디스크를 읽어 맞춘다. 옮기거나 복제한 폴더는 안쪽 항목의
+  이벤트가 오지 않으므로 그 아래를 모두 다시 읽는다.
+- 버려진 변경: 콜백이 30초쯤 막히거나 디스크가 몹시 바쁘면 FSEvents가 변경을 버리고 전체를 다시 훑으라고 알린다. 콜백에서는 받아 두기만
+  하고(`EventSink`), 스트림은 색인을 시작하기 전에 켠다. 그래도 그런 알림이 오면 앞선 전체 색인에서 10분이 지난 뒤에 한 번 다시 색인한다.
+- 재실행: 인덱스 스냅샷과 마지막 FSEvents 이벤트 ID를 저장하고, 그 이후 변경분만 재생한다. 스냅샷이 수백 MB라 켜 둔 동안에는
+  한 시간에 한 번까지만 저장하고, 끌 때 저장한다.
+- 전체를 훑은 지 2주가 지나면 백그라운드에서 다시 색인한다(실시간 반영에서 어긋난 것이 쌓이지 않게). 그동안에는 옛 인덱스로 검색한다.
 - 검색: 이름을 연속 버퍼에 모아 멀티스레드로 부분 문자열을 찾는다.
 - Spotlight(`NSMetadataQuery`)는 숨김·시스템 경로가 빠지므로 내용 검색과 칸 안 검색(⌘F)에만 쓴다. 칸 안 이름 검색은 색인 결과도 합친다.
 - 전체 디스크 접근 권한이 없으면 보호된 폴더와 열 때마다 권한을 묻는 폴더를 건너뛴다. 빠른 검색 창에서 권한 설정을 안내한다.

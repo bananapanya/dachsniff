@@ -2,15 +2,14 @@ import Foundation
 
 /// 항목 하나의 `FileInfo`를 읽는다. 디스크와 xattr를 읽으므로 백그라운드에서 부른다.
 public struct FileInfoLoader {
-    private static let keys: Set<URLResourceKey> = [
+    private static let keys: Set<URLResourceKey> = URLResourceValues.availableCapacityKeys.union([
         .localizedNameKey, .nameKey, .hasHiddenExtensionKey, .localizedTypeDescriptionKey,
         .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .isAliasFileKey,
         .fileSizeKey, .totalFileAllocatedSizeKey,
         .creationDateKey, .contentModificationDateKey, .contentAccessDateKey,
         .isUserImmutableKey, .isHiddenKey,
-        .volumeLocalizedNameKey, .volumeNameKey,
-        .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeTotalCapacityKey,
-    ]
+        .volumeLocalizedNameKey, .volumeNameKey, .volumeTotalCapacityKey,
+    ])
 
     public init() {}
 
@@ -55,8 +54,7 @@ public struct FileInfoLoader {
             whereFroms: Self.whereFroms(fresh),
             comment: Self.comment(fresh),
             volumeName: values.volumeLocalizedName ?? values.volumeName,
-            volumeAvailableCapacity: (values.volumeAvailableCapacityForImportantUsage)
-                ?? values.volumeAvailableCapacity.map(Int64.init),
+            volumeAvailableCapacity: values.availableCapacity,
             volumeTotalCapacity: values.volumeTotalCapacity.map(Int64.init)
         )
     }

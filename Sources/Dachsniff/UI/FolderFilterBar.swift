@@ -14,7 +14,7 @@ protocol FolderFilterHost: AnyObject {
 @MainActor
 final class FolderFilterBar: NSStackView, NSSearchFieldDelegate {
     private weak var host: FolderFilterHost?
-    private let field = NSSearchField()
+    private let field = LiveSearchField()
     private let count = NSTextField(labelWithString: "")
     /// 그룹이 없는 화면에서는 기존 정렬 순서를 공유해 입력할 때마다 다시 정렬하지 않는다.
     private var orderedSource: [FileItem]?
@@ -42,7 +42,6 @@ final class FolderFilterBar: NSStackView, NSSearchFieldDelegate {
         title.textColor = .secondaryLabelColor
         field.placeholderString = "이름 또는 한글 초성 입력"
         field.setAccessibilityLabel("현재 폴더 필터")
-        field.sendsSearchStringImmediately = true
         field.delegate = self
         field.target = self
         field.action = #selector(textChanged)

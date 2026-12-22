@@ -132,8 +132,14 @@ extension BrowserWindowController {
             width: Double(window.frame.width), height: Double(window.frame.height),
             cursorX: Double(screenPoint.x), cursorY: Double(screenPoint.y),
             anchorX: Double(anchor.x), anchorY: Double(anchor.y),
-            visible: WindowFrame(x: visible.minX, y: visible.minY, width: visible.width, height: visible.height)
+            visible: WindowFrame(visible)
         )
         window.setFrameOrigin(NSPoint(x: frame.x, y: frame.y))
+    }
+}
+
+extension WindowFrame {
+    init(_ rect: NSRect) {
+        self.init(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
     }
 }

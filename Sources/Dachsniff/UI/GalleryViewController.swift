@@ -124,6 +124,11 @@ final class GalleryViewController: FileCollectionController {
         updatePreview()
     }
 
+    /// 고른 파일이 바뀌었으면 큰 미리보기와 정보 줄도 새로 그린다.
+    override func itemsDidUpdate() {
+        updatePreview()
+    }
+
     /// 갤러리는 큰 미리보기 아래 이름을 그 자리에서 고친다.
     override func renameField(for file: FileItem) -> NSTextField? {
         leadItem?.url == file.url ? nameLabel : nil

@@ -42,7 +42,7 @@ final class SnapshotWriter {
             at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
         )
         temporary = destination.deletingLastPathComponent()
-            .appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString).tmp")
+            .appendingPathComponent(Self.temporaryPrefix(for: destination) + UUID().uuidString + Self.temporarySuffix)
         guard FileManager.default.createFile(atPath: temporary.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: temporary.path])
         }
@@ -81,6 +81,22 @@ final class SnapshotWriter {
     func abandon() {
         try? handle.close()
         try? FileManager.default.removeItem(at: temporary)
+    }
+
+    /// 저장하다 앱이 죽어 남은 임시 파일(하나가 수백 MB일 수 있다)을 지운다. 저장을 시작하기 전에 부른다.
+    static func removeLeftovers(for destination: URL) {
+        let folder = destination.deletingLastPathComponent()
+        let prefix = temporaryPrefix(for: destination)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix(temporarySuffix) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+
+    private static let temporarySuffix = ".tmp"
+
+    private static func temporaryPrefix(for destination: URL) -> String {
+        ".\(destination.lastPathComponent)."
     }
 }
 

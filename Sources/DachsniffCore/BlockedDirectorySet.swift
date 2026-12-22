@@ -28,11 +28,8 @@ final class BlockedDirectorySet {
         paths.withLock { $0.isEmpty }
     }
 
-    /// `path`가 막힌 폴더이거나 그 아래에 있는지.
-    func covers(_ path: String) -> Bool {
-        paths.withLock { set in
-            guard !set.isEmpty else { return false }
-            return set.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
-        }
+    /// `path`이거나 `path`를 품은 막힌 폴더들.
+    func covering(_ path: String) -> [String] {
+        paths.withLock { set in set.filter { CanonicalPath.isSameOrDescendant(path, of: $0) } }
     }
 }

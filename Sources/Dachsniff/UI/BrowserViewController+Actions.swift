@@ -50,6 +50,9 @@ extension BrowserViewController {
 
     // MARK: - 탐색
 
+    /// 필터나 검색 막대가 떠 있으면 "뒤로"가 그것부터 닫는다.
+    var canGoBack: Bool { history.canGoBack || isSearchBarVisible || folderFilter != nil }
+
     /// 검색 막대가 떠 있으면 검색을 닫고 폴더로 돌아간다(Finder에서 검색이 이력 한 칸인 것과 같다).
     @objc func goBack(_ sender: Any?) {
         if folderFilter != nil {
@@ -109,6 +112,8 @@ extension BrowserViewController {
     /// ⌘R. 컬럼 보기는 모든 컬럼을 다시 읽는다.
     @objc func reloadDirectory(_ sender: Any?) {
         interactions.decorations.invalidateAll()
+        let shown = (activeView as? ColumnViewController)?.columns.flatMap(\.items) ?? activeView.items
+        MetadataLookup.icons.refresh(shown.lazy.map(\.url.path))
         if let columns = columnView, !isShowingSearchResults {
             columns.reload()
             return
@@ -201,10 +206,11 @@ extension BrowserViewController {
 extension BrowserViewController: NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let action = menuItem.action else { return true }
+        guard view.window?.acceptsMenuCommand(menuItem) != false else { return false }
 
         switch action {
         case #selector(goBack(_:)):
-            return history.canGoBack || isSearchBarVisible || folderFilter != nil
+            return canGoBack
         case #selector(invertSelection(_:)):
             return canInvertSelection
         case #selector(filterCurrentFolder(_:)):
@@ -216,10 +222,11 @@ extension BrowserViewController: NSMenuItemValidation {
             return isShowingSearchResults && activeView.actionItemCount > 0
         case #selector(goForward(_:)):
             return history.canGoForward
+        // 이름이나 경로를 입력하는 동안 ⌘↑·⌘↓는 글자 사이를 옮기는 키다.
         case #selector(goUp(_:)):
-            return hasParent(history.current)
+            return hasParent(history.current) && !isEditingName
         case #selector(openSelection(_:)), #selector(togglePreview(_:)):
-            return activeView.actionItemCount > 0
+            return activeView.actionItemCount > 0 && !isEditingName
         case #selector(openSelectionInNewTab(_:)):
             let items = activeView.actionItems
             return onOpenInNewTab != nil && items.contains(where: \.isBrowsable)
@@ -233,6 +240,10 @@ extension BrowserViewController: NSMenuItemValidation {
         default:
             return validateViewCommand(menuItem) ?? validateFileCommand(menuItem) ?? validateSystemCommand(menuItem) ?? true
         }
+    }
+
+    private var isEditingName: Bool {
+        interactions.isRenaming || pathBar.isEditingPath
     }
 
     func hasParent(_ url: URL) -> Bool {

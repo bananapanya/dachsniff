@@ -142,24 +142,18 @@ import Foundation
         #expect(outcome.rescannedDirectories >= 2)
     }
 
-    @Test func rescanOfARootOrLargeSubtreeAsksForAParallelRebuild() throws {
-        let root = updater.apply([event("", .mustScanSubDirs)])
-        #expect(root.needsRebuild && root.rebuildForLargeRescan)
-
-        // 전체 색인이 직접 읽은 구간의 큰 다시 훑기는 건너뛴다(색인 직후 재생에서 FSEvents가 자주 보낸다).
-        updater.coveredThroughEventID = nextID + 1
-        #expect(!updater.apply([event("", .mustScanSubDirs)]).needsRebuild)
-        updater.coveredThroughEventID = 0
+    /// 통째로 다시 색인하는 일은 엔진이 때를 정해 한다. 낱낱의 변경과 작은 범위는 바로 반영하도록 남긴다.
+    @Test func largeRescansAreTakenOutOfTheBatch() {
+        let change = event("a/one.txt", [.modified, .isFile]), small = event("a", .mustScanSubDirs)
+        var events = [change, event("", [.mustScanSubDirs, .userDropped]), small]
+        #expect(updater.takeLargeRescans(from: &events))
+        #expect(events == [change, small])
+        #expect(!updater.takeLargeRescans(from: &events))
+        #expect(events == [change, small])
 
         updater.largeRescanEntryCount = 1
-        #expect(updater.apply([event("a", .mustScanSubDirs)]).rebuildForLargeRescan)
-
-        // 막 다시 색인한 뒤라면(엔진이 끈다) 폴더별로 맞춘다.
-        updater.allowsRebuildForLargeRescans = false
-        try tree.makeFile("a/after.txt")
-        let reconciled = updater.apply([event("", .mustScanSubDirs)])
-        #expect(!reconciled.needsRebuild)
-        #expect(has("a/after.txt"))
+        #expect(updater.takeLargeRescans(from: &events))
+        #expect(events == [change])
     }
 
     @Test func manyChangesInOneFolderRescanItOnce() throws {
@@ -175,6 +169,24 @@ import Foundation
         #expect(outcome.rescannedDirectories == 1)
         #expect((0..<10).allSatisfy { has("b/bulk\($0).txt") })
         #expect(has("b/three.txt"))
+    }
+
+    /// 한 폴더의 많은 변경은 이벤트가 여러 묶음으로 나뉘어 온다.
+    @Test func changesAlreadyInTheLastListingDoNotRescanTheFolder() throws {
+        updater.directoryRescanThreshold = 4
+        for number in 0..<8 { try tree.makeFile("b/bulk\(number).txt") }
+        let events = (0..<8).map { event("b/bulk\($0).txt", [.created, .isFile]) }
+
+        #expect(updater.apply(Array(events.prefix(4))).rescannedDirectories == 1)
+        #expect(updater.apply(Array(events.suffix(4))).rescannedDirectories == 0)
+        #expect((0..<8).allSatisfy { has("b/bulk\($0).txt") })
+
+        // 목록을 읽은 뒤에 일어난 변경이면 다시 읽는다.
+        nextID = FileEventStream.currentEventID
+        for number in 8..<12 { try tree.makeFile("b/bulk\(number).txt") }
+        let later = updater.apply((8..<12).map { event("b/bulk\($0).txt", [.created, .isFile]) })
+        #expect(later.rescannedDirectories == 1)
+        #expect((8..<12).allSatisfy { has("b/bulk\($0).txt") })
     }
 
     @Test func ignoresExcludedDirectories() throws {

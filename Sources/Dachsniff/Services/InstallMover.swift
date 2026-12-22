@@ -45,13 +45,13 @@ struct InstallMover {
     /// 다른 Dachsniff를 끝내고, 사본을 놓고, 남은 원본을 치운 뒤 새 자리의 앱을 연다. 성공하면 부른 쪽은 바로 종료한다.
     /// 실패하면 아무것도 바꾸지 않은 채(또는 옛 설치를 그대로 둔 채) 던진다.
     func moveAndRelaunch() throws {
-        try quitOtherInstances()
+        try Self.quitOtherInstances()
         try place()
         let origin = Self.originalLocation(of: source)
         var volume: String?
         if let origin, let root = InstallLocation.volumeRoot(of: origin.path) {
-            // DMG는 이 프로세스가 끝난 뒤 꺼낸다(실행 중인 파일이 그 안에 있다).
-            volume = root
+            // DMG는 이 프로세스가 끝난 뒤 꺼낸다(실행 중인 파일이 그 안에 있다). 외장 디스크에서 실행했으면 그대로 둔다.
+            if DiskImageVolume.isDiskImage(URL(fileURLWithPath: root, isDirectory: true)) { volume = root }
         } else if let origin, FileManager.default.isWritableFile(atPath: origin.deletingLastPathComponent().path) {
             // 다운로드 폴더의 원본. 실행 중이어도 옮길 수 있고, 휴지통이라 되돌릴 수 있다.
             try? FileManager.default.trashItem(at: origin, resultingItemURL: nil)
@@ -59,9 +59,16 @@ struct InstallMover {
         Self.relaunch(destination, ejecting: volume)
     }
 
+    /// 응용 프로그램 폴더에 있는 앱(`app`)의 격리 표시를 지우고, 이 프로세스가 끝난 뒤 그 자리에서 다시 연다.
+    static func reopenInPlace(_ app: URL) throws {
+        try quitOtherInstances()
+        guard removeQuarantine(app) else { throw MoveError.quarantineNotRemoved }
+        relaunch(app, ejecting: nil)
+    }
+
     /// 실행 중인 다른 사본(대개 옛 버전)을 정상 종료시킨다. 종료할 때 창 배치·색인을 저장하므로 잠깐 기다린다.
-    private func quitOtherInstances() throws {
-        let others = Self.otherInstances()
+    private static func quitOtherInstances() throws {
+        let others = otherInstances()
         others.forEach { $0.terminate() }
         let deadline = Date().addingTimeInterval(30)
         while others.contains(where: { !$0.isTerminated }), Date() < deadline {
@@ -88,17 +95,20 @@ struct InstallMover {
         }
     }
 
-    private static func removeQuarantine(_ app: URL) {
+    /// 번들에 표시가 남아 있지 않으면 true.
+    @discardableResult
+    private static func removeQuarantine(_ app: URL) -> Bool {
         let xattr = Process()
         xattr.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
         xattr.arguments = ["-d", "-r", "com.apple.quarantine", app.path]
         xattr.standardError = FileHandle.nullDevice
         try? xattr.run()
         xattr.waitUntilExit()
+        return getxattr(app.path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) < 0 && errno == ENOATTR
     }
 
     /// 격리된 사본(App Translocation)이면 사용자가 실제로 연 원본 자리. 알 수 없으면 nil.
-    private static func originalLocation(of app: URL) -> URL? {
+    static func originalLocation(of app: URL) -> URL? {
         guard InstallLocation.isTranslocated(app.path) else { return app }
         // 공개 헤더가 없는 Security 함수라 있을 때만 쓴다. 없으면 원본은 그대로 둔다.
         guard let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY),
@@ -123,10 +133,12 @@ struct InstallMover {
 
     enum MoveError: LocalizedError {
         case otherInstanceStillRunning
+        case quarantineNotRemoved
 
         var errorDescription: String? {
             switch self {
             case .otherInstanceStillRunning: return "실행 중인 Dachsniff를 종료한 뒤 다시 시도하세요."
+            case .quarantineNotRemoved: return "응용 프로그램 폴더의 Dachsniff를 변경할 권한이 없습니다."
             }
         }
     }

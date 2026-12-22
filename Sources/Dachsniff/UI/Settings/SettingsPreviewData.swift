@@ -88,10 +88,9 @@ enum SettingsPreviewData {
             URL(fileURLWithPath: "/Users/me/Projects/app/node_modules", isDirectory: true),
             URL(fileURLWithPath: "/Volumes/Backup", isDirectory: true),
         ]
-        func addExcludedFolder(_ folder: URL) -> Bool {
-            guard !excludedFolders.contains(folder) else { return false }
-            excludedFolders.append(folder)
-            return true
+        func addExcludedFolders(_ folders: [URL], completion: @escaping () -> Void) {
+            excludedFolders += folders.filter { !excludedFolders.contains($0) }
+            completion()
         }
         func removeExcludedFolder(_ folder: URL) { excludedFolders.removeAll { $0 == folder } }
         func rebuildIndex() {

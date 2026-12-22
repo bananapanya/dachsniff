@@ -35,16 +35,29 @@ public struct TypeSelectBuffer {
     /// 입력란 밖에서는 한글이 조합되지 않고 누른 자모대로 온다("한" → "ㅎㅏㄴ"). 그래서 한글 검색어는 이름도 자모로 풀어 견준다.
     public static func bestMatch(for query: String, in names: [String]) -> Int? {
         guard !query.isEmpty else { return nil }
-        let typed = HangulKeystrokes.expand(query)
-        guard typed == query, !HangulKeystrokes.containsJamo(query) else {
-            return match(typed, in: names.map(HangulKeystrokes.expand))
-        }
-        return match(query, in: names)
+        guard let typed = HangulKeystrokes.query(query) else { return match(query, in: names) }
+        return match(typed, in: names.map(HangulKeystrokes.expand))
+    }
+
+    /// 표의 type-select가 고를 줄: `start`부터 아래로, 끝에서 처음으로 돌아 `end` 앞까지(둘이 같으면 한 바퀴)에서
+    /// 검색어로 시작하는 첫 이름. 이름이 없는 줄(그룹 머리글)은 건너뛴다. 맞는 이름이 없으면 nil.
+    public static func nextMatch(for query: String, from start: Int, to end: Int, count: Int, name: (Int) -> String?) -> Int? {
+        guard !query.isEmpty, (0..<count).contains(start) else { return nil }
+        let typed = HangulKeystrokes.query(query)
+        var row = start
+        repeat {
+            if let name = name(row), hasPrefix(typed == nil ? name : HangulKeystrokes.expand(name), typed ?? query) { return row }
+            row = (row + 1) % count
+        } while row != end && row != start
+        return nil
+    }
+
+    private static func hasPrefix(_ name: String, _ query: String) -> Bool {
+        name.range(of: query, options: [.anchored, .caseInsensitive, .diacriticInsensitive, .widthInsensitive]) != nil
     }
 
     private static func match(_ query: String, in names: [String]) -> Int? {
-        let options: String.CompareOptions = [.anchored, .caseInsensitive, .diacriticInsensitive, .widthInsensitive]
-        if let prefixed = names.firstIndex(where: { $0.range(of: query, options: options) != nil }) {
+        if let prefixed = names.firstIndex(where: { hasPrefix($0, query) }) {
             return prefixed
         }
         var best: Int?

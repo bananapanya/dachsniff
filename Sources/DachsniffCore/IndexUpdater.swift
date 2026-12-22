@@ -16,8 +16,6 @@ public final class IndexUpdater {
         public var needsRebuild = false
         /// 볼륨이 마운트되거나 해제됐다.
         public var volumesChanged = false
-        /// `needsRebuild`의 까닭이 큰 범위의 다시 훑기(MustScanSubDirs)다. 루트가 바뀐 것이 아니다.
-        public var rebuildForLargeRescan = false
         /// 사라진(해제되거나 지워진) 떼어 낼 수 있는 루트(`detachableRoots`). 전체를 다시 색인하지 않고 그 루트만 뺀다.
         public var lostRoots: [String] = []
         /// 통째로 다시 훑어야 하는 떼어 낼 수 있는 루트(그 루트나 큰 하위 트리의 다시 훑기, 루트 자리가 바뀜).
@@ -31,11 +29,6 @@ public final class IndexUpdater {
     public let exclusions: IndexExclusions
     /// 마지막으로 반영한 이벤트 ID. 스냅샷에 같이 저장한다.
     public private(set) var lastEventID: UInt64
-    /// 큰 범위의 다시 훑기를 다시 색인으로 바꿔도 되는지. 연달아 다시 색인하지 않도록 엔진이 끈다.
-    public var allowsRebuildForLargeRescans = true
-    /// 이 ID까지의 이벤트는 전체 색인이 디스크를 직접 읽으며 이미 반영했다. 색인 직후 기록을 재생할 때
-    /// FSEvents가 그 구간을 `/` 다시 훑기로 합쳐 보내는 일이 잦다(실측). 그 구간의 큰 다시 훑기는 건너뛴다.
-    public var coveredThroughEventID: UInt64 = 0
     /// 다시 훑을 하위 트리의 항목이 이보다 많으면 큰 범위로 본다.
     public var largeRescanEntryCount = 100_000
     /// 한 폴더에 이만큼 이상 변경이 몰리면 항목별로 처리하지 않고 폴더를 한 번 다시 읽는다.
@@ -54,6 +47,12 @@ public final class IndexUpdater {
         get { builder.blockedDirectories }
         set { builder.blockedDirectories = newValue }
     }
+    /// 막혀 있는 동안 그 아래의 변경을 건너뛴 폴더. 열리면 엔진이 다시 읽는다.
+    var skippedDirectories: Set<String> = []
+    /// 마지막으로 다시 읽은 폴더와 읽기 직전의 이벤트 ID. 그 ID까지의 변경은 읽은 목록에 이미 들어 있다.
+    var lastListing: (path: String, eventID: UInt64)?
+    /// 빌더가 취소되어 변경을 다 반영하지 못했다. 인덱스가 `lastEventID`까지 맞지 않으므로 저장하지 않는다.
+    var wasInterrupted = false
 
     public convenience init(
         index: FileIndex,
@@ -117,8 +116,7 @@ public final class IndexUpdater {
             }
             // 제외 폴더 안의 변경은 디스크를 확인하지 않고 버린다. `lstat`만 해도 권한을 묻는 창이 뜰 수 있다.
             if exclusions.coversContents(CanonicalPath.trimmed(event.path), roots: roots) { continue }
-            if !flags.isDisjoint(with: [.mustScanSubDirs, .userDropped, .kernelDropped]) {
-                if event.id <= coveredThroughEventID, isLargeRescan(event.path) { continue }
+            if !flags.isDisjoint(with: .rescans) {
                 rescans.append(event.path)
                 continue
             }
@@ -133,157 +131,23 @@ public final class IndexUpdater {
         }
         if outcome.needsRebuild { return outcome }
 
-        let blocked = blockedDirectories
         let lost = outcome.lostRoots
         let rescanRoots = collapse(rescans).filter { path in
-            !blocked.covers(path) && !lost.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
+            !skipsBlocked(path) && !lost.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
         }
         changes = changes.filter { path, _ in
-            !blocked.covers(path) && !rescanRoots.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
+            !rescanRoots.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
                 && !lost.contains { CanonicalPath.isSameOrDescendant(path, of: $0) }
         }
-        if changes.count == 1, directoryRescanThreshold > 1, let path = changes.keys.first {
-            upsert(path, outcome: &outcome)
+        if changes.count == 1, directoryRescanThreshold > 1, let (path, event) = changes.first {
+            upsert(path, flags: event.flags, outcome: &outcome)
         } else if !changes.isEmpty {
             applyRenames(&changes, outcome: &outcome)
             applyItemChanges(changes, outcome: &outcome)
         }
-        if rescanRoots.isEmpty { return outcome }
-        // 루트나 큰 하위 트리를 다시 훑으라면(FSEvents가 그 사이 변경을 합쳐 버린 경우) 한 폴더씩 맞추는 것보다
-        // 병렬로 다시 색인하는 편이 몇 배 빠르다(실제 디스크: `/` 전체를 맞추기 몇 분 대 다시 색인 35초).
-        // 떼어 낼 수 있는 루트 쪽은 그 루트만 다시 색인하게 넘긴다.
-        guard let plan = planRescans(rescanRoots, outcome: &outcome) else {
-            outcome.needsRebuild = true
-            outcome.rebuildForLargeRescan = true
-            return outcome
-        }
-        for (path, skipping) in plan {
+        for (path, skipping) in planRescans(rescanRoots, outcome: &outcome) {
             rescan(path, skipping: skipping, outcome: &outcome)
         }
         return outcome
-    }
-
-    // MARK: - 이름 변경
-
-    /// 같은 inode의 이름 변경 두 건(옛 경로는 없고 새 경로는 있음)을 인덱스 안의 이동으로 바꾼다.
-    /// 폴더를 옮겨도 아래를 다시 읽지 않아도 된다. 옮긴 폴더는 한 단계만 다시 읽어 확인한다.
-    private func applyRenames(_ changes: inout [String: FileEvent], outcome: inout Outcome) {
-        var byInode: [UInt64: [String]] = [:]
-        for (path, event) in changes where event.flags.contains(.renamed) {
-            if let inode = event.inode { byInode[inode, default: []].append(path) }
-        }
-        for paths in byInode.values where paths.count == 2 {
-            let states = paths.map(diskState)
-            let present = zip(paths, states).compactMap { path, state -> (String, DiskAttributes)? in
-                if case .present(let attributes) = state { return (path, attributes) }
-                return nil
-            }
-            // 대소문자만 바꾼 이름은 옛 경로도 `lstat`에 잡힌다. 폴더를 다시 읽어 실제 이름만 남긴다.
-            if present.count == 2, let parent = CanonicalPath.parent(of: paths[0]), parent == CanonicalPath.parent(of: paths[1]) {
-                changes[paths[0]] = nil
-                changes[paths[1]] = nil
-                reconcile(parent, recursive: false, outcome: &outcome)
-                continue
-            }
-            // 막힌 경로가 끼면 짝짓지 않는다(항목별 처리에서 건너뛴다).
-            guard !states.contains(.blocked), present.count == 1, let (newPath, attributes) = present.first,
-                  let oldPath = paths.first(where: { $0 != newPath }),
-                  let newParentPath = CanonicalPath.parent(of: newPath) else { continue }
-            if attributes.kind.contains(.directory), exclusions.excludesDirectory(path: newPath) { continue }
-            let newName = Array(CanonicalPath.lastComponent(of: newPath).utf8)
-            let moved: Bool = index.writeIfChanged { store, changed in
-                guard let id = store.lookup(path: oldPath), !store.entryFlags(id).contains(.root),
-                      store.lookup(path: newPath) == nil,
-                      let newParent = store.lookup(path: newParentPath),
-                      store.entryFlags(id).contains(.directory) == attributes.kind.contains(.directory) else {
-                    return false
-                }
-                newName.withUnsafeBufferPointer { store.move(id, to: newParent, name: $0) }
-                store.setAttributes(id, attributes)
-                changed = true
-                return true
-            }
-            guard moved else { continue }
-            changes[oldPath] = nil
-            changes[newPath] = nil
-            outcome.appliedPaths += 2
-            if attributes.kind.contains(.directory) {
-                reconcile(newPath, recursive: false, outcome: &outcome)
-            }
-        }
-    }
-
-    // MARK: - 항목별 반영
-
-    private func applyItemChanges(_ changes: [String: FileEvent], outcome: inout Outcome) {
-        // 한 폴더에 몰린 변경은 폴더를 한 번 다시 읽는 편이 싸다.
-        var byParent: [String: Int] = [:]
-        for path in changes.keys {
-            if let parent = CanonicalPath.parent(of: path) { byParent[parent, default: 0] += 1 }
-        }
-        let busyParents = Set(byParent.filter { $0.value >= directoryRescanThreshold }.keys)
-        // 부모가 먼저 생기도록 얕은 경로부터.
-        let ordered = changes.keys.sorted { depth(of: $0) < depth(of: $1) }
-        for path in ordered {
-            if let parent = CanonicalPath.parent(of: path), busyParents.contains(parent) { continue }
-            upsert(path, outcome: &outcome)
-        }
-        for parent in busyParents.sorted(by: { depth(of: $0) < depth(of: $1) }) {
-            reconcile(parent, recursive: false, outcome: &outcome)
-        }
-    }
-
-    /// 경로 하나를 디스크 상태에 맞춘다. 있으면 넣거나 고치고, 없으면 지운다.
-    func upsert(_ path: String, outcome: inout Outcome) {
-        let attributes: DiskAttributes
-        switch diskState(path) {
-        case .blocked:
-            // 열 수 없는 동안은 모른다. 지우지 않는다(열리면 그 폴더를 다시 읽는다).
-            return
-        case .present(let found):
-            attributes = found
-        case .missing:
-            outcome.appliedPaths += 1
-            index.writeIfChanged { store, changed in
-                guard let id = store.lookup(path: path) else { return }
-                if store.entryFlags(id).contains(.root) {
-                    if detachableRoots.contains(path) {
-                        if !outcome.lostRoots.contains(path) { outcome.lostRoots.append(path) }
-                    } else {
-                        outcome.needsRebuild = true
-                    }
-                } else {
-                    store.removeSubtree(id)
-                    changed = true
-                }
-            }
-            return
-        }
-        outcome.appliedPaths += 1
-        let isDirectory = attributes.kind.contains(.directory)
-        if isDirectory, exclusions.excludesDirectory(path: path) { return }
-        guard let parentPath = CanonicalPath.parent(of: path) else { return }
-        let newDirectory: IndexStore.ID? = index.writeIfChanged { store, changed in
-            if let id = store.lookup(path: path) {
-                if store.entryFlags(id).contains(.directory) == isDirectory {
-                    changed = store.setAttributes(id, attributes)
-                    return nil
-                }
-                store.removeSubtree(id)
-                changed = true
-            }
-            var listing = DirectoryListing()
-            listing.append(
-                name: CanonicalPath.lastComponent(of: path), kind: attributes.kind,
-                size: attributes.size, allocated: attributes.allocated, modified: attributes.modified
-            )
-            guard let parent = store.lookup(path: parentPath), store.entryFlags(parent).contains(.directory),
-                  let id = store.insert(listing, parent: parent).first else { return nil }
-            changed = true
-            return isDirectory ? id : nil
-        }
-        if let newDirectory {
-            builder.indexContents(of: [(newDirectory, path)], onProgress: nil)
-        }
     }
 }

@@ -55,6 +55,24 @@ import Foundation
         #expect(index.path(of: reused) == "/r/new")
     }
 
+    /// 첫 자식, 가운데 폴더, 마지막 자식을 함께 지워도 남은 형제의 연결과 상위 폴더의 크기가 맞아야 한다.
+    @Test func removingSeveralChildrenKeepsTheOthersLinkedAndCounted() throws {
+        let index = makeIndex(["a.txt", "b/x/y.txt", "c.txt", "d/z.txt", "e.txt"], size: 10)
+        let root = try #require(index.lookup(path: "/r"))
+        let doomed = try ["a.txt", "b", "e.txt"].map { try #require(index.lookup(path: "/r/" + $0)) }
+
+        index.write { $0.removeChildren(Set(doomed), of: root) }
+
+        #expect(try index.allPaths() == ["/r/c.txt", "/r/d", "/r/d/z.txt"])
+        #expect(index.count == 3)
+        #expect(index.folderSizes().size(ofFolderAt: "/r") == 20)
+        index.write { $0.removeChildren(Set($0.children(of: root)), of: root) }
+        #expect(index.count == 0)
+        #expect(index.folderSizes().size(ofFolderAt: "/r") == 0)
+        index.insert(name: "new.txt", under: root, isDirectory: false)
+        #expect(try index.allPaths() == ["/r/new.txt"])
+    }
+
     @Test func renameChangesNameAndKeepsChildren() throws {
         let index = makeIndex(["old/child.txt"])
         let old = try #require(index.lookup(path: "/r/old"))

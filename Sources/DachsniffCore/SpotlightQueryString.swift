@@ -43,7 +43,8 @@ public enum SpotlightQueryString {
             current = ""
         }
 
-        for character in text {
+        // NUL은 질의를 거기서 끊어 예외를 낸다.
+        for character in String(text.unicodeScalars.filter { $0 != "\0" }) {
             if character == "\"" {
                 if inQuotes {
                     inQuotes = false
@@ -90,9 +91,10 @@ public enum SpotlightQueryString {
     /// 큰따옴표 값 안에 넣을 수 있게 백슬래시로 escape한다.
     /// `keepingWildcards`가 false면 `*`·`?`도 글자 그대로 찾도록 escape한다.
     static func escape(_ term: String, keepingWildcards: Bool) -> String {
-        var escaped = ""
-        for character in term {
-            switch character {
+        // 글자(Character)로 보면 `"` 뒤에 결합 문자가 붙은 것을 놓치므로 스칼라로 본다.
+        var escaped = String.UnicodeScalarView()
+        for scalar in term.unicodeScalars {
+            switch scalar {
             case "\\", "\"":
                 escaped.append("\\")
             case "*" where !keepingWildcards, "?" where !keepingWildcards:
@@ -100,8 +102,8 @@ public enum SpotlightQueryString {
             default:
                 break
             }
-            escaped.append(character)
+            escaped.append(scalar)
         }
-        return escaped
+        return String(escaped)
     }
 }

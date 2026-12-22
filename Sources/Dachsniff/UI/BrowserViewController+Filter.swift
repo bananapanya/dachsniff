@@ -36,11 +36,13 @@ extension BrowserViewController {
 
     func closeFolderFilter(restoreSelection: Bool = true) {
         guard let bar = folderFilter else { return }
+        let hadFocus = bar.containsFirstResponder
         folderFilter = nil
         updateNavigationButtons()
         let restore = restoreSelection && activeView.selectedItems.isEmpty && !bar.initialSelection.isEmpty
         bar.stop()
         if restore { activeView.select(bar.initialSelection) }
+        if hadFocus { focus() }
         updateStatus()
     }
 }

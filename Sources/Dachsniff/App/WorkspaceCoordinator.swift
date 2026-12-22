@@ -19,7 +19,7 @@ final class WorkspaceCoordinator {
     }
     /// 마지막으로 닫은 창의 상태. 창이 모두 닫힌 뒤 다시 열 때 쓴다.
     private(set) var lastClosedWindow: WindowState?
-    var unmountObservation: NotificationObservation?
+    var volumeObservations: [NotificationObservation] = []
     /// 앱 전체의 퀵서치 색인. 창을 열기 전에 넣는다(그 뒤에 연 창의 탐색 화면부터 쓴다). 스냅샷 모드에서는 보통 nil.
     var searchIndex: SearchIndexService?
 
@@ -29,7 +29,7 @@ final class WorkspaceCoordinator {
         self.favorites = favorites
         self.volumes = volumes
         self.fileOperations = fileOperations
-        observeUnmounts()
+        observeVolumes()
         TabDragSession.handler = self
     }
 
@@ -74,17 +74,31 @@ final class WorkspaceCoordinator {
         }
     }
 
-    /// 새 창(⌘N). 홈 폴더(또는 `url`)로 열고 지금 창에서 조금 비켜 놓는다.
+    /// 새 창(⌘N). 홈 폴더(또는 `url`)로 연다. 크기와 사이드바는 맨 앞 탐색 창을 따르고, 조금 비켜 놓는다.
     @discardableResult
     func openNewWindow(at url: URL? = nil) -> BrowserWindowController {
-        let controller = makeController(WindowState(layout: PaneLayout(url: url ?? Self.homeURL)))
-        if let window = controller.window, let current = NSApp.keyWindow ?? controllers.first?.window, current !== window {
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: current.frame.minX, y: current.frame.maxY)))
+        let front = frontmostController
+        var state = front?.state ?? WindowState(layout: PaneLayout(url: Self.homeURL))
+        state.layout = PaneLayout(url: url ?? Self.homeURL)
+        let controller = makeController(state)
+        if let window = controller.window, let frame = state.frame, let screen = front?.window?.screen ?? .main {
+            Self.cascade(window, from: frame, in: screen.visibleFrame)
         }
         controller.showWindow(nil)
         controller.focusActiveBrowser()
         scheduleSave()
         return controller
+    }
+
+    /// `window`를 `frame`에서 조금 비켜 놓는다. 화면을 가득 채운 창에서 열어도 보이는 영역 밖으로 나가지 않는다.
+    static func cascade(_ window: NSWindow, from frame: WindowFrame, in visible: NSRect) {
+        let corner = window.cascadeTopLeft(from: NSPoint(x: frame.x, y: frame.y + frame.height))
+        let size = window.frame.size
+        let placed = TearOffPlacement.frame(
+            width: size.width, height: size.height, cursorX: corner.x, cursorY: corner.y, anchorX: 0, anchorY: size.height,
+            visible: WindowFrame(visible)
+        )
+        window.setFrameOrigin(NSPoint(x: placed.x, y: placed.y))
     }
 
     // MARK: - 퀵서치에서 열기

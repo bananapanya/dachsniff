@@ -30,27 +30,31 @@ extension FileOperation {
         }
     }
 
-    private func parents(of urls: [URL]) -> [URL] {
-        urls.map { $0.deletingLastPathComponent() }
+    private func parents(of urls: [URL]) -> [URL] { uniqueParentFolders(of: urls) }
+}
+
+/// 항목들이 든 폴더. 처음 나온 순서로 하나씩만. 수만 개를 옮겨도 폴더는 몇 개뿐이므로 경로 문자열로 먼저 거른다.
+func uniqueParentFolders(of urls: [URL]) -> [URL] {
+    var seen: Set<String> = []
+    return urls.compactMap { url in
+        guard let parent = CanonicalPath.parent(of: url.path), seen.insert(parent).inserted else { return nil }
+        return URL(fileURLWithPath: parent, isDirectory: true)
     }
 }
 
 extension FileOperationRecord {
     /// 실제로 일어난 효과가 바꾼 폴더.
-    public var affectedFolders: [URL] {
-        effects.flatMap(\.affectedFolders)
-    }
+    public var affectedFolders: [URL] { uniqueParentFolders(of: effects.flatMap(\.touchedItems)) }
 }
 
 extension FileEffect {
-    var affectedFolders: [URL] {
+    /// 이 효과로 생기거나 사라진 자리.
+    var touchedItems: [URL] {
         switch self {
         case .created(let url), .removedEmptyFolder(let url), .createdEmptyFolder(let url), .deletedPermanently(let url):
-            return [url.deletingLastPathComponent()]
-        case .moved(let from, let to):
-            return [from.deletingLastPathComponent(), to.deletingLastPathComponent()]
-        case .trashed(let original, let trashURL), .restored(let original, let trashURL):
-            return [original.deletingLastPathComponent(), trashURL.deletingLastPathComponent()]
+            return [url]
+        case .moved(let from, let to): return [from, to]
+        case .trashed(let original, let trashURL), .restored(let original, let trashURL): return [original, trashURL]
         }
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// 폴더를 보여주는 방식.
-public enum ViewMode: String, Codable, CaseIterable {
+public enum ViewMode: String, Codable, CaseIterable, Sendable {
     case list, icon, column, gallery
 
     public var title: String {
@@ -15,7 +15,7 @@ public enum ViewMode: String, Codable, CaseIterable {
 }
 
 /// 항목을 묶는 기준.
-public enum Grouping: String, Codable, CaseIterable {
+public enum Grouping: String, Codable, CaseIterable, Sendable {
     case none, kind, modified, created, size
 
     public var title: String {

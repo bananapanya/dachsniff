@@ -12,6 +12,7 @@ public struct TagBatchResult {
 ///
 /// 태그는 `com.apple.metadata:_kMDItemUserTags` xattr(문자열 배열)에 저장된다.
 /// `URLResourceKey.tagNamesKey`는 색을 돌려주지 않으므로 xattr를 직접 읽고 쓴다.
+/// 시스템은 마지막 색 태그의 색을 예전 색 레이블(`FinderLabel`)에도 남기므로 같이 맞춘다.
 /// 디스크를 건드리므로 백그라운드에서 부른다.
 public struct TagService {
     public init() {}
@@ -20,8 +21,17 @@ public struct TagService {
 
     /// 항목의 태그(저장된 순서). 태그가 없거나 읽을 수 없으면 빈 배열.
     public func tags(of url: URL) -> [FinderTag] {
-        guard let stored = ExtendedAttributes.readPropertyList(ExtendedAttributes.userTags, at: url) as? [String] else {
-            return []
+        (try? storedTags(of: url)) ?? []
+    }
+
+    /// 태그를 읽지 못했거나 모르는 형식이면 오류를 던진다. 빈 목록으로 보고 고쳐 쓰면 있던 태그가 지워진다.
+    private func storedTags(of url: URL) throws -> [FinderTag] {
+        guard let data = try ExtendedAttributes.value(ExtendedAttributes.userTags, at: url), !data.isEmpty else {
+            // 색 레이블만 있는 항목은 시스템도 그 색의 태그가 있는 것으로 본다.
+            return FinderLabel.color(of: url).flatMap(StandardTags.tag(for:)).map { [$0] } ?? []
+        }
+        guard let stored = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String] else {
+            throw CocoaError(.propertyListReadCorrupt)
         }
         return stored.map(FinderTag.init(storageString:)).filter { !$0.name.isEmpty }
     }
@@ -41,6 +51,7 @@ public struct TagService {
                 try ExtendedAttributes.writePropertyList(
                     unique.map(\.storageString), name: ExtendedAttributes.userTags, at: url)
             }
+            try FinderLabel.setColor(unique.last { $0.color != .none }?.color ?? .none, of: url)
         } catch {
             throw FileAttributeError.make(error, action: "태그 변경", url: url)
         }
@@ -48,7 +59,7 @@ public struct TagService {
 
     /// 태그를 더한다. 같은 태그가 이미 있으면 새 색으로 바꾸고 자리는 유지한다.
     public func addTag(_ tag: FinderTag, to url: URL) throws {
-        var current = tags(of: url)
+        var current = try tagsToEdit(of: url)
         if let index = current.firstIndex(where: { $0.isSameTag(as: tag) }) {
             guard current[index] != tag else { return }
             current[index] = tag
@@ -59,10 +70,18 @@ public struct TagService {
     }
 
     public func removeTag(_ tag: FinderTag, from url: URL) throws {
-        let current = tags(of: url)
+        let current = try tagsToEdit(of: url)
         let remaining = current.filter { !$0.isSameTag(as: tag) }
         guard remaining.count != current.count else { return }
         try setTags(remaining, of: url)
+    }
+
+    private func tagsToEdit(of url: URL) throws -> [FinderTag] {
+        do {
+            return try storedTags(of: url)
+        } catch {
+            throw FileAttributeError.make(error, action: "태그 변경", url: url)
+        }
     }
 
     // MARK: - 여러 항목

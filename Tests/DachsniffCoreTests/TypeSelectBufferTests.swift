@@ -39,6 +39,24 @@ import Foundation
         #expect(TypeSelectBuffer.bestMatch(for: "ㅂ", in: names) == 0)
     }
 
+    @Test func nextMatchStaysInTheGivenRowsAndWraps() {
+        let names = [nil, "report", "가나다", "한글", nil, "Readme", "하늘"]
+        func next(_ query: String, from start: Int, to end: Int) -> Int? {
+            TypeSelectBuffer.nextMatch(for: query, from: start, to: end, count: names.count) { names[$0] }
+        }
+        #expect(next("re", from: 0, to: 0) == 1)
+        #expect(next("re", from: 2, to: 2) == 5)
+        #expect(next("re", from: 6, to: 6) == 1)
+        #expect(next("re", from: 2, to: 5) == nil)
+        #expect(next("ㅎㅏㄴ", from: 0, to: 0) == 3)
+        #expect(next("ㅎㅏㄴ", from: 4, to: 4) == 6)
+        #expect(next("ㅎㅏㄴㅡ", from: 0, to: 0) == 6)
+        #expect(next("한", from: 0, to: 0) == 3)
+        #expect(next("ㅂ", from: 0, to: 0) == nil)
+        #expect(next("", from: 0, to: 0) == nil)
+        #expect(TypeSelectBuffer.nextMatch(for: "a", from: 0, to: 0, count: 0) { _ in "a" } == nil)
+    }
+
     @Test func withoutPrefixMatchPicksNextNameAlphabetically() {
         let names = ["delta", "alpha", "charlie", "echo"]
         #expect(TypeSelectBuffer.bestMatch(for: "b", in: names) == 2)

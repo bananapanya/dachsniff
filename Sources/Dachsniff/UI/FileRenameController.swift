@@ -61,6 +61,14 @@ final class FileRenameController: NSObject {
         finish()
     }
 
+    /// 다른 폴더로 옮겨 갈 때 끝낸다. 그대로 쓸 수 있는 이름이면 확정하고, 알리거나 물어봐야 하는 이름이면 되돌린다.
+    func endWithoutAsking() {
+        guard let item, let field else { return }
+        guard !isResolving, case .valid(_, let warnings) = RenameValidator.validate(field.stringValue, for: item.url),
+              warnings.isEmpty else { return cancel() }
+        commit()
+    }
+
     /// 확정한 이름으로 바꾸지 못했을 때, 칸에 남은 새 이름을 원래 이름으로 돌린다.
     func restoreName(of item: FileItem) {
         guard self.item?.url != item.url else { return }

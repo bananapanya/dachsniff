@@ -61,6 +61,8 @@ final class QuickSearchResultsView: NSView {
 
     /// 결과를 바꾼다. `keeping` 경로 중 새 결과에 있는 행을 선택하고 보던 자리를 지킨다. 하나도 없으면 첫 행.
     func show(_ newHits: [SearchHit], highlighting text: String, keeping paths: Set<String> = []) {
+        // 색인이 바뀔 때마다 다시 찾지만 대개 결과는 그대로다. 그때는 다시 그리지 않는다.
+        if !paths.isEmpty, newHits == hits, text == highlightText { return }
         let origin = hits.isEmpty ? nil : tableView.enclosingScrollView?.contentView.bounds.origin
         hits = newHits
         highlightText = text

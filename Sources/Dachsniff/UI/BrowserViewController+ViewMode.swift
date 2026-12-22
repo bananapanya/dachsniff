@@ -65,6 +65,8 @@ extension BrowserViewController {
         let view = content.install(mode, settings: viewSettings)
         bindContentView(view)
         if hadFocus { focus() }
+        // 떠 있는 Quick Look 패널은 스스로 새 화면을 찾지 않아, 사라진 화면의 항목을 계속 보여 준다.
+        PreviewService.updatePanelController()
         guard populate else { return }
         fill(view, carried: carried, selection: selection)
     }
@@ -78,13 +80,14 @@ extension BrowserViewController {
             return
         }
         let retained = ViewModeSwitch.retainedSelection(selection, in: currentURL)
-        pendingSelection = retained.isEmpty ? nil : (retained, false)
+        pendingSelection = retained.isEmpty ? nil : (retained, false, selectionGuard())
         if view is ColumnNavigatingView {
             reloadColumns()
         } else if let carried, shownFolder?.url.path == currentURL.path {
             shownFolder = (currentURL, carried)
             interactions.folderURL = currentURL
             view.show(carried, keepingState: false)
+            noteAutomaticSelection()
             applyPendingSelection()
             updateStatus()
             updateWatchedFolders()
@@ -140,10 +143,7 @@ extension BrowserViewController {
         content.previewSelection(in: currentURL)
     }
 
-    var isFocusInContent: Bool {
-        guard let responder = view.window?.firstResponder as? NSView else { return false }
-        return responder.isDescendant(of: content.view)
-    }
+    var isFocusInContent: Bool { content.view.containsFirstResponder }
 
     // MARK: - 컬럼 보기
 
@@ -165,6 +165,7 @@ extension BrowserViewController {
         } else {
             let home = FileManager.default.homeDirectoryForCurrentUser
             columns.showPath(url, root: ViewModeSwitch.columnRoot(for: url, home: home))
+            noteAutomaticSelection()
         }
         restorePositionIfReady()
         applyPendingSelection()
@@ -181,6 +182,7 @@ extension BrowserViewController {
         BrowserLibrary.shared.remember(url, as: .folders)
         history.visit(url.standardizedFileURL)
         pathBar.show(url)
+        statusBar.loadVolume(for: url)
         updateNavigationButtons()
         onNavigate?(url)
         updateStatus()
@@ -192,6 +194,7 @@ extension BrowserViewController {
         restorePositionIfReady()
         applyPendingSelection()
         updateStatus()
+        updatePreviewPane()
         updateWatchedFolders()
     }
 

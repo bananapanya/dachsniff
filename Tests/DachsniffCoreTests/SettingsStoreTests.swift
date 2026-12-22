@@ -71,6 +71,24 @@ import Foundation
         #expect(store.excludedFolders.count == 1)
     }
 
+    /// 색인은 `/private`가 붙은 실제 경로로 비교한다. `/private/tmp`는 있는 폴더라 Foundation이 `/tmp`로 줄인다.
+    @Test func keepsTheRealPathThatTheIndexCompares() {
+        let store = SearchSettingsStore(defaults: scratch.defaults)
+        #expect(store.addExcludedFolder(folder("/private/tmp")))
+        #expect(store.excludedFolders.map(\.path) == ["/private/tmp"])
+        #expect(store.isExcluded(folder("/tmp/work")))
+        #expect(!store.addExcludedFolder(folder("/tmp")))
+
+        store.removeExcludedFolder(folder("/private/tmp"))
+        #expect(store.excludedFolders.isEmpty)
+    }
+
+    @Test func readsShortenedPathsAsRealOnes() {
+        scratch.defaults.set(["/variety", "/var/folders/x", "/Users/me"], forKey: "search.excludedFolders")
+        let store = SearchSettingsStore(defaults: scratch.defaults)
+        #expect(store.excludedFolders.map(\.path) == ["/Users/me", "/private/var/folders/x", "/variety"])
+    }
+
     @Test func childOfExcludedFolderIsNotAddedAndParentAbsorbsChildren() {
         let store = SearchSettingsStore(defaults: scratch.defaults)
         store.addExcludedFolder(folder("/a/b/c"))

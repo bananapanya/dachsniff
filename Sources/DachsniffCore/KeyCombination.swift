@@ -38,6 +38,11 @@ public struct KeyCombination: Codable, Hashable {
         return !modifiers.isDisjoint(with: [.command, .option, .control])
     }
 
+    /// ⌘만 함께 누르는 조합(⌘Q, ⌘C, ⌘1). 거의 모든 앱이 메뉴 단축키로 쓴다. 기능 키와 Space는 아니다.
+    public var isAppMenuShortcut: Bool {
+        modifiers == [.command] && !KeyCodeNames.isFunctionKey(keyCode) && keyCode != KeyCodeNames.keyCode(for: "Space")
+    }
+
     // MARK: - 표시
 
     /// macOS 표기. 수정 키는 ⌃⌥⇧⌘ 순서다. 예: `⌥Space`, `⌃⌘F`.

@@ -31,8 +31,11 @@ enum HangulKeystrokes {
         return result
     }
 
-    static func containsJamo(_ text: String) -> Bool {
-        text.unicodeScalars.contains { (0x3131...0x3163).contains($0.value) }
+    /// 검색어를 누른 자모로 푼다. 한글이 없으면 nil이고, 이때는 이름도 풀지 않고 그대로 견준다.
+    static func query(_ text: String) -> String? {
+        let typed = expand(text)
+        let hasJamo = text.unicodeScalars.contains { (0x3131...0x3163).contains($0.value) }
+        return hasJamo || typed != text ? typed : nil
     }
 
     private static func append(_ character: Character, to result: inout String) {

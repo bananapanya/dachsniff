@@ -71,7 +71,7 @@ extension IndexStore {
         return current
     }
 
-    /// 바로 아래 자식 중 이름이 같은 것. 바이트가 다르면 NFC로 맞춰 한 번 더 비교한다(APFS는 정규화를 가리지 않는다).
+    /// 바로 아래 자식 중 이름이 같은 것. 바이트가 같은 것이 없으면 정규화를 가리지 않고 한 번 더 비교한다(APFS와 같다).
     func lookupChild(_ parentID: ID, name: UnsafeBufferPointer<UInt8>) -> ID? {
         guard isLive(parentID) else { return nil }
         let exact: ID? = bytes.withUnsafeBufferPointer { buffer in
@@ -90,12 +90,12 @@ extension IndexStore {
         }
         if let exact { return exact }
         guard name.contains(where: { $0 >= 0x80 }) else { return nil }
-        let wanted = String(decoding: name, as: UTF8.self).precomposedStringWithCanonicalMapping
+        // String 비교는 정규화를 가리지 않으면서 처음 다른 글자에서 멈춘다. 이름마다 NFC로 바꾸면 큰 폴더에서 느리다.
+        let wanted = String(decoding: name, as: UTF8.self)
         var child = firstChild[Int(parentID)]
         while child != Self.none {
             let candidate = nameBytes(child)
-            if candidate.contains(where: { $0 >= 0x80 }),
-               String(decoding: candidate, as: UTF8.self).precomposedStringWithCanonicalMapping == wanted {
+            if candidate.contains(where: { $0 >= 0x80 }), String(decoding: candidate, as: UTF8.self) == wanted {
                 return child
             }
             child = nextSibling[Int(child)]

@@ -118,10 +118,11 @@ public final class DefaultFileViewerManager {
     }
 
     /// 등록 전 설정으로 되돌린다. 백업이 없으면 Finder로 되돌린다(`NSFileViewer`는 지운다).
-    /// 이전 폴더 기본 앱이 지금 설치되어 있지 않으면 Finder로 되돌린다.
+    /// 이전 앱이 지금 설치되어 있지 않아도 Finder로 되돌린다.
     public func restore() async throws {
         let saved = backup
-        preferences.setGlobalFileViewer(saved?.fileViewerBundleID)
+        let viewer = saved?.fileViewerBundleID.flatMap { preferences.isInstalled(bundleID: $0) ? $0 : nil }
+        preferences.setGlobalFileViewer(viewer)
         var handler = saved?.folderHandlerBundleID ?? Self.finderBundleID
         if handler == ownBundleID || !preferences.isInstalled(bundleID: handler) { handler = Self.finderBundleID }
         if status().folderHandlerBundleID != handler {

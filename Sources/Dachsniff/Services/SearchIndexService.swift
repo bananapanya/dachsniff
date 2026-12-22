@@ -163,42 +163,11 @@ final class SearchIndexService {
         return cancellation
     }
 
-    // MARK: - 제외 폴더
-
-    /// 사용자가 추가한 제외 폴더(엔진 기본 제외는 빠져 있다).
-    var excludedFolders: [URL] {
-        settings.excludedFolders
-    }
-
-    /// 엔진이 기본으로 빼는 경로(설정 화면에서 보여 주기용).
-    var defaultExcludedPaths: [String] {
-        IndexExclusions.default.paths.sorted()
-    }
-
-    /// 폴더를 제외 목록에 넣고 다시 색인한다. 이미 제외된 폴더(또는 그 안)면 아무 일도 하지 않고 false.
-    /// 엔진이 비교하는 실제 경로(심볼릭 링크를 푼 형태)로 저장한다.
-    @discardableResult
-    func addExcludedFolder(_ url: URL) -> Bool {
-        let canonical = URL(fileURLWithPath: Self.canonicalPath(url), isDirectory: true)
-        guard settings.addExcludedFolder(canonical) else { return false }
-        replaceEngine(deletingSnapshot: true)
-        return true
-    }
-
-    /// 폴더를 제외 목록에서 빼고 다시 색인한다. 없으면 아무 일도 하지 않는다.
-    func removeExcludedFolder(_ url: URL) {
-        let before = settings.excludedFolders
-        settings.removeExcludedFolder(url)
-        settings.removeExcludedFolder(URL(fileURLWithPath: Self.canonicalPath(url), isDirectory: true))
-        guard settings.excludedFolders != before else { return }
-        replaceEngine(deletingSnapshot: true)
-    }
-
     // MARK: - 엔진
 
     /// 옛 엔진을 백그라운드에서 멈춘 뒤(저장하지 않음) 새 설정으로 엔진을 만든다.
     /// 옛 엔진이 완전히 멈춘 뒤에 스냅샷을 지우므로, 옛 엔진의 자동 저장이 새 엔진에 섞이지 않는다.
-    private func replaceEngine(deletingSnapshot: Bool) {
+    func replaceEngine(deletingSnapshot: Bool) {
         replacingEngine = true
         generation += 1
         let requested = generation

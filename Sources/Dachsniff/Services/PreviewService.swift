@@ -29,10 +29,17 @@ final class PreviewService: NSObject {
 
     /// 선택이 바뀌었을 때 떠 있는 패널의 내용을 갱신한다.
     func refresh() {
-        guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible else {
-            return
-        }
-        panel.reloadData()
+        Self.visiblePanel?.reloadData()
+    }
+
+    /// 응답자 체인의 화면이 바뀌었을 때 떠 있는 패널이 새 화면을 따라가게 한다.
+    static func updatePanelController() {
+        visiblePanel?.updateController()
+    }
+
+    private static var visiblePanel: QLPreviewPanel? {
+        guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible else { return nil }
+        return panel
     }
 }
 

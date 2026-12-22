@@ -61,6 +61,7 @@ extension FileOperationEngine {
             guard targets.insert(slot(target)).inserted else {
                 throw FileOperationError(.alreadyExists, url: target)
             }
+            try AttributeFile.requireReturnable(target)
         }
         try renameInOrder(changes)
     }
@@ -132,7 +133,7 @@ extension FileOperationEngine {
         }
         try performNewFolder(in: parent, name: name, emptyOnly: true)
         guard let folder = resultURLs.first else { return }
-        try forEachURL(sources) { source in
+        try forEachSource(sources, into: folder, mode: .move) { source in
             try requireExists(source)
             try moveItem(source, to: folder.appendingPathComponent(source.lastPathComponent), replacing: nil)
         }
@@ -152,6 +153,7 @@ extension FileOperationEngine {
             }
             try copyItem(template, to: destination, replacing: nil)
         } else {
+            try AttributeFile.requireNoneOverwritten(byPlacing: destination)
             try Data().write(to: destination, options: .withoutOverwriting)
             context.addCompleted(items: 1)
         }

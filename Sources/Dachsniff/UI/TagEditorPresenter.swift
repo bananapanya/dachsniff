@@ -51,7 +51,7 @@ final class TagEditorPresenter: NSObject, NSWindowDelegate {
     }
 
     func makePanel(_ controller: NSViewController, title: String) -> NSPanel {
-        let panel = NSPanel(
+        let panel = TagPanel(
             contentRect: .zero, styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: true)
         panel.title = title
         panel.isFloatingPanel = true
@@ -73,5 +73,15 @@ final class TagEditorPresenter: NSObject, NSWindowDelegate {
 
     private static func title(for urls: [URL]) -> String {
         urls.count == 1 ? "태그 – \(MetadataLookup.names.value(forPath: urls[0].path) { urls[0].lastPathComponent })" : "태그 – 항목 \(urls.count)개"
+    }
+}
+
+/// Esc로 닫으면 입력하던 태그를 버린다. 닫기 단추로 닫으면 `windowWillClose`가 확정한다.
+private final class TagPanel: NSPanel {
+    override func cancelOperation(_ sender: Any?) {
+        if let editor = firstResponder as? NSTextView, editor.isFieldEditor {
+            (editor.delegate as? NSControl)?.abortEditing()
+        }
+        close()
     }
 }

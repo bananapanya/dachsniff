@@ -79,7 +79,8 @@ protocol SearchSettingsControlling: AnyObject {
     /// 색인에 든 볼륨. 예: "USB, NAS(색인 중 1,234개)". 없으면 nil.
     var indexedVolumesText: String? { get }
     var excludedFolders: [URL] { get }
-    @discardableResult func addExcludedFolder(_ folder: URL) -> Bool
+    /// 목록을 고친 뒤 메인 스레드에서 `completion`을 부른다.
+    func addExcludedFolders(_ folders: [URL], completion: @escaping () -> Void)
     func removeExcludedFolder(_ folder: URL)
     func rebuildIndex()
 }

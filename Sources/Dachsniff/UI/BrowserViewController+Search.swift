@@ -7,7 +7,7 @@ import DachsniffCore
 // - 검색어가 있으면 결과 모드: 목록이 폴더 내용 대신 결과를 찾는 대로 보여 주고, 상태 줄이 찾은 수와 선택한 항목의 위치를 적는다.
 //   선택 기반 명령(열기, 훑어보기, 파일 작업, 경로 복사, Finder에서 보기)은 결과 항목에 한다.
 //   "지금 폴더"가 대상인 명령(붙여넣기, 새 폴더, 목록 빈 곳에 놓기)은 꺼진다.
-// - 폴더를 열거나 다른 곳으로 가면 검색이 끝난다. Esc·닫기 단추·뒤로는 폴더 목록과 그 전 선택으로 돌아간다.
+// - 폴더를 열거나 다른 곳으로 가면 검색이 끝난다. Esc·닫기 단추·뒤로는 폴더 목록의 그 전 모습(선택, 스크롤, 펼친 폴더)으로 돌아간다.
 // - 검색 상태는 탭마다(이 컨트롤러마다) 따로다.
 
 extension BrowserViewController {
@@ -80,9 +80,9 @@ extension BrowserViewController {
         focus()
     }
 
-    /// 검색을 닫고 폴더 목록과 그 전 선택으로 돌아간다(Esc, 닫기 단추, 뒤로).
+    /// 검색을 닫고 폴더 목록으로 돌아간다(Esc, 닫기 단추, 뒤로).
     func closeSearch() {
-        let hadFocusInBar = isFirstResponderInSearchBar
+        let hadFocusInBar = search.bar.containsFirstResponder
         search.bar.filterTag = nil
         leaveSearchResults()
         setSearchBarVisible(false, animated: true)
@@ -100,14 +100,16 @@ extension BrowserViewController {
         visitDirectory(parent)
         showCurrentDirectory(selecting: first)
         let siblings = urls.filter { $0.deletingLastPathComponent().standardizedFileURL.path == parent.path }
-        if siblings.count > 1 { pendingSelection = (siblings, false) }
+        guard siblings.count > 1 else { return }
+        pendingSelection = (siblings, false, pendingSelection?.isWanted ?? selectionGuard())
+        applyPendingSelection()
     }
 
     /// 다른 곳으로 갈 때(`showCurrentDirectory`) 부른다. 선택을 되돌리지 않고 검색을 끝낸다.
     func endSearchForNavigation() {
         closeFolderFilter(restoreSelection: false)
         guard isSearchBarVisible || isShowingSearchResults else { return }
-        let hadFocusInBar = isFirstResponderInSearchBar
+        let hadFocusInBar = search.bar.containsFirstResponder
         let wasShowingResults = isShowingSearchResults
         search.stop()
         search.savedSelection = []
@@ -207,14 +209,18 @@ extension BrowserViewController {
         }
     }
 
-    /// 결과 모드를 끝내고 폴더 목록을 다시 읽어 그 전 선택을 되돌린다. 막대는 그대로 둔다.
+    /// 결과 모드를 끝내고 폴더 목록을 다시 읽어 그 전의 선택, 스크롤, 펼친 폴더를 되돌린다. 막대는 그대로 둔다.
     private func leaveSearchResults() {
         guard isShowingSearchResults else { return }
         let selection = search.savedSelection
         search.stop()
         search.savedSelection = []
         activeView.showsItemLocations = false
-        pendingSelection = selection.isEmpty ? nil : (selection, false)
+        if let position = history.position, selection.count <= NavigationHistory.Position.selectionLimit {
+            pendingPosition = (position, selectionGuard())
+        } else {
+            pendingSelection = selection.isEmpty ? nil : (selection, false, selectionGuard())
+        }
         if ViewModeSwitch.effectiveMode(viewSettings.mode, isShowingSearchResults: false) != content.mode {
             syncContentMode(populate: false)
         } else {
@@ -231,7 +237,7 @@ extension BrowserViewController {
         updateStatus()
         if search.focusesFirstResult, search.results.count > 0 {
             search.focusesFirstResult = false
-            if isFirstResponderInSearchBar { focusSearchResults() }
+            if search.bar.containsFirstResponder { focusSearchResults() }
         }
     }
 
@@ -248,16 +254,11 @@ extension BrowserViewController {
         }
     }
 
-    private var isFirstResponderInSearchBar: Bool {
-        guard let responder = view.window?.firstResponder as? NSView else { return false }
-        return responder.isDescendant(of: search.bar)
-            || ((responder as? NSTextView)?.delegate as? NSView)?.isDescendant(of: search.bar) == true
-    }
-
     /// 막대를 내리거나 올린다. 쌓인 뷰가 숨긴 막대의 자리를 접으므로, 레이아웃을 애니메이션하면 미끄러지듯 보인다.
     private func setSearchBarVisible(_ visible: Bool, animated: Bool) {
         guard search.bar.isHidden == visible else { return }
         toolbar.setSearchActive(visible)
+        defer { updateNavigationButtons() }
         guard animated, view.window != nil, !DebugSnapshot.isActive else {
             search.bar.isHidden = !visible
             return

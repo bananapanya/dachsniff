@@ -3,7 +3,7 @@ import Foundation
 /// 사이드바 즐겨찾기 폴더의 순서 있는 목록. 주입받은 위치에 JSON으로 저장한다.
 ///
 /// - 파일이 없으면(첫 실행) 디스크에 있는 기본 폴더로 시작한다.
-/// - 파일이 깨졌으면 기본 폴더로 시작하고, 다음 변경 때 덮어쓴다.
+/// - 파일이 깨졌으면 사본(`.bak`)을 남기고 기본 폴더로 시작한다.
 /// - 저장된 폴더가 나중에 사라져도 목록에는 남긴다(표시는 UI가 정한다).
 /// - 스레드 안전하지 않다. 메인 스레드에서만 쓴다.
 public final class FavoritesStore {
@@ -121,8 +121,7 @@ public final class FavoritesStore {
 
     /// 파일이 없거나 읽을 수 없으면 nil.
     private static func load(from fileURL: URL) -> [URL]? {
-        guard let data = try? Data(contentsOf: fileURL),
-              let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return nil }
+        guard let snapshot = StateFile.load(Snapshot.self, from: fileURL) else { return nil }
         let urls = snapshot.paths
             .filter { $0.hasPrefix("/") }
             .map { URL(fileURLWithPath: $0, isDirectory: true) }

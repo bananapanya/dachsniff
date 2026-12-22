@@ -172,7 +172,7 @@ final class InfoWindowController: InfoWindowBase {
 
     private func run(_ operation: @escaping (URL) throws -> Void) {
         let url = url
-        queue.async { [weak self] in
+        PendingMetadataWrites.run(on: queue) { [weak self] in
             let result = Result { try operation(url) }
             DispatchQueue.main.async {
                 // 창을 닫으며 저장한 경우에도 알림과 오류는 전한다.

@@ -15,6 +15,8 @@ public struct IndexSnapshotInfo: Codable, Equatable {
     /// 권한이 없어 읽지 못한 폴더 수와 그 일부. 다시 켠 뒤에도 전체 디스크 접근 안내를 이어 가려고 저장한다.
     public var permissionDeniedCount: Int
     public var deniedPaths: [String]
+    /// 루트 전체를 마지막으로 훑은 때. `savedAt`은 저장할 때마다 새로워지므로 따로 둔다. 모르면 nil.
+    public var lastFullScan: Date?
 
     public init(
         lastEventID: UInt64,
@@ -24,7 +26,8 @@ public struct IndexSnapshotInfo: Codable, Equatable {
         configurationTag: String = "",
         pendingDirectories: [String] = [],
         permissionDeniedCount: Int = 0,
-        deniedPaths: [String] = []
+        deniedPaths: [String] = [],
+        lastFullScan: Date? = nil
     ) {
         self.lastEventID = lastEventID
         self.roots = roots
@@ -34,6 +37,7 @@ public struct IndexSnapshotInfo: Codable, Equatable {
         self.pendingDirectories = pendingDirectories
         self.permissionDeniedCount = permissionDeniedCount
         self.deniedPaths = deniedPaths
+        self.lastFullScan = lastFullScan
     }
 }
 
@@ -117,8 +121,11 @@ public enum IndexSnapshot {
         let limit = data.count
         let infoBytes = try reader.readArray(of: UInt8.self, maxCount: limit)
         let store = IndexStore()
-        store.liveCount = Int(try reader.readUInt64())
-        store.garbageBytes = Int(try reader.readUInt64())
+        // 해시는 끝까지 읽은 뒤에야 맞춰 보므로 여기서는 깨진 값일 수 있다.
+        guard let liveCount = Int(exactly: try reader.readUInt64()),
+              let garbageBytes = Int(exactly: try reader.readUInt64()) else { throw IndexSnapshotError.malformed }
+        store.liveCount = liveCount
+        store.garbageBytes = garbageBytes
         store.parent = try reader.readArray(of: UInt32.self, maxCount: limit)
         store.firstChild = try reader.readArray(of: UInt32.self, maxCount: limit)
         store.nextSibling = try reader.readArray(of: UInt32.self, maxCount: limit)

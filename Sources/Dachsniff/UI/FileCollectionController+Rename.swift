@@ -23,7 +23,19 @@ extension FileCollectionController {
         return started
     }
 
+    /// 크기·정렬·창 너비가 바뀌어 칸이 옮겨 가면 입력란도 따라간다. 입력하던 글자는 그대로 둔다.
+    func moveRenameField() {
+        guard renameField != nil, let file = interactions.renameController.item else { return }
+        overlayRenameField(for: file)
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        moveRenameField()
+    }
+
     /// 칸 이름 자리에 얹는 입력란. 이름을 그리지 않는 칸(필름 띠)이면 nil.
+    @discardableResult
     func overlayRenameField(for file: FileItem) -> NSTextField? {
         guard let label = labelFrame(for: file.url) else { return nil }
         let style = itemStyle

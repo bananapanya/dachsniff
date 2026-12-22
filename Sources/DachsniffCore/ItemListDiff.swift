@@ -21,14 +21,13 @@ public struct ItemListDiff: Equatable {
     public var changesMembership: Bool { !removedKeys.isEmpty || !inserted.isEmpty }
 
     public static func between(_ old: [FileItem], _ new: [FileItem]) -> ItemListDiff {
+        let rest = ListAlignment.unmatched(old, new)
         var oldByKey: [String: FileItem] = [:]
-        oldByKey.reserveCapacity(old.count)
-        for item in old { oldByKey[key(for: item.url)] = item }
+        for index in rest.old { oldByKey[key(for: old[index].url)] = old[index] }
 
         var diff = ItemListDiff()
         var seen = Set<String>()
-        seen.reserveCapacity(new.count)
-        for item in new {
+        for item in rest.new.map({ new[$0] }) {
             let key = key(for: item.url)
             seen.insert(key)
             if let previous = oldByKey[key] {
@@ -105,11 +104,12 @@ public enum ItemListPatch {
     public static func applying(
         _ names: Set<String>, to items: [FileItem], in folder: URL, lookup: (URL) -> FileItem?
     ) -> [FileItem] {
-        let changedKeys = Set(names.map { ItemListDiff.key(for: folder.appendingPathComponent($0)) })
-        var result = items.filter { !changedKeys.contains(ItemListDiff.key(for: $0.url)) }
+        // 한 폴더의 항목이라 이름만 보면 된다. 글자열 비교는 한글 정규화(NFC/NFD) 차이를 이미 무시한다.
+        var result = items.filter { !names.contains($0.name) }
         var added = Set<String>()
         for name in names.sorted() {
-            let url = folder.appendingPathComponent(name)
+            // 폴더인지 알려 주지 않으면 이름마다 디스크를 읽는다.
+            let url = folder.appendingPathComponent(name, isDirectory: false)
             let key = ItemListDiff.key(for: url)
             guard !added.contains(key), let item = lookup(url) else { continue }
             added.insert(key)
@@ -131,6 +131,13 @@ public enum RowChanges {
     /// 두 목록에 같이 있는 키의 순서가 같으면 지울 행과 끼울 행. 순서가 바뀐 키가 있으면 nil(다시 그려야 한다).
     /// 키는 목록 안에서 겹치지 않아야 한다.
     public static func between(old: [String], new: [String]) -> Result? {
+        let rest = ListAlignment.unmatched(old, new)
+        let left = Set(rest.old.map { old[$0] })
+        // 양쪽에 같이 남은 키가 없으면, 두 목록에 같이 있는 키는 모두 순서대로 짝지어졌다.
+        if !rest.new.contains(where: { left.contains(new[$0]) }) {
+            return Result(removed: IndexSet(rest.old), inserted: IndexSet(rest.new))
+        }
+
         let newSet = Set(new)
         let oldSet = Set(old)
         var removed = IndexSet()

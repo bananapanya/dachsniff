@@ -15,8 +15,7 @@ public enum TransferIntent: Equatable {
     ) -> TransferIntent {
         if optionKey { return .copy }
         if commandKey { return .move }
-        let allSameVolume = sources.allSatisfy { FileSystemPrimitives.sameVolume($0, folder) }
-        return allSameVolume ? .move : .copy
+        return FileSystemPrimitives.sameVolume(sources, folder) ? .move : .copy
     }
 }
 

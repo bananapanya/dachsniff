@@ -33,6 +33,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     private var isRendering = false
     private var needsRenderAgain = false
+    /// 전체 화면이 되기 전의 위치와 크기. 전체 화면에서 종료해도 다음에 원래 크기로 열리게 이것을 저장한다.
+    private var frameBeforeFullScreen: NSRect?
     /// 창 제목(폴더 표시 이름)이 늦게 읽히면 다시 맞춘다.
     private var titleObservation: Observation?
 
@@ -108,7 +110,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             layout: layout,
             sidebarWidth: Double(splitController.sidebarWidth),
             isSidebarVisible: splitController.isSidebarVisible,
-            frame: window.map { WindowFrame(x: $0.frame.minX, y: $0.frame.minY, width: $0.frame.width, height: $0.frame.height) }
+            frame: (frameBeforeFullScreen ?? window?.frame).map(WindowFrame.init)
         )
     }
 
@@ -227,11 +229,12 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// 탭을 닫는다. 마지막 칸의 마지막 탭이면 창을 닫는다.
     func closeTab(_ tabID: UUID) {
-        closedTabs.remember(tabID, in: layout)
+        let before = layout
         if update({ $0.closeTab(tabID) }) == .refusedLastTab {
             window?.performClose(nil)
             return
         }
+        closedTabs.remember(tabID, in: before)
         focusActiveBrowser()
     }
 
@@ -253,6 +256,19 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         ViewOptionsCoordinator.shared.activeBrowserDidChange(activeBrowser)
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        frameBeforeFullScreen = window?.frame
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        frameBeforeFullScreen = nil
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        frameBeforeFullScreen = nil
+        onStateChange?()
     }
 
     func windowDidMove(_ notification: Notification) {

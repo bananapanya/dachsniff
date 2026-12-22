@@ -56,6 +56,23 @@ import Foundation
         #expect(partial?.urls == [file])
     }
 
+    /// 메뉴를 켤지는 모든 항목을 훑지 않고 정하지만 답은 실제 붙여넣기와 같다.
+    @Test func menuValidationAgreesWithPasting() throws {
+        let file = try sandbox.file("a.txt"), other = try sandbox.file("b.txt"), gone = sandbox.url("사라진.txt")
+        let marker = CutMarker(urls: [file], changeCount: 3)
+        var pasting = marker
+        let began = pasting.beginPaste()
+        #expect(began)
+        for urls in [[], [gone], [file], [gone, file], [other]] {
+            for cut in [nil, marker, pasting] {
+                for changeCount in [3, 4] {
+                    let transfer = PastePlanner.pendingTransfer(fileURLs: urls, cut: cut, changeCount: changeCount, forceMove: false)
+                    #expect(PastePlanner.canTransfer(fileURLs: urls, cut: cut, changeCount: changeCount) == (transfer != nil))
+                }
+            }
+        }
+    }
+
     @Test func pastedTransferBecomesTheQueueOperation() async throws {
         let file = try sandbox.file("src/a.txt", "에이")
         let dest = try sandbox.folder("dest")

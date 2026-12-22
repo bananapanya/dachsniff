@@ -55,6 +55,15 @@ import Foundation
         #expect(!KeyCombination(keyCode: 200, modifiers: .command).isValidGlobalHotKey)
     }
 
+    @Test func commandWithOneKeyIsAnAppMenuShortcut() throws {
+        for text in ["⌘Q", "⌘W", "⌘C", "⌘1", "⌘,"] {
+            #expect(try #require(KeyCombination(parsing: text)).isAppMenuShortcut, "\(text)")
+        }
+        for text in ["⌘Space", "⌥⌘Q", "⌥Space", "⌃F", "⇧⌘F", "F5", "⌘F5"] {
+            #expect(try !#require(KeyCombination(parsing: text)).isAppMenuShortcut, "\(text)")
+        }
+    }
+
     @Test func modifiersOutsideKnownBitsAreDropped() {
         let combination = KeyCombination(keyCode: keyF, modifiers: KeyCombination.Modifiers(rawValue: 0x100 | 0x400))
         #expect(combination.modifiers == .command)

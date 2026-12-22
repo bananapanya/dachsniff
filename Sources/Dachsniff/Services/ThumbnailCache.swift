@@ -217,13 +217,18 @@ final class ThumbnailCache {
         guard let entry = pending[key] else { return }
         entry.waiters[id] = nil
         guard entry.waiters.isEmpty else { return }
-        pending[key] = nil
-        if entry.started {
-            running -= 1
-            generator.cancel(entry.request)
-            schedule()
-        } else {
+        guard entry.started else {
+            pending[key] = nil
             waiting.removeAll { $0 == key }
+            return
+        }
+        // 다시 배치하면 칸들이 요청을 놓고 같은 차례에 다시 건다. 바로 취소하면 자주 바뀌는 폴더에서는 썸네일이 끝나지 않는다.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.pending[key] === entry, entry.waiters.isEmpty else { return }
+            self.pending[key] = nil
+            self.running -= 1
+            self.generator.cancel(entry.request)
+            self.schedule()
         }
     }
 

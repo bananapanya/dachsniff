@@ -44,6 +44,23 @@ struct PaneLayoutStoreTests {
         }
     }
 
+    /// 깨졌거나 더 새로운 버전이 쓴 파일은 다음 저장이 덮어쓰기 전에 사본으로 남는다.
+    @Test func unreadableFileIsKeptAsBackup() throws {
+        try withTemporaryDirectory { directory in
+            let file = directory.appendingPathComponent("layout.json")
+            let store = PaneLayoutStore(fileURL: file)
+            try store.save(try sampleState())
+            let broken = Data(try Data(contentsOf: file).dropLast(20))
+            try broken.write(to: file)
+
+            #expect(store.load() == nil)
+            try store.save(try sampleState())
+
+            #expect(try Data(contentsOf: file.appendingPathExtension("bak")) == broken)
+            #expect(store.load() != nil)
+        }
+    }
+
     @Test func missingFileLoadsNil() throws {
         try withTemporaryDirectory { directory in
             let store = PaneLayoutStore(fileURL: directory.appendingPathComponent("absent.json"))

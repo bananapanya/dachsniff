@@ -10,7 +10,7 @@ public struct SearchQuery: Equatable {
     public enum Sort: Equatable {
         /// 정확히 같은 이름 → 이름이 검색어로 시작 → 부분 일치. 같으면 얕은 경로, 짧은 이름, 이름순.
         case relevance
-        /// 이름순(접은 이름의 앞 16바이트 기준).
+        /// 이름순(접은 이름의 바이트 순).
         case name(ascending: Bool)
         case modificationDate(ascending: Bool)
         case size(ascending: Bool)

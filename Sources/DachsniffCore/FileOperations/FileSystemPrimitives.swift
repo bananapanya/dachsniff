@@ -19,12 +19,18 @@ enum FileSystemPrimitives {
         return (info.st_mode & S_IFMT) == S_IFDIR
     }
 
+    static func isRegularFile(_ url: URL) -> Bool {
+        lstatInfo(url).map { ($0.st_mode & S_IFMT) == S_IFREG } ?? false
+    }
+
     static func isPackage(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isPackageKey]).isPackage) ?? false
     }
 
     /// 볼륨 식별자. 없는 경로면 가장 가까운 있는 상위 폴더의 볼륨.
     static func device(_ url: URL) -> dev_t? {
+        // 있는 항목이 대부분이다. 비싼 표준화는 상위 폴더로 올라가야 할 때만 한다.
+        if let info = lstatInfo(url) { return info.st_dev }
         var current = url.standardizedFileURL
         while true {
             if let info = lstatInfo(current) { return info.st_dev }
@@ -35,8 +41,13 @@ enum FileSystemPrimitives {
     }
 
     static func sameVolume(_ lhs: URL, _ rhs: URL) -> Bool {
-        guard let left = device(lhs), let right = device(rhs) else { return false }
-        return left == right
+        sameVolume([lhs], rhs)
+    }
+
+    /// 모두 `folder`와 같은 볼륨에 있는지. 끌어 놓기에서 수만 개를 한 번에 묻는다.
+    static func sameVolume(_ urls: [URL], _ folder: URL) -> Bool {
+        guard let target = device(folder) else { return false }
+        return urls.allSatisfy { device($0) == target }
     }
 
     /// 경로 표기(대소문자, 심볼릭 링크 경유)와 무관하게 같은 항목인지.
@@ -56,16 +67,18 @@ enum FileSystemPrimitives {
     /// `folder`가 `item` 자신이거나 그 하위인지. 폴더 쪽은 링크를 따라간 실제 경로로 올라가며 비교한다.
     static func isSameOrDescendant(_ folder: URL, of item: URL) -> Bool {
         guard let target = lstatInfo(item), (target.st_mode & S_IFMT) == S_IFDIR else { return false }
-        guard let real = realPath(folder) else { return false }
-        var current = URL(fileURLWithPath: real)
-        while true {
-            if let info = lstatInfo(current), info.st_dev == target.st_dev, info.st_ino == target.st_ino {
-                return true
-            }
-            let parent = current.deletingLastPathComponent()
-            if parent.path == current.path { return false }
-            current = parent
+        return lineage(of: folder).contains(FileItemIdentity(target))
+    }
+
+    /// 링크를 따라간 실제 `folder`와 그 상위 폴더 전부.
+    static func lineage(of folder: URL) -> Set<FileItemIdentity> {
+        var result: Set<FileItemIdentity> = []
+        var path = realPath(folder)
+        while let current = path {
+            if let identity = FileItemIdentity(URL(fileURLWithPath: current)) { result.insert(identity) }
+            path = CanonicalPath.parent(of: current)
         }
+        return result
     }
 
     static func realPath(_ url: URL) -> String? {
@@ -76,9 +89,12 @@ enum FileSystemPrimitives {
 
     /// 대상 이름이 이미 있으면 실패하는 이름 바꾸기(경쟁 중에 덮어쓰지 않기 위해).
     static func renameExclusive(_ source: URL, to destination: URL) throws {
-        if renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) != 0 {
-            throw posixError(errno, url: source)
-        }
+        try AttributeFile.requireNoneOverwritten(byPlacing: destination)
+        if renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 { return }
+        // ExFAT·FAT32와 일부 네트워크 볼륨에는 이 기능이 없다. 이름이 빈 것을 확인한 직후에 바꾼다.
+        guard errno == ENOTSUP else { throw posixError(errno, url: source) }
+        guard !exists(destination) else { throw posixError(EEXIST, url: source) }
+        guard rename(source.path, destination.path) == 0 else { throw posixError(errno, url: source) }
     }
 
     /// 대소문자만 바꾸는 이름 변경처럼 대상이 원본 자신일 때 쓴다.
@@ -120,6 +136,39 @@ enum FileSystemPrimitives {
         return Date(timeIntervalSince1970: TimeInterval(spec.tv_sec) + TimeInterval(spec.tv_nsec) / 1e9)
     }
 
+    /// copyfile(3)는 데이터를 실제로 복사할 때 생성일을 옮기지 않아 수정일로 바뀐다. 원본의 생성일로 맞춘다.
+    static func copyCreationDate(from source: String, to destination: String) {
+        var original = stat(), copy = stat()
+        guard lstat(source, &original) == 0, lstat(destination, &copy) == 0 else { return }
+        var date = original.st_birthtimespec
+        guard date.tv_sec > 0,
+              date.tv_sec != copy.st_birthtimespec.tv_sec || date.tv_nsec != copy.st_birthtimespec.tv_nsec else { return }
+        var attributes = attrlist()
+        attributes.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        attributes.commonattr = attrgroup_t(bitPattern: ATTR_CMN_CRTIME)
+        let locks = UInt32(UF_IMMUTABLE | UF_APPEND)
+        let locked = copy.st_flags & locks != 0
+        if locked { _ = lchflags(destination, copy.st_flags & ~locks) }
+        _ = setattrlist(destination, &attributes, &date, MemoryLayout<timespec>.size, UInt32(FSOPT_NOFOLLOW))
+        if locked { _ = lchflags(destination, copy.st_flags) }
+    }
+
+    /// 확장 속성을 직접 저장하지 못해 macOS가 `._이름` 파일로 나눠 두는 볼륨인지(ExFAT, FAT32 등).
+    static func usesAttributeFiles(_ path: String) -> Bool {
+        var request = attrlist()
+        request.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+        request.volattr = attrgroup_t(ATTR_VOL_INFO) | attrgroup_t(ATTR_VOL_CAPABILITIES)
+        var reply: (length: UInt32, capabilities: vol_capabilities_attr_t) = (0, vol_capabilities_attr_t())
+        guard getattrlist(path, &request, &reply, MemoryLayout.size(ofValue: reply), 0) == 0 else { return false }
+        let bit = UInt32(VOL_CAP_INT_EXTENDED_ATTR), interfaces = Int(VOL_CAPABILITIES_INTERFACES)
+        let (known, supported) = withUnsafeBytes(of: reply.capabilities) { bytes in
+            let words = bytes.bindMemory(to: UInt32.self)
+            // vol_capabilities_attr_t는 capabilities[4], valid[4] 순서다.
+            return (words[4 + interfaces] & bit != 0, words[interfaces] & bit != 0)
+        }
+        return known && !supported
+    }
+
     static func posixError(_ code: Int32, url: URL) -> NSError {
         NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSFilePathErrorKey: url.path])
     }
@@ -145,6 +194,18 @@ enum FileSystemPrimitives {
             _ = chmod(url.path, mode)
             throw error
         }
+    }
+
+    /// 빈 폴더만 지운다. 비어 있지 않으면 `ENOTEMPTY`로 실패한다.
+    /// `rmdir(2)`는 `._`로 시작하는 파일만 남은 폴더를 그 파일째 지우므로 먼저 확인한다.
+    /// - Parameter disposable: 폴더와 함께 지워져도 되는 `._` 파일.
+    static func removeEmptyFolder(_ url: URL, disposable: [URL] = []) throws {
+        let names = Set(disposable.map(\.lastPathComponent))
+        guard case .success(let listing) = DirectoryScanner.list(url.path),
+              listing.items.indices.allSatisfy({ names.contains(listing.name(at: $0)) }) else {
+            throw posixError(ENOTEMPTY, url: url)
+        }
+        guard rmdir(url.path) == 0 else { throw posixError(errno, url: url) }
     }
 
     /// 엔진이 만든 임시 항목을 통째로 지운다. 복사본 안에 잠긴 항목이나 쓰기 금지 폴더가 있어도 지울 수 있게
@@ -193,12 +254,16 @@ enum FileSystemPrimitives {
 }
 
 /// 항목의 정체(볼륨과 inode). 같은 경로에 다른 항목이 들어왔는지 가리는 데 쓴다.
-struct FileItemIdentity: Equatable, Codable {
+struct FileItemIdentity: Hashable, Codable {
     let device: dev_t
     let inode: ino_t
 
     init?(_ url: URL) {
         guard let info = FileSystemPrimitives.lstatInfo(url) else { return nil }
+        self.init(info)
+    }
+
+    init(_ info: stat) {
         device = info.st_dev
         inode = info.st_ino
     }

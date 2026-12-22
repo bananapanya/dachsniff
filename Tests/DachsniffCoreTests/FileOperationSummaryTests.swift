@@ -33,7 +33,7 @@ import Foundation
             .moved(from: URL(fileURLWithPath: "/x/src/a.txt"), to: URL(fileURLWithPath: "/x/dest/a.txt")),
             .trashed(original: URL(fileURLWithPath: "/x/dest/old.txt"), trashURL: URL(fileURLWithPath: "/u/.Trash/old.txt")),
         ])
-        #expect(paths(FileOperation.revert(record).affectedFolders) == ["/x/src", "/x/dest", "/x/dest", "/u/.Trash"])
+        #expect(paths(FileOperation.revert(record).affectedFolders) == ["/x/src", "/x/dest", "/u/.Trash"])
     }
 
     @Test func resultMergesOperationAndEffectFoldersWithoutDuplicates() async throws {

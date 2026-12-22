@@ -69,12 +69,12 @@ final class UpdatePanel: NSObject {
     }
 
     private var centered = false
-    func show() {
+    func show(takingFocus: Bool) {
         if !centered {
             window.center()
             centered = true
         }
-        window.makeKeyAndOrderFront(nil)
+        if takingFocus { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
     }
 
     func update(_ service: UpdateService) {

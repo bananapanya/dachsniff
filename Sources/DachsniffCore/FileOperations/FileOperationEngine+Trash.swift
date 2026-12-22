@@ -3,9 +3,26 @@ import Foundation
 /// 휴지통, 되돌려 놓기, 실행 취소·복귀.
 extension FileOperationEngine {
     func performTrash(_ sources: [URL]) throws {
-        try forEachURL(sources) { source in
+        // 휴지통이 없는 위치의 항목은 모아 두었다가, 나머지를 휴지통으로 보낸 뒤 한 번만 묻고 지운다.
+        var remaining: [(url: URL, identity: FileItemIdentity)] = []
+        try forEachSource(sources, into: nil, mode: .move) { source in
             try requireExists(source)
-            try trash(source)
+            let identity = FileItemIdentity(source)
+            do {
+                try trash(source)
+                context.addCompleted(items: 1)
+            } catch let error as CocoaError where error.code == .featureUnsupported && context.confirmation != nil {
+                guard let identity else { throw FileOperationError(.notFound, url: source) }
+                remaining.append((source, identity))
+            }
+        }
+        guard !remaining.isEmpty else { return }
+        try context.confirm(.deletionWithoutTrash(remaining.map(\.url)))
+        try forEachItem(remaining, url: \.url) { item in
+            // 묻는 사이 다른 항목으로 바뀌었으면 지우지 않는다.
+            guard FileItemIdentity(item.url) == item.identity else { throw FileOperationError(.itemChanged, url: item.url) }
+            try fileManager.removeItem(at: item.url)
+            record(.deletedPermanently(item.url))
             context.addCompleted(items: 1)
         }
     }
@@ -128,15 +145,13 @@ extension FileOperationEngine {
             try trash(original)
         case .removedEmptyFolder(let url):
             guard !FileSystemPrimitives.exists(url) else { throw FileOperationError(.alreadyExists, url: url) }
+            try AttributeFile.requireNoneOverwritten(byPlacing: url)
             try fileManager.createDirectory(at: url, withIntermediateDirectories: false)
             record(.createdEmptyFolder(url))
         case .createdEmptyFolder(let url):
             try requireExists(url)
-            // 검사 뒤 다른 앱이 파일을 넣어도 재귀 삭제하지 않는다.
-            guard rmdir(url.path) == 0 else {
-                if errno == ENOTEMPTY { throw FileOperationError(.alreadyExists, url: url) }
-                throw FileSystemPrimitives.posixError(errno, url: url)
-            }
+            // 그 사이 파일이 들어왔으면 재귀 삭제하지 않고 실패한다.
+            try FileSystemPrimitives.removeEmptyFolder(url)
             record(.removedEmptyFolder(url))
         case .deletedPermanently:
             // 되돌릴 수 없다. 조용히 넘어간다.

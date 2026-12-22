@@ -59,6 +59,22 @@ extension UpdateService {
         return DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short) + " 자동 재시도"
     }
 
+    func failureDetail(_ error: Error) -> String {
+        let stage: String
+        switch state {
+        case .downloading(let version): stage = "버전 \(version) 다운로드 실패"
+        case .verifying(let version): stage = "버전 \(version) 검증 실패"
+        default: stage = "새 버전 확인 실패"
+        }
+        let reason: String
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet: reason = "인터넷에 연결되어 있지 않습니다."
+        case .timedOut: reason = "서버 응답 시간이 초과되었습니다."
+        default: reason = error.localizedDescription
+        }
+        return "\(stage)\n\(reason)"
+    }
+
     /// 일반 설정의 상태 줄. 설치 가능 여부와 버전을 작은 창에서도 구분할 수 있게 한다.
     var statusText: String {
         switch state {

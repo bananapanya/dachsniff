@@ -6,7 +6,7 @@ extension WorkspaceState {
     public static func restored(
         from loaded: WorkspaceState?,
         fallbackURL: URL,
-        directoryExists: (URL) -> Bool = PaneLayout.directoryExists
+        directoryExists: (URL) -> Bool = PaneLayout.directoryMayExist()
     ) -> WorkspaceState {
         guard var state = loaded else {
             return WorkspaceState(windows: [WindowState(layout: PaneLayout(url: fallbackURL))])
@@ -22,7 +22,7 @@ extension WorkspaceState {
     /// 위치는 그대로 두되, 열려 있는 창이 없으므로 겹칠 걱정은 없다.
     public func reopenedWindow(
         fallbackURL: URL,
-        directoryExists: (URL) -> Bool = PaneLayout.directoryExists
+        directoryExists: (URL) -> Bool = PaneLayout.directoryMayExist()
     ) -> WindowState {
         guard var window = lastClosedWindow else { return WindowState(layout: PaneLayout(url: fallbackURL)) }
         window.sanitize(fallbackURL: fallbackURL, directoryExists: directoryExists)

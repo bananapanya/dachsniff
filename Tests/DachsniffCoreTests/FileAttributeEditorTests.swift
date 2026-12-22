@@ -89,6 +89,18 @@ import Foundation
         #expect(error.reason == .notFound)
     }
 
+    @Test func permissionsOfLinkDoNotReachItsTarget() throws {
+        let target = try tree.file("비밀.txt")
+        try editor.setPermissions(PosixPermissions(mode: 0o600), at: target)
+        let link = tree.root.appendingPathComponent("링크")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+
+        try editor.setPermissions(PosixPermissions(mode: 0o751), at: link)
+
+        #expect(try loader.load(target).permissions == PosixPermissions(mode: 0o600))
+        #expect(try loader.load(link).permissions == PosixPermissions(mode: 0o751))
+    }
+
     @Test func errorReasonMapping() {
         func reason(_ code: POSIXErrorCode) -> FileAttributeError.Reason {
             FileAttributeError.reason(for: POSIXError(code))

@@ -36,6 +36,25 @@ import Foundation
         #expect(classify("/Users/kim/DownloadsOld/Dachsniff.app") == .other)
     }
 
+    @Test func adviceDependsOnWhereTheAppReallyIs() throws {
+        let copy = "/private/var/folders/x1/abc/T/AppTranslocation/1F2E3D/d/Dachsniff.app"
+        let (old, new) = (try #require(AppVersion("0.4.2")), try #require(AppVersion("0.4.3")))
+        func advice(_ path: String, original: String? = nil, installed: AppVersion?, readOnly: Bool = false) -> InstallLocation.Advice {
+            InstallLocation.advice(
+                bundlePath: path, originalPath: original ?? path, home: home, isOnReadOnlyVolume: readOnly,
+                installed: installed, current: new)
+        }
+        // 설치된 자리에서 열었는데 격리되어 임시 사본으로 실행된 경우. "설치된 앱 열기"를 권하면 끝없이 되풀이된다.
+        #expect(advice(copy, original: "/Applications/Dachsniff.app", installed: new) == .reopenInPlace)
+        #expect(advice(copy, original: "/Users/kim/Applications/Dachsniff.app", installed: new) == .reopenInPlace)
+
+        #expect(advice(copy, original: "/Users/kim/Downloads/Dachsniff.app", installed: new) == .openInstalled)
+        #expect(advice(copy, original: "/Users/kim/Downloads/Dachsniff.app", installed: old) == .move)
+        #expect(advice("/Volumes/Dachsniff/Dachsniff.app", installed: nil, readOnly: true) == .move)
+        #expect(advice("/Applications/Dachsniff.app", installed: new) == .run)
+        #expect(advice("/Users/kim/Work/build/Dachsniff.app", installed: old) == .run)
+    }
+
     @Test func volumeRoot() {
         #expect(InstallLocation.volumeRoot(of: "/Volumes/Dachsniff/Dachsniff.app") == "/Volumes/Dachsniff")
         #expect(InstallLocation.volumeRoot(of: "/Volumes/Dachsniff 1/Dachsniff.app") == "/Volumes/Dachsniff 1")

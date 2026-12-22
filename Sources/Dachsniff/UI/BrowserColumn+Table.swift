@@ -39,12 +39,11 @@ extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
         ThemedTableRowView(table: tableView)
     }
 
-    /// 장식이 바뀐 항목의 보이는 칸만 고친다.
+    /// 장식이 바뀐 항목의 칸만 고친다. 화면 바로 밖에 미리 만들어 둔 행도 고친다.
     func refreshDecorations(_ keys: Set<String>) {
-        let visible = tableView.rows(in: tableView.visibleRect)
-        for row in visible.lowerBound..<visible.upperBound {
+        tableView.enumerateAvailableRowViews { view, row in
             guard let item = item(at: row), keys.contains(ItemListDiff.key(for: item.url)),
-                  let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ColumnCellView else { continue }
+                  let cell = view.view(atColumn: 0) as? ColumnCellView else { return }
             cell.decorationStack.apply(interactions?.decorations.decoration(for: item.url))
             cell.imageView?.image = MetadataLookup.icons.icon(for: item)
         }
@@ -55,7 +54,8 @@ extension BrowserColumn: NSTableViewDataSource, NSTableViewDelegate {
         onSelectionChange?(self)
     }
 
-    func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
-        item(at: row)?.name
+    /// 목록 보기와 같다(자모로 들어온 한글도 찾는다).
+    func tableView(_ tableView: NSTableView, nextTypeSelectMatchFromRow startRow: Int, toRow endRow: Int, for searchString: String) -> Int {
+        TypeSelectBuffer.nextMatch(for: searchString, from: startRow, to: endRow, count: items.count) { item(at: $0)?.name } ?? -1
     }
 }

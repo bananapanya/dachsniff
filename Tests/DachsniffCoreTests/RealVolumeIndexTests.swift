@@ -4,79 +4,17 @@ import Testing
 
 /// 실제 볼륨(디스크 이미지)을 볼륨 루트로 색인해 보는 수동 점검. `DACHSNIFF_REALVOLUME=1`일 때만 돈다.
 ///
-/// 임시 폴더에 작은 APFS 디스크 이미지를 만들어 `hdiutil attach -nobrowse`로 붙이고(Finder에 보이지 않는다), 그 안에서만
-/// 파일을 만든다. 확인하는 것: 볼륨의 파일이 검색되는지, FSEvents로 만들기·이름 바꾸기·지우기를 따라가는지,
+/// 작은 APFS 디스크 이미지(`RealVolumeImage`)를 붙이고 그 안에서만 파일을 만든다. 확인하는 것: 볼륨의 파일이 검색되는지, FSEvents로 만들기·이름 바꾸기·지우기를 따라가는지,
 /// `releaseVolumeRoot` 뒤 `hdiutil detach`(강제 없이)가 성공하는지, 그때 DiskArbitration 해제 승인 콜백
 /// (`VolumeUnmountWatcher`)이 권한 없이 불리는지. 훑는 중에 놓고 꺼내는 경우도 본다.
-/// 끝나면(실패해도) 강제로 떼고 이미지를 지운다. 숫자와 경과는 표준 출력에 `[realvolume]`로 찍는다.
+/// 숫자와 경과는 표준 출력에 `[realvolume]`로 찍는다.
 ///
 /// ```bash
 /// DACHSNIFF_REALVOLUME=1 swift test --filter RealVolumeIndexTests
 /// ```
 @Suite(.serialized) struct RealVolumeIndexTests {
-    private static let enabled = ProcessInfo.processInfo.environment["DACHSNIFF_REALVOLUME"] == "1"
-
     private func log(_ line: String) {
-        print("[realvolume] " + line)
-    }
-
-    // MARK: - 디스크 이미지
-
-    private struct Image {
-        let directory: URL
-        let mount: String
-    }
-
-    @discardableResult
-    private func hdiutil(_ arguments: [String]) throws -> (status: Int32, output: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let output = String(decoding: data, as: UTF8.self)
-        log("hdiutil \(arguments.joined(separator: " ")) → \(process.terminationStatus)")
-        return (process.terminationStatus, output)
-    }
-
-    /// 디스크 이미지를 만들어 붙이고 마운트 위치를 돌려준다.
-    private func attachImage(size: String) throws -> Image {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dachsniff-realvolume-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let name = "FPVolTest\(UUID().uuidString.prefix(6))"
-        let imagePath = directory.appendingPathComponent("volume.dmg").path
-        let created = try hdiutil(["create", "-size", size, "-fs", "APFS", "-volname", name, imagePath])
-        guard created.status == 0 else {
-            try? FileManager.default.removeItem(at: directory)
-            throw ImageError.failed("create: \(created.output)")
-        }
-        let attached = try hdiutil(["attach", "-nobrowse", "-plist", imagePath])
-        guard attached.status == 0,
-              let plist = try PropertyListSerialization.propertyList(from: Data(attached.output.utf8), format: nil) as? [String: Any],
-              let entities = plist["system-entities"] as? [[String: Any]],
-              let mount = entities.compactMap({ $0["mount-point"] as? String }).first else {
-            try? FileManager.default.removeItem(at: directory)
-            throw ImageError.failed("attach: \(attached.output)")
-        }
-        log("mounted \(mount)")
-        return Image(directory: directory, mount: mount)
-    }
-
-    /// 정리: 아직 붙어 있으면 강제로 떼고 이미지를 지운다.
-    private func cleanUp(_ image: Image) {
-        if FileManager.default.fileExists(atPath: image.mount) {
-            _ = try? hdiutil(["detach", "-force", image.mount])
-        }
-        try? FileManager.default.removeItem(at: image.directory)
-    }
-
-    private enum ImageError: Error {
-        case failed(String)
+        RealVolumeImage.log(line)
     }
 
     // MARK: - 엔진
@@ -114,12 +52,11 @@ import Testing
 
     // MARK: - 점검
 
-    @Test(.enabled(if: enabled))
+    @Test(.enabled(if: RealVolumeImage.enabled))
     func indexesFollowsChangesAndDetachesWithoutForce() async throws {
         let base = try TemporaryTree("realvolume-base")
         try base.makeFile("base-only.txt")
-        let image = try attachImage(size: "64m")
-        defer { cleanUp(image) }
+        let image = try RealVolumeImage(size: "64m")
         let mount = image.mount
         try makeFile(mount + "/docs/fpvol-alpha.txt")
         try makeFile(mount + "/fpvol-beta.txt")
@@ -156,7 +93,7 @@ import Testing
         #expect(count(engine, "fpvol-alpha") == 0)
         #expect(engine.status.volumeRoots.isEmpty)
 
-        let detached = try hdiutil(["detach", mount])
+        let detached = try image.detach()
         #expect(detached.status == 0, "강제 없이 떼지 못함: \(detached.output)")
         // DiskArbitration 해제 승인이 권한 없이 불렸는지(다른 곳의 꺼내기를 앱이 알 수 있는지).
         log("approvals: \(approvals.all)")
@@ -164,12 +101,11 @@ import Testing
         #expect(count(engine, "base-only") == 1)
     }
 
-    @Test(.enabled(if: enabled))
+    @Test(.enabled(if: RealVolumeImage.enabled))
     func detachesAfterReleasingDuringAScan() async throws {
         let base = try TemporaryTree("realvolume-base")
         try base.makeFile("base-only.txt")
-        let image = try attachImage(size: "256m")
-        defer { cleanUp(image) }
+        let image = try RealVolumeImage(size: "256m")
         let mount = image.mount
         for group in 0..<200 {
             for item in 0..<50 {
@@ -203,7 +139,7 @@ import Testing
         #expect(engine.status.scanningVolumes.isEmpty)
         #expect(count(engine, "fpvol-item") == 0)
 
-        let detached = try hdiutil(["detach", mount])
+        let detached = try image.detach()
         #expect(detached.status == 0, "강제 없이 떼지 못함: \(detached.output)")
         log("approvals: \(approvals.all)")
         #expect(count(engine, "base-only") == 1)

@@ -9,21 +9,45 @@ enum ExtendedAttributes {
     static let finderComment = "com.apple.metadata:kMDItemFinderComment"
     static let whereFroms = "com.apple.metadata:kMDItemWhereFroms"
     static let lastUsedDate = "com.apple.lastuseddate#PS"
+    /// 예전 색 레이블이 들어 있는 32바이트 구조체.
+    static let finderInfo = "com.apple.FinderInfo"
+    /// 사용자가 정한 내용이 아니라 macOS가 항목을 만들거나 열 때 적는 속성.
+    static let writtenBySystem: Set = ["com.apple.provenance", "com.apple.quarantine", lastUsedDate]
 
-    /// 속성이 없거나 읽을 수 없으면 nil.
+    /// 붙어 있는 속성의 이름. 읽을 수 없으면 오류.
+    static func names(at url: URL) throws -> [String] {
+        for _ in 0..<3 {
+            let size = listxattr(url.path, nil, 0, XATTR_NOFOLLOW)
+            if size == 0 { return [] }
+            var buffer = [CChar](repeating: 0, count: max(size, 0))
+            let read = size < 0 ? size : listxattr(url.path, &buffer, size, XATTR_NOFOLLOW)
+            if read >= 0 {
+                return buffer.prefix(read).split(separator: 0).map { String(decoding: $0.map(UInt8.init(bitPattern:)), as: UTF8.self) }
+            }
+            if errno != ERANGE { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        }
+        throw POSIXError(.ERANGE)
+    }
+
+    /// 속성이 없거나 읽을 수 없으면 nil. 읽은 값을 고쳐 다시 쓸 때는 둘을 구별하는 `value(_:at:)`를 쓴다.
     static func read(_ name: String, at url: URL) -> Data? {
+        (try? value(name, at: url)) ?? nil
+    }
+
+    /// 속성이 없으면 nil, 읽을 수 없으면 오류.
+    static func value(_ name: String, at url: URL) throws -> Data? {
         let path = url.path
         // 크기를 묻고 읽는 사이에 값이 커질 수 있어 몇 번 다시 시도한다.
         for _ in 0..<3 {
             let size = getxattr(path, name, nil, 0, 0, XATTR_NOFOLLOW)
-            if size < 0 { return nil }
             if size == 0 { return Data() }
-            var buffer = [UInt8](repeating: 0, count: size)
-            let read = getxattr(path, name, &buffer, size, 0, XATTR_NOFOLLOW)
+            var buffer = [UInt8](repeating: 0, count: max(size, 0))
+            let read = size < 0 ? size : getxattr(path, name, &buffer, size, 0, XATTR_NOFOLLOW)
             if read >= 0 { return Data(buffer.prefix(read)) }
-            if errno != ERANGE { return nil }
+            if errno == ENOATTR { return nil }
+            if errno != ERANGE { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         }
-        return nil
+        throw POSIXError(.ERANGE)
     }
 
     static func write(_ data: Data, name: String, at url: URL) throws {

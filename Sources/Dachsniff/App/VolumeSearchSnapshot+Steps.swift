@@ -106,7 +106,7 @@ extension VolumeSearchSnapshot {
 
     private func excludeAndRestore(_ done: @escaping () -> Void) {
         let first = service.engine
-        service.addExcludedFolder(usb.url)
+        service.addExcludedFolders([usb.url]) {}
         wait("제외 뒤 새 엔진", until: {
             self.service.engine !== first && self.service.status.state == .ready
         }) {

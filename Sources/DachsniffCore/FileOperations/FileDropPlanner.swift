@@ -28,17 +28,20 @@ public enum FileDropPlanner {
         sourceAllowsMove: Bool = true
     ) -> FileDropDecision {
         guard !sources.isEmpty, isFolder(folder) else { return .refuse }
+        // 끄는 동안 메인 스레드에서 수만 개를 판정한다. 폴더 쪽은 한 번만 읽고 원본은 하나씩만 읽는다.
+        let target = FileItemIdentity(folder)
+        let lineage = FileSystemPrimitives.lineage(of: folder)
         for source in sources {
-            if FileSystemPrimitives.sameItem(source, folder) || FileSystemPrimitives.isSameOrDescendant(folder, of: source) {
-                return .refuse
-            }
+            guard let info = FileSystemPrimitives.lstatInfo(source) else { continue }
+            let identity = FileItemIdentity(info)
+            if identity == target || (info.st_mode & S_IFMT == S_IFDIR && lineage.contains(identity)) { return .refuse }
         }
 
         var intent = TransferIntent.forDrop(sources: sources, into: folder, optionKey: optionKey, commandKey: commandKey)
         if intent == .move, !sourceAllowsMove {
             intent = .copy
         }
-        if intent == .move, sources.allSatisfy({ FileSystemPrimitives.sameItem($0.deletingLastPathComponent(), folder) }) {
+        if intent == .move, uniqueParentFolders(of: sources).allSatisfy({ FileSystemPrimitives.sameItem($0, folder) }) {
             return .refuse
         }
         return .transfer(intent)

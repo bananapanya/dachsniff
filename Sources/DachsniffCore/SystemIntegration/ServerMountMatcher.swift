@@ -37,12 +37,23 @@ public enum ServerMountMatcher {
         return wanted.caseInsensitiveCompare(actual) == .orderedSame
     }
 
-    /// `nas`와 `nas.local`처럼 이름 표기가 다른 같은 서버를 같게 본다. IP 주소는 완전히 같아야 한다.
+    /// `nas`와 `nas.local`처럼 이름 표기가 다른 같은 서버를 같게 본다. IP 주소는 완전히 같아야 하고,
+    /// 도메인까지 적은 이름은 도메인도 같아야 한다(`nas.home.arpa`와 `nas.office.com`은 다른 서버다).
     static func hostsMatch(_ lhs: String, _ rhs: String) -> Bool {
         let a = lhs.lowercased(), b = rhs.lowercased()
         if a == b { return true }
         if isIPAddress(a) || isIPAddress(b) { return false }
-        return a.split(separator: ".").first == b.split(separator: ".").first
+        let (first, second) = (nameAndDomain(a), nameAndDomain(b))
+        guard first.name == second.name else { return false }
+        return first.domain == nil || second.domain == nil || first.domain == second.domain
+    }
+
+    /// 도메인이 없거나 Bonjour 이름(`nas.local`, `NAS._smb._tcp.local`)이면 domain은 nil.
+    private static func nameAndDomain(_ host: String) -> (name: Substring, domain: Substring?) {
+        let parts = host.split(separator: ".", maxSplits: 1)
+        guard let name = parts.first else { return ("", nil) }
+        guard parts.count == 2, parts[1] != "local", !parts[1].hasSuffix("._tcp.local") else { return (name, nil) }
+        return (name, parts[1])
     }
 
     private static func isIPAddress(_ host: String) -> Bool {

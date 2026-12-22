@@ -5,7 +5,7 @@ import DachsniffCore
 //
 // - 즐겨찾기: 새 탭에서 열기, 즐겨찾기에서 제거.
 // - 볼륨: 새 탭에서 열기, 꺼낼 수 있으면 "“이름” 꺼내기"(행 끝의 단추와 같다). 실패하면 한국어 설명을 알린다.
-// - 태그: 태그가 붙은 항목 보기.
+// - 태그: 태그가 붙은 항목 보기. 사용자 태그는 목록에서 제거(파일에 붙은 태그는 그대로 둔다).
 // - 사이드바에 포커스가 있을 때 ⌘E(파일 메뉴의 꺼내기)는 고른 볼륨 행을 꺼낸다. 아니면 활성 칸이 받는다.
 
 extension SidebarViewController: NSMenuDelegate {
@@ -27,7 +27,11 @@ extension SidebarViewController: NSMenuDelegate {
             return [openItem, remove]
         }
         if let tag = item.tag {
-            return [makeMenuItem("“\(tag.name)” 태그가 붙은 항목 보기", action: #selector(showTaggedItems(_:)), object: item)]
+            var items = [makeMenuItem("“\(tag.name)” 태그가 붙은 항목 보기", action: #selector(showTaggedItems(_:)), object: item)]
+            if tagCenter.customTags.contains(tag) {
+                items.append(makeMenuItem("목록에서 제거", action: #selector(removeCustomTag(_:)), object: tag))
+            }
+            return items
         }
         guard let url = item.url else { return [] }
         var items = [makeMenuItem("새 탭에서 열기", action: #selector(openInNewTab(_:)), object: url)]
@@ -65,6 +69,11 @@ extension SidebarViewController: NSMenuDelegate {
         open(item)
     }
 
+    @objc private func removeCustomTag(_ sender: NSMenuItem) {
+        guard let tag = sender.representedObject as? FinderTag else { return }
+        tagCenter.customTags.remove(tag)
+    }
+
     @objc private func ejectMenuItem(_ sender: NSMenuItem) {
         guard let volume = (sender.representedObject as? SidebarItem)?.ejectableVolume else { return }
         VolumeEjectCommand.eject([volume], window: view.window)
@@ -98,7 +107,7 @@ extension SidebarViewController: NSMenuItemValidation {
         if menuItem.action == #selector(ejectVolumes(_:)) {
             let volume = item(atRow: outlineView.selectedRow)?.ejectableVolume
             menuItem.title = VolumeEjectTarget.menuTitle(for: volume.map { [$0] } ?? [])
-            return volume != nil
+            return volume != nil && view.window?.acceptsMenuCommand(menuItem) != false
         }
         return true
     }

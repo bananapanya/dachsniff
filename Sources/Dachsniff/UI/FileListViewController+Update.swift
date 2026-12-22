@@ -45,7 +45,7 @@ extension FileListViewController {
             return
         }
         sourceItems = newItems
-        let newRows = makeRows(newItems)
+        let newRows = makeRows(newItems, reusing: rows)
         pruneTree(using: newRows)
         if let changes = RowChanges.between(old: rows.rowKeys, new: newRows.rowKeys) {
             refreshCounts.rowUpdates += 1
@@ -95,10 +95,10 @@ extension FileListViewController {
         }
     }
 
-    func makeRows(_ items: [FileItem]) -> SectionedRows {
+    func makeRows(_ items: [FileItem], reusing previous: SectionedRows = SectionedRows()) -> SectionedRows {
         SectionedRows(sections: filterBar?.orderedSections ?? ItemGrouper.sections(
             for: filterBar?.matches ?? items, grouping: viewSettings.grouping,
-            sortKey: viewSettings.sortKey, ascending: viewSettings.sortAscending)) { folder in
+            sortKey: viewSettings.sortKey, ascending: viewSettings.sortAscending), reusing: previous) { folder in
                 guard filterBar?.matches == nil, !showsItemLocations, let nested = expandedContents[folder.url] else { return [] }
                 return FileItemSorter.sorted(nested, by: viewSettings.sortKey, ascending: viewSettings.sortAscending)
             }

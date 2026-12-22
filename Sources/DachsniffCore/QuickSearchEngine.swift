@@ -22,7 +22,8 @@ public final class QuickSearchEngine {
         public var eventLatency: TimeInterval
         /// 이보다 오래된 스냅샷은 버린다. nil이면 나이를 보지 않는다.
         public var maxSnapshotAge: TimeInterval?
-        /// 바뀐 내용이 있으면 이 간격(초)마다 스냅샷을 저장한다. nil이면 색인 직후와 `stop`/`saveSnapshot`에서만.
+        /// 바뀐 내용이 있으면 이 간격(초)마다 스냅샷을 저장한다. 한 번에 수백 MB를 쓰므로 길게 둔다(저장 없이 죽어도 다음
+        /// 시작에 재생할 변경이 늘 뿐이다). 전체를 훑은 지 오래됐는지도 이때 본다. nil이면 색인 직후와 `stop`/`saveSnapshot`에서만.
         public var autosaveInterval: TimeInterval?
         /// 색인·저장 작업의 QoS. `.utility` 이하에서는 macOS가 디스크 I/O를 묶고 효율 코어로 보내
         /// 실제 디스크 전체 색인이 몇 배(측정 8배) 느려지므로 기본은 `.userInitiated`다. 한 번 몰아서 하고 끝나는 일이다.
@@ -35,7 +36,7 @@ public final class QuickSearchEngine {
             snapshotURL: URL? = nil,
             eventLatency: TimeInterval = 1.0,
             maxSnapshotAge: TimeInterval? = 30 * 24 * 3600,
-            autosaveInterval: TimeInterval? = 600
+            autosaveInterval: TimeInterval? = 3600
         ) {
             self.roots = roots
             self.exclusions = exclusions
@@ -74,6 +75,8 @@ public final class QuickSearchEngine {
         public var state: State = .idle
         /// 인덱스 항목 수(루트 제외). 볼륨 루트의 항목도 센다.
         public var entryCount = 0
+        /// 인덱스의 변경 번호(`FileIndex.changeCount`). 항목 수가 그대로인 변경(이름 바꾸기)도 이것으로 안다.
+        public var changeCount = 0
         /// 마지막 색인에서 권한이 없어 건너뛴 폴더 수. 0보다 크면 전체 디스크 접근 권한을 안내한다.
         /// 기본 루트의 것만 센다(볼륨 루트의 거부는 `scanningVolumes`의 진행에만 나온다).
         public var permissionDeniedCount = 0
@@ -108,22 +111,28 @@ public final class QuickSearchEngine {
     /// 색인·갱신·저장을 차례로 하는 큐.
     let workQueue: DispatchQueue
     let searchQueue = DispatchQueue(label: "Dachsniff.QuickSearch.search", qos: .userInitiated, attributes: .concurrent)
+    /// 기본 루트 전체를 이만큼(초) 훑지 않았으면 다시 색인한다. 실시간 반영에서 어긋난 것이 있어도 쌓이지 않게 한다.
+    static let fullScanInterval: TimeInterval = 14 * 24 * 3600
 
     // 작업 큐에서만 바꾸는 상태.
-    var updater: IndexUpdater?
     var stream: FileEventStream?
-    var autosaveTimer: DispatchSourceTimer?
+    var maintenanceTimer: DispatchSourceTimer?
     var savedChangeCount = -1
-    /// 저장이 예약돼 있다(`scheduleSave`).
-    var saveScheduled = false
-    /// 큰 범위의 MustScanSubDirs 때문에 마지막으로 다시 색인한 때.
-    var lastLargeRescanRebuild: Date?
+    /// 기본 루트 전체를 마지막으로 훑은 때. 모르면 nil.
+    var lastFullScan: Date?
+    /// 큰 범위를 다시 훑으라는 알림을 받아 잡아 둔 다시 색인.
+    var pendingFullScan: DispatchWorkItem?
+    /// 그런 다시 색인을 앞선 전체 색인에서 적어도 이만큼(초) 뒤에 한다.
+    var fullScanSpacing: TimeInterval = 600
     /// 열기가 멈춘 폴더. 빌더와 갱신기가 같이 쓴다.
     let blocked = BlockedDirectorySet()
     /// 볼륨 루트의 요청·활성 목록과 진행 중인 훑기.
     let volumes = VolumeRootRegistry()
     /// 폴더 읽기 함수. 테스트가 멈추는 폴더를 흉내 내려고 `start()` 전에 바꾼다.
     var directoryLister: (String) -> Result<DirectoryListing, DirectoryScanner.Failure> = DirectoryScanner.list
+    /// 외장 볼륨을 훑을 때 폴더 하나가 열리기를 기다리는 시간. 잠든 디스크는 첫 폴더를 여는 데 십여 초 걸리고,
+    /// 작업 큐 밖에서 도는 훑기라 그동안 기다려도 된다.
+    var volumeOpenTimeout: TimeInterval = 30
 
     private let shared = OSAllocatedUnfairLock(initialState: SharedState())
 
@@ -134,6 +143,7 @@ public final class QuickSearchEngine {
         var latestSearch: SearchCancellation?
         var stopping = false
         var retryBuilder: IndexBuilder?
+        var updater: IndexUpdater?
         var observers: [UUID: (DispatchQueue, (Status) -> Void)] = [:]
     }
 
@@ -147,7 +157,7 @@ public final class QuickSearchEngine {
 
     deinit {
         stream?.stop()
-        autosaveTimer?.cancel()
+        maintenanceTimer?.cancel()
     }
 
     // MARK: - 상태
@@ -156,8 +166,9 @@ public final class QuickSearchEngine {
     public var index: FileIndex { shared.withLock { $0.index } }
 
     public var status: Status {
-        var status = shared.withLock { $0.status }
+        var (status, index) = shared.withLock { ($0.status, $0.index) }
         status.entryCount = index.count
+        status.changeCount = index.changeCount
         return status
     }
 
@@ -197,6 +208,12 @@ public final class QuickSearchEngine {
 
     func setRetryBuilder(_ builder: IndexBuilder?) {
         shared.withLock { $0.retryBuilder = builder }
+    }
+
+    /// 작업 큐에서만 바꾸고 쓴다. `stop`이 다른 스레드에서 그 빌더를 취소할 수 있게 잠금 안에 둔다.
+    var updater: IndexUpdater? {
+        get { shared.withLock { $0.updater } }
+        set { shared.withLock { $0.updater = newValue } }
     }
 
     /// `stop`이 불렸다. 그 뒤로는 다시 색인하거나 저장하지 않는다(`stop` 안의 저장 제외).

@@ -88,7 +88,7 @@ public struct ServerAddress: Equatable, Sendable {
             scheme = .smb
         }
 
-        // 권한부(user:password@host:port)와 경로를 나눈다. 비밀번호에 `/`가 있어도 마지막 `@`까지는 권한부로 본다.
+        // 권한부(user:password@host:port)와 경로를 나눈다.
         let authorityEnd = Self.authorityEnd(in: rest)
         let authority = rest[..<authorityEnd]
         let rawPath = rest[authorityEnd...]
@@ -136,9 +136,23 @@ public struct ServerAddress: Equatable, Sendable {
         return Int(hostAndPort[hostAndPort.index(after: colon)...]) != nil
     }
 
+    /// 권한부는 첫 `/`에서 끝난다. 폴더 이름의 `@`(`nas/Team@Work`)를 사용자 정보로 보면 다른 서버에 비밀번호를 보내게 된다.
+    /// 비밀번호에 인코딩하지 않은 글자가 있으면 다음과 같이 알아본다. 이름은 메일 주소일 수 있다(`kim@corp.com:#1a@nas`).
+    /// - `/`는 앞의 첫 `:` 뒤가 숫자도 아니고 `@`도 없을 때만 비밀번호로 본다(`kim:pa/ss@nas`).
+    ///   숫자는 포트고(`nas:445/Team@Work`), `@`가 있으면 사용자 정보가 이미 끝났다(`kim:pw@nas/Team@Work`).
+    /// - `#`와 `?`로는 폴더 경로가 시작되지 않으므로 뒤에 `@`가 있으면 언제나 사용자 정보다(`kim:#1a@nas`).
     private static func authorityEnd(in text: Substring) -> Substring.Index {
-        let searchStart = text.lastIndex(of: "@").map { text.index(after: $0) } ?? text.startIndex
-        return text[searchStart...].firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? text.endIndex
+        let endsAuthority: (Character) -> Bool = { $0 == "/" || $0 == "?" || $0 == "#" }
+        guard let end = text.firstIndex(where: endsAuthority) else { return text.endIndex }
+        let first = text[..<end]
+        let host = first.lastIndex(of: "@").map { first[first.index(after: $0)...] } ?? first
+        guard !host.hasPrefix("["), let at = text[end...].firstIndex(of: "@") else { return end }
+        if text[end] == "/" {
+            guard let colon = first.firstIndex(of: ":") else { return end }
+            let password = first[first.index(after: colon)...]
+            if password.contains("@") || password.allSatisfy({ $0.isNumber }) { return end }
+        }
+        return text[at...].firstIndex(where: endsAuthority) ?? text.endIndex
     }
 
     private static func splitHostAndPort(_ text: Substring) throws -> (String, Int?) {
@@ -172,6 +186,8 @@ public struct ServerAddress: Equatable, Sendable {
             .replacingOccurrences(of: "@", with: "%40")
             .replacingOccurrences(of: ":", with: "%3A")
             .replacingOccurrences(of: "/", with: "%2F")
+            .replacingOccurrences(of: "?", with: "%3F")
+            .replacingOccurrences(of: "#", with: "%23")
     }
 
     private static func nonEmpty(_ text: String) -> String? {

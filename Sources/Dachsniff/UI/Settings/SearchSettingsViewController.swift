@@ -211,8 +211,7 @@ final class SearchSettingsViewController: NSViewController, NSTableViewDataSourc
         guard let window = view.window else { return }
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let self else { return }
-            panel.urls.forEach { self.search.addExcludedFolder($0) }
-            self.reloadFolders()
+            self.search.addExcludedFolders(panel.urls) { [weak self] in self?.reloadFolders() }
         }
     }
 

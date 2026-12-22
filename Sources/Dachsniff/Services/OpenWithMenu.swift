@@ -96,9 +96,10 @@ final class OpenWithMenu: NSMenu, NSMenuDelegate {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
 
-        let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+        // 고르는 동안 메뉴가 다시 만들어질 수 있어 이 메뉴를 붙잡아 둔다.
+        let handle: (NSApplication.ModalResponse) -> Void = { [self] response in
             guard response == .OK, let appURL = panel.url else { return }
-            self?.open(with: appURL)
+            open(with: appURL)
         }
         if let window {
             panel.beginSheetModal(for: window, completionHandler: handle)

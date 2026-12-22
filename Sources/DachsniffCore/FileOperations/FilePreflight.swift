@@ -103,8 +103,6 @@ enum FilePreflight {
     }
 
     private static func availableBytes(_ folder: URL) -> Int64? {
-        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
-        guard let values = try? folder.resourceValues(forKeys: keys) else { return nil }
-        return values.volumeAvailableCapacityForImportantUsage ?? values.volumeAvailableCapacity.map { Int64($0) }
+        try? folder.resourceValues(forKeys: URLResourceValues.availableCapacityKeys).availableCapacity
     }
 }

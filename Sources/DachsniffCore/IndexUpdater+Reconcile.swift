@@ -3,7 +3,6 @@ import Foundation
 // MARK: - 폴더 다시 읽기
 
 extension IndexUpdater {
-    /// MustScanSubDirs: 경로 아래 전체를 디스크와 맞춘다. 경로가 루트보다 위면 그 아래 루트들을 맞춘다.
     /// 경로가 루트이거나 루트를 품거나, 그 아래 인덱스 항목이 `largeRescanEntryCount`보다 많은지.
     /// 떼어 낼 수 있는 루트는 따지지 않는다(그 루트는 엔진이 따로 다시 색인한다).
     func isLargeRescan(_ path: String) -> Bool {
@@ -27,6 +26,7 @@ extension IndexUpdater {
         }
     }
 
+    /// MustScanSubDirs: 경로 아래 전체를 디스크와 맞춘다. 경로가 루트보다 위면 그 아래 루트들을 맞춘다.
     /// `skipping`의 루트는 건드리지 않는다(엔진이 따로 다시 색인한다).
     func rescan(_ path: String, skipping: Set<String> = [], outcome: inout Outcome) {
         let roots = index.rootPaths
@@ -42,10 +42,13 @@ extension IndexUpdater {
     /// 폴더의 바로 아래 항목을 디스크와 비교해 넣고, 고치고, 지운다. `recursive`면 원래 있던 하위 폴더도 같은 식으로 맞춘다.
     /// 새로 생긴 하위 폴더는 통째로 색인한다.
     func reconcile(_ path: String, recursive: Bool, outcome: inout Outcome) {
+        let startEventID = FileEventStream.currentEventID
         var pending: [(String, IndexStore.ID?)] = [(path, nil)]
         while let (directory, knownID) = pending.popLast() {
-            // 열기를 기다리는 폴더는 건드리지 않는다. 열리면 빌더가 마저 채운다.
-            if blockedDirectories.covers(directory) { continue }
+            if builder.isCancelled {
+                wasInterrupted = true
+                return
+            }
             outcome.rescannedDirectories += 1
             guard let id = knownID ?? index.lookup(path: directory) else {
                 // 인덱스에 없는 폴더: 새로 생겼거나 제외된 곳이다. 항목 하나로 다룬다.
@@ -57,6 +60,7 @@ extension IndexUpdater {
             switch scanned {
             case .success(let result):
                 listing = result
+                if knownID == nil { lastListing = (directory, startEventID) }
             case .failure(.notFound):
                 upsert(directory, outcome: &outcome)
                 continue
@@ -71,11 +75,14 @@ extension IndexUpdater {
             let result = apply(listing, childPaths: childPaths, to: directory, id: id,
                                attributes: attributes, collectExisting: recursive)
             outcome.appliedPaths += result.changed
-            if !result.newDirectories.isEmpty {
-                builder.indexContents(of: result.newDirectories, onProgress: nil)
-            }
+            if !result.newDirectories.isEmpty { indexContents(of: result.newDirectories) }
             pending.append(contentsOf: result.existingDirectories)
         }
+    }
+
+    /// 인덱스에 막 넣은 폴더들의 아래를 통째로 색인한다.
+    func indexContents(of directories: [(IndexStore.ID, String)]) {
+        if builder.indexContents(of: directories, onProgress: nil).cancelled { wasInterrupted = true }
     }
 
     private struct ReconcileResult {
@@ -133,9 +140,7 @@ extension IndexUpdater {
                 additions.items.append(item)
                 additionPaths.append(childPaths[position])
             }
-            for id in existing.values {
-                store.removeSubtree(id)
-            }
+            store.removeChildren(Set(existing.values), of: directoryID)
             result.changed += existing.count + additions.items.count
             if result.changed > 0 { changed = true }
             guard !additions.items.isEmpty else { return result }

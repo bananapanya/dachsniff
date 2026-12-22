@@ -5,8 +5,8 @@ import DachsniffCore
 /// 전역 단축키 하나. 만들면 등록되고, `unregister()`하거나 해제되면 등록이 풀린다.
 ///
 /// Carbon `RegisterEventHotKey`를 쓴다. 손쉬운 사용 권한이 필요 없고 앱이 뒤에 있어도 받는다.
-/// 같은 조합을 다른 앱이(같은 방식으로) 이미 등록했으면 `alreadyInUse`로 실패한다.
-/// 시스템 단축키(⌘Space 등)와 겹칠 때의 동작은 보장하지 않는다. 시스템이 먼저 가져갈 수 있다.
+/// 다른 앱이나 시스템이 이미 쓰는 조합이어도 등록은 성공하고, 누르면 둘 다 받거나 상대만 받는다.
+/// 사용자가 고를 때 `isTaken`으로 미리 확인한다.
 /// 핸들러는 항상 메인 스레드에서 부른다. 여러 개를 동시에 등록할 수 있다.
 final class GlobalHotKey {
     enum RegistrationError: LocalizedError {
@@ -50,6 +50,26 @@ final class GlobalHotKey {
     }
 
     var isRegistered: Bool { reference != nil }
+
+    /// 켜져 있는 시스템 단축키이거나 다른 앱이 독점 등록한 조합인지. 독점하지 않은 다른 앱의 등록은 알아낼 방법이 없다.
+    static func isTaken(_ combination: KeyCombination) -> Bool {
+        var list: Unmanaged<CFArray>?
+        if CopySymbolicHotKeys(&list) == noErr, let keys = list?.takeRetainedValue() as? [[String: Any]] {
+            let used = keys.contains { key in
+                key[kHISymbolicHotKeyEnabled as String] as? Bool == true
+                    && key[kHISymbolicHotKeyCode as String] as? Int == Int(combination.keyCode)
+                    && key[kHISymbolicHotKeyModifiers as String] as? Int == Int(combination.modifiers.rawValue)
+            }
+            if used { return true }
+        }
+        var probe: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            combination.keyCode, combination.modifiers.rawValue,
+            EventHotKeyID(signature: Dispatcher.signature, id: Dispatcher.nextIdentifier()),
+            GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &probe)
+        if let probe { UnregisterEventHotKey(probe) }
+        return status == OSStatus(eventHotKeyExistsErr)
+    }
 
     /// 등록을 푼다. 여러 번 불러도 된다.
     func unregister() {

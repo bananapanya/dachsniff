@@ -173,7 +173,7 @@ import Foundation
         let states = StateRecorder()
         let observation = engine.observeStatus(on: DispatchQueue(label: "test.status")) { states.record($0.state) }
 
-        engine.workQueue.async { engine.rebuild() }
+        engine.workQueue.async(execute: DispatchWorkItem { engine.rebuild() })
         #expect(await eventually { states.sawBuilding && engine.status.state == .ready })
         #expect(await volumeReady(engine))
         #expect(engine.index.rootPaths == [base, volume])
@@ -230,6 +230,24 @@ import Foundation
         try await Task.sleep(nanoseconds: 500_000_000)
         #expect(engine.index.rootPaths == [base])
         #expect(names(engine, "usb").isEmpty)
+        engine.stop(saveSnapshot: false)
+    }
+
+    /// 볼륨 목록이나 설정이 바뀌어 먼저 빠졌어도, 읽기가 남아 있으면 놓았다고 하지 않는다.
+    @Test func releasingAnAlreadyDroppedRootStillWaitsForItsReads() async throws {
+        let lister = BlockingLister(blocking: tree.fullPath("usb/photos"))
+        defer { lister.release() }
+        let engine = makeEngine(lister: lister)
+        engine.start()
+        #expect(await eventually { engine.status.state == .ready })
+        engine.setVolumeRoots([volume])
+        #expect(lister.waitUntilEntered())
+        engine.setVolumeRoots([])
+        #expect(await eventually { engine.status.volumeRoots.isEmpty })
+
+        #expect(!engine.releaseVolumeRoot(volume, timeout: 0.2))
+        lister.release()
+        #expect(engine.releaseVolumeRoot(volume, timeout: 5))
         engine.stop(saveSnapshot: false)
     }
 

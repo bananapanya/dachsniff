@@ -1,5 +1,5 @@
 #!/bin/bash
-# 지금 버전을 공증해 GitHub에 릴리스한다. 자동 설치가 켜진 앱은 다음 확인 때 새 버전을 받아 종료 시 설치한다.
+# 지금 버전을 테스트하고 공증해 GitHub에 릴리스한다. 자동 설치가 켜진 앱은 다음 확인 때 새 버전을 받아 종료 시 설치한다.
 # 사용: bash Scripts/release.sh <릴리스 노트 파일(Markdown)>
 #
 # 먼저 Resources/Info.plist의 CFBundleShortVersionString·CFBundleVersion을 올려 main에 커밋하고 푸시해 둔다.
@@ -30,6 +30,10 @@ NEWEST="$(printf '%s\n%s\n' "$VERSION" "$LATEST" | sort -V | tail -1)"
 if [ "$VERSION" = "$LATEST" ] || [ "$NEWEST" != "$VERSION" ]; then
     fail "Info.plist의 버전($VERSION)이 최신 릴리스($LATEST)보다 높지 않습니다."
 fi
+
+# 설치된 앱이 스스로 받는 버전이라, 테스트를 통과한 커밋만 올린다. 매크로 플러그인 경로는 Xcode 없이 빌드할 때 필요하다(CONVENTIONS.md).
+PLUGIN=/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib
+swift test -Xswiftc -Xfrontend -Xswiftc -load-plugin-library -Xswiftc -Xfrontend -Xswiftc "$PLUGIN"
 
 bash Scripts/build-app.sh release --notarize
 bash Scripts/build-dmg.sh --notarize

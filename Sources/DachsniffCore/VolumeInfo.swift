@@ -49,14 +49,26 @@ public struct VolumeInfo: Equatable {
     public var isNetwork: Bool { !isLocal }
 }
 
+extension URLResourceValues {
+    public static let availableCapacityKeys: Set<URLResourceKey> = [
+        .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey,
+    ]
+
+    /// 볼륨에 남은 공간(지울 수 있는 공간 포함). `availableCapacityKeys`로 읽은 값에서 구한다.
+    /// 시동 디스크가 아닌 볼륨은 "중요 용도" 값이 0으로 오므로 그때는 일반 값을 쓴다.
+    public var availableCapacity: Int64? {
+        if let important = volumeAvailableCapacityForImportantUsage, important > 0 { return important }
+        return volumeAvailableCapacity.map(Int64.init)
+    }
+}
+
 /// 마운트된 볼륨 목록을 읽는다. 네트워크 볼륨은 응답이 늦을 수 있으므로 백그라운드에서 부른다.
 public struct VolumeLister {
     private static let keys: [URLResourceKey] = [
         .volumeLocalizedNameKey, .volumeNameKey, .volumeIsRootFileSystemKey, .volumeIsBrowsableKey,
         .volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsInternalKey, .volumeIsLocalKey,
-        .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey,
-        .volumeIsReadOnlyKey,
-    ]
+        .volumeTotalCapacityKey, .volumeIsReadOnlyKey,
+    ] + URLResourceValues.availableCapacityKeys
 
     public init() {}
 
@@ -84,8 +96,6 @@ public struct VolumeLister {
         // 숨김 옵션을 빠져나온 시스템 볼륨(탐색 불가)도 Finder처럼 뺀다.
         if values.volumeIsBrowsable == false { return nil }
 
-        let available = values.volumeAvailableCapacityForImportantUsage
-            ?? values.volumeAvailableCapacity.map(Int64.init)
         let isBoot = values.volumeIsRootFileSystem ?? (url.path == "/")
         let isLocal = values.volumeIsLocal ?? true
         return VolumeInfo(
@@ -97,7 +107,7 @@ public struct VolumeLister {
             isInternal: values.volumeIsInternal ?? false,
             isLocal: isLocal,
             totalCapacity: values.volumeTotalCapacity.map(Int64.init),
-            availableCapacity: available,
+            availableCapacity: values.availableCapacity,
             isReadOnly: values.volumeIsReadOnly ?? false,
             // 네트워크 볼륨은 묻지 않는다(응답 없는 서버에서 더 멈추지 않게). 네트워크 백업은 디스크 이미지로 붙어 로컬 볼륨으로 보인다.
             isTimeMachineBackup: !isBoot && isLocal && backups.isBackupDestination(url)

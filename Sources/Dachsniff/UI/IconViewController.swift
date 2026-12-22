@@ -21,6 +21,11 @@ final class IconViewController: FileCollectionController {
             FileSectionHeaderView.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader,
             withIdentifier: FileSectionHeaderView.reuseID
         )
+        // 항목 사이에 놓을 때 컬렉션 뷰가 요구하는 뷰. 자리는 정렬이 정하므로 아무것도 그리지 않는다.
+        collectionView.register(
+            NSView.self, forSupplementaryViewOfKind: NSCollectionView.elementKindInterItemGapIndicator,
+            withIdentifier: FileSectionHeaderView.reuseID
+        )
         gridLayout.hasHeader = { [weak self] section in
             guard let self, self.viewSettings.grouping != .none, self.sections.indices.contains(section) else { return false }
             return !self.sections[section].title.isEmpty
@@ -35,12 +40,34 @@ final class IconViewController: FileCollectionController {
         guard isViewLoaded else { return }
         let sizeChanged = old.iconSize != viewSettings.iconSize || old.textSize != viewSettings.textSize
         if sizeChanged {
-            updateLayoutMetrics()
-            refreshVisibleItems(fully: true)
-            if let cursor { scrollToVisible(cursor) }
+            keepingPlace {
+                updateLayoutMetrics()
+                refreshVisibleItems(fully: true)
+            }
         } else if old.grouping != viewSettings.grouping {
             gridLayout.invalidateLayout()
         }
+    }
+
+    /// 칸 크기를 바꿔도 보던 곳을 지킨다. 가운데 항목은 같은 높이에 두고, 보이던 선택 항목은 계속 보이게 한다.
+    /// 맨 위를 보고 있었으면 맨 위에 둔다.
+    private func keepingPlace(_ resize: () -> Void) {
+        collectionView.layoutSubtreeIfNeeded()
+        let clip = scrollView.contentView
+        let before = clip.bounds
+        func distance(_ frame: NSRect) -> CGFloat { hypot(frame.midX - before.midX, frame.midY - before.midY) }
+        let center = gridLayout.layoutAttributesForElements(in: before)
+            .filter { $0.representedElementCategory == .item }
+            .min { distance($0.frame) < distance($1.frame) }
+        let showsCursor = cursor.flatMap(gridLayout.frameForItem(at:)).map { before.intersects($0) } ?? false
+        resize()
+        collectionView.layoutSubtreeIfNeeded()
+        if before.minY > 0, let center, let frame = center.indexPath.flatMap(gridLayout.frameForItem(at:)) {
+            let moved = before.offsetBy(dx: 0, dy: frame.midY - center.frame.midY)
+            clip.scroll(to: clip.constrainBoundsRect(moved).origin)
+            scrollView.reflectScrolledClipView(clip)
+        }
+        if showsCursor, let cursor { scrollToVisible(cursor) }
     }
 
     private func updateLayoutMetrics() {

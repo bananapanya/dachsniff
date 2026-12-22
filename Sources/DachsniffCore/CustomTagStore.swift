@@ -3,7 +3,7 @@ import Foundation
 /// 사용자가 만든 태그 목록. 주입받은 위치에 JSON으로 저장한다.
 ///
 /// 표준 색 태그(`StandardTags.all`)는 넣지 않는다. 메뉴·사이드바는 표준 태그 뒤에 이 목록을 붙여 보여준다.
-/// - 파일이 없거나 깨졌으면 빈 목록으로 시작하고, 다음 변경 때 덮어쓴다.
+/// - 파일이 없으면 빈 목록으로 시작한다. 깨졌으면 사본(`.bak`)을 남기고 빈 목록으로 시작한다.
 /// - 스레드 안전하지 않다. 메인 스레드에서만 쓴다.
 public final class CustomTagStore {
     public private(set) var tags: [FinderTag]
@@ -78,8 +78,7 @@ public final class CustomTagStore {
     }
 
     private static func load(from fileURL: URL) -> [FinderTag]? {
-        guard let data = try? Data(contentsOf: fileURL),
-              let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return nil }
+        guard let snapshot = StateFile.load(Snapshot.self, from: fileURL) else { return nil }
         return snapshot.tags.filter { !$0.name.isEmpty }
     }
 }

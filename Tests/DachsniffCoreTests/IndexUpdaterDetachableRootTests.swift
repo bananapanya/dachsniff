@@ -34,10 +34,14 @@ import Foundation
         #expect(outcome.lostRoots.isEmpty)
     }
 
-    @Test func aRescanAboveBothRootsRebuildsTheBaseAndHandsBackTheVolume() {
-        let outcome = updater.apply([event(tree.path, [.mustScanSubDirs])])
-        #expect(outcome.needsRebuild)
-        #expect(outcome.rootsToRescan == [volume])
+    @Test func aRescanAboveBothRootsCoversTheVolume() {
+        let inside = event(volume + "/sub", .mustScanSubDirs)
+        var events = [event(tree.path, .mustScanSubDirs), event(volume, .mustScanSubDirs), inside]
+        #expect(updater.takeLargeRescans(from: &events))
+        #expect(events == [inside])
+        // 볼륨만 다시 훑으라면 전체를 다시 색인하지 않는다.
+        events = [event(volume, .mustScanSubDirs)]
+        #expect(!updater.takeLargeRescans(from: &events) && events.count == 1)
     }
 
     @Test func anUnmountedOrDeletedVolumeRootIsReportedLost() throws {

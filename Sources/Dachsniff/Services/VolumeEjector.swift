@@ -20,15 +20,17 @@ struct VolumeEjector {
             let values = try? url.resourceValues(forKeys: [.volumeLocalizedNameKey, .volumeNameKey, .volumeIsLocalKey])
             let name = values?.volumeLocalizedName ?? values?.volumeName ?? url.lastPathComponent
             guard VolumeEjectPolicy.isEjectableVolumeRoot(url) else {
-                DispatchQueue.main.async { completion(.failure(.notEjectable(volumeName: name))) }
+                let isGone = Self.isGone(url)
+                DispatchQueue.main.async { completion(isGone ? .success(()) : .failure(.notEjectable(volumeName: name))) }
                 return
             }
 
             var options: FileManager.UnmountOptions = [.withoutUI]
             if values?.volumeIsLocal ?? true { options.insert(.allPartitionsAndEjectDisk) }
             FileManager.default.unmountVolume(at: url, options: options) { error in
+                let isGone = error != nil && Self.isGone(url)
                 DispatchQueue.main.async {
-                    guard let error else { return completion(.success(())) }
+                    guard let error, !isGone else { return completion(.success(())) }
                     let failure = VolumeEjectError(error: error, volumeName: name) { pid in
                         NSRunningApplication(processIdentifier: pid)?.localizedName
                     }
@@ -36,5 +38,11 @@ struct VolumeEjector {
                 }
             }
         }
+    }
+
+    /// 같은 디스크의 다른 파티션을 꺼낼 때 함께 꺼내져 마운트 지점이 없어졌는지.
+    private static func isGone(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) != 0 && errno == ENOENT
     }
 }

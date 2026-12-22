@@ -43,6 +43,21 @@ import Foundation
         #expect(query == #"kMDItemFSName == "*say\\*"cd && kMDItemFSName == "*hi*"cd"#)
     }
 
+    /// 질의 문법이 깨지면 `NSPredicate`가 잡을 수 없는 예외를 내고 앱이 끝난다.
+    @Test func quotesWithAccentsAndNulStayInsideTheValue() throws {
+        let accent = "\u{301}"
+        let text = "a\"" + accent + "b\\" + accent + " re\0port"
+        let first = "a\\\"" + accent + "b\\\\" + accent
+        let expected = "(kMDItemFSName == \"*\(first)*\"cd || kMDItemTextContent == \"\(first)*\"cdw)"
+            + " && (kMDItemFSName == \"*report*\"cd || kMDItemTextContent == \"report*\"cdw)"
+
+        let query = try #require(SpotlightQueryString.make(text: text, includesContent: true))
+        try #require(query == expected)
+        #expect(NSPredicate(fromMetadataQueryString: query) != nil)
+        let nul = "\0"
+        #expect(SpotlightQueryString.make(text: nul, includesContent: false) == nil)
+    }
+
     @Test func wildcardsMatchTheWholeName() {
         #expect(SpotlightQueryString.make(text: "*.pdf", includesContent: false) == #"kMDItemFSName == "*.pdf"cd"#)
         #expect(SpotlightQueryString.make(text: "img_??.png", includesContent: false) == #"kMDItemFSName == "img_??.png"cd"#)

@@ -27,13 +27,17 @@ final class QuickSearchViewController: NSViewController {
     private var isLoadingMore = false
     /// 진행 중인 검색. 검색어를 지우면 취소한다.
     private var currentSearch: SearchCancellation?
+    /// 마지막으로 찾은 입력란의 글자.
+    private var searchedText = ""
+    private var typingObservation: NotificationObservation?
     /// 표의 결과가 지금 검색어의 것이 아닌 동안 참. 그동안 누른 Return은 `whenSearched`에 두었다가 결과가 오면 한다.
     private var isSearching = false
     private var whenSearched: ((QuickSearchViewController) -> Void)?
     private var statusObservation: Observation?
     private var lastSelection: String?
-    private var lastEntryCount = 0
-    private let refreshDebouncer = Debouncer(delay: 0.7)
+    private var lastChangeCount = 0
+    /// 색인이 바뀌어 예약해 둔 새로 고침.
+    private var pendingRefresh: DispatchWorkItem?
     private static let lastQueryKey = "quickSearchLastQuery"
 
     init(service: SearchIndexService) {
@@ -67,6 +71,11 @@ final class QuickSearchViewController: NSViewController {
         field.cell?.isScrollable = true
         field.delegate = self
         field.stringValue = AppStorage.defaults.string(forKey: Self.lastQueryKey) ?? ""
+        searchedText = field.stringValue
+        // `controlTextDidChange`는 확정된 글자만 알릴 수 있어 조합 중인 한글도 지켜본다(`LiveSearchField`와 같다).
+        typingObservation = NotificationObservation(name: NSTextView.didChangeSelectionNotification, object: nil) { [weak self] in
+            self?.searchTypedText()
+        }
 
         let header = NSStackView(views: [icon, field])
         header.orientation = .horizontal
@@ -126,7 +135,7 @@ final class QuickSearchViewController: NSViewController {
     func prepareForClose() {
         guard statusObservation != nil else { return }
         statusObservation = nil
-        refreshDebouncer.cancel()
+        cancelRefresh()
         currentSearch?.cancel()
         currentSearch = nil
         isSearching = false
@@ -146,6 +155,12 @@ final class QuickSearchViewController: NSViewController {
 
     // MARK: - 검색
 
+    /// 입력란의 글자가 마지막으로 찾은 것과 다르면 찾는다.
+    private func searchTypedText() {
+        guard let text = field.currentEditor()?.string, text != searchedText else { return }
+        runSearch()
+    }
+
     private var trimmedText: String {
         field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -163,8 +178,9 @@ final class QuickSearchViewController: NSViewController {
 
     /// 첫 페이지부터 다시 찾는다. `keepingSelection`이면 선택했던 항목이 남아 있을 때 그대로 둔다.
     func runSearch(keepingSelection: Bool = false) {
-        refreshDebouncer.cancel()
-        AppStorage.defaults.set(field.stringValue, forKey: Self.lastQueryKey)
+        cancelRefresh()
+        searchedText = field.stringValue
+        AppStorage.defaults.set(searchedText, forKey: Self.lastQueryKey)
         isLoadingMore = false
         let text = trimmedText
         if !keepingSelection { whenSearched = nil }
@@ -224,13 +240,25 @@ final class QuickSearchViewController: NSViewController {
 
     private func statusChanged(_ status: SearchIndexService.Status) {
         statusBar.show(status, volumeName: service.volumeDisplayName(forPath:))
-        // 색인 중이거나 항목 수가 바뀌었으면, 창이 떠 있고 첫 페이지만 보는 중일 때 결과를 새로 고친다.
-        defer { lastEntryCount = status.entryCount }
-        guard view.window?.isVisible == true, !trimmedText.isEmpty, results.hits.count <= pageSize else { return }
-        let building: Bool
-        if case .building = status.state { building = true } else { building = false }
-        guard building || status.entryCount != lastEntryCount else { return }
-        refreshDebouncer.schedule { [weak self] in self?.runSearch(keepingSelection: true) }
+        guard status.changeCount != lastChangeCount else { return }
+        lastChangeCount = status.changeCount
+        // 색인 중에는 알림이 쉬지 않고 온다. 올 때마다 다시 미루면 끝날 때까지 새로 고치지 못한다.
+        guard pendingRefresh == nil else { return }
+        let refresh = DispatchWorkItem { [weak self] in self?.refreshResults() }
+        pendingRefresh = refresh
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: refresh)
+    }
+
+    /// 창이 떠 있고 첫 페이지만 보는 중일 때 같은 검색어로 다시 찾는다. 더 내려 본 목록은 첫 페이지로 되돌리지 않는다.
+    private func refreshResults() {
+        pendingRefresh = nil
+        guard view.window?.isVisible == true, !trimmedText.isEmpty, !isLoadingMore, results.hits.count <= pageSize else { return }
+        runSearch(keepingSelection: true)
+    }
+
+    private func cancelRefresh() {
+        pendingRefresh?.cancel()
+        pendingRefresh = nil
     }
 
     // MARK: - Quick Look
@@ -261,7 +289,7 @@ private final class QuickSearchBackgroundView: NSView {
 
 extension QuickSearchViewController: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
-        runSearch()
+        searchTypedText()
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {

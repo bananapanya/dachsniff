@@ -8,19 +8,24 @@ final class FileOperationEngine {
     let fileManager = FileManager()
     var effects: [FileEffect] = []
     var failures: [FileOperationError] = []
+    /// 대상 볼륨이 담지 못해 빼고 복사한 파일. 다시 시도해도 같으므로 `failures`와 따로 모아 끝에 함께 알린다.
+    var leftOut: [FileOperationError] = []
     var resultURLs: [URL] = []
     var unreverted: FileOperationRecord?
     private var identities: [FileItemIdentity?] = []
     var failedSources: [URL] = []
     var retrySelection: RetrySelection
     var completedMoveSources: [URL] = []
+    /// 볼륨마다의 파일 크기 한도. 한도가 없으면 값이 nil이다.
+    var fileSizeLimits: [dev_t: Int64?] = [:]
 
     init(context: FileOperationContext) {
         self.context = context
         retrySelection = context.retry ?? RetrySelection()
     }
 
-    func run(_ operation: FileOperation, id: FileOperationID) -> FileOperationResult {
+    func run(_ requested: FileOperation, id: FileOperationID) -> FileOperationResult {
+        let operation = requested.withoutNestedSources
         unreverted = operation.revertRecord
         let outcome: FileOperationOutcome
         do {
@@ -50,7 +55,7 @@ final class FileOperationEngine {
             outcome: outcome,
             // 폴더 URL 끝의 "/"를 디스크 상태에 맞춘다(목록이 만드는 URL과 같게 해 선택에 쓰기 쉽게).
             resultURLs: resultURLs.map { URL(fileURLWithPath: $0.path) },
-            failures: failures,
+            failures: failures + leftOut,
             record: FileOperationRecord(kind: operation.kind, effects: effects, identities: identities),
             progress: context.currentProgress,
             unreverted: unreverted,
@@ -153,6 +158,7 @@ final class FileOperationEngine {
 
     /// 휴지통으로 보내고 효과를 남긴다.
     func trash(_ url: URL) throws {
+        if context.tuning.trashUnavailable { throw CocoaError(.featureUnsupported) }
         var resulting: NSURL?
         try fileManager.trashItem(at: url, resultingItemURL: &resulting)
         record(.trashed(original: url, trashURL: (resulting as URL?) ?? url))
@@ -162,11 +168,8 @@ final class FileOperationEngine {
     func displace(_ url: URL) throws {
         guard let original = FileItemIdentity(url) else { throw FileOperationError(.notFound, url: url) }
         do {
-            if context.tuning.trashUnavailable {
-                throw NSError(domain: NSCocoaErrorDomain, code: NSFeatureUnsupportedError)
-            }
             try trash(url)
-        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFeatureUnsupportedError {
+        } catch let error as CocoaError where error.code == .featureUnsupported {
             try context.confirm(.permanentDeletion(url))
             guard FileItemIdentity(url) == original else { throw FileOperationError(.itemChanged, url: url) }
             try fileManager.removeItem(at: url)

@@ -60,8 +60,9 @@ extension FileListViewController: NSTableViewDelegate {
         onSelectionChange?()
     }
 
-    func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
-        item(at: row)?.name
+    /// 기본 비교는 자모로 들어온 한글("ㅎㅏㄴ")을 이름과 맞추지 못해 직접 찾는다.
+    func tableView(_ tableView: NSTableView, nextTypeSelectMatchFromRow startRow: Int, toRow endRow: Int, for searchString: String) -> Int {
+        TypeSelectBuffer.nextMatch(for: searchString, from: startRow, to: endRow, count: rows.count) { item(at: $0)?.name } ?? -1
     }
 
     /// 이름 칸 셀. 그 자리 이름 변경에 쓴다.
@@ -107,14 +108,14 @@ extension FileListViewController: NSTableViewDelegate {
         cell.textField?.textColor = column == .name ? .labelColor : .secondaryLabelColor
     }
 
-    /// 장식(태그 점·iCloud 상태, 늦게 읽힌 아이콘)이 바뀐 항목의 보이는 이름 칸만 고친다(행을 다시 읽지 않으므로 선택·이름 편집이 그대로다).
+    /// 장식(태그 점·iCloud 상태, 늦게 읽힌 아이콘)이 바뀐 항목의 이름 칸만 고친다(행을 다시 읽지 않으므로 선택·이름 편집이 그대로다).
+    /// 표는 화면 바로 밖의 행도 미리 만들어 두고 스크롤하면 그대로 보이므로, 보이는 행이 아니라 만들어진 행을 모두 고친다.
     func refreshDecorations(_ keys: Set<String>) {
         let index = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(ListColumn.name.rawValue))
         guard index >= 0 else { return }
-        let visible = tableView.rows(in: tableView.visibleRect)
-        for row in visible.lowerBound..<visible.upperBound {
+        tableView.enumerateAvailableRowViews { view, row in
             guard let item = item(at: row), keys.contains(ItemListDiff.key(for: item.url)),
-                  let cell = tableView.view(atColumn: index, row: row, makeIfNecessary: false) as? FileNameCellView else { continue }
+                  let cell = view.view(atColumn: index) as? FileNameCellView else { return }
             cell.decorationStack.apply(interactions.decorations.decoration(for: item.url))
             cell.imageView?.image = MetadataLookup.icons.icon(for: item)
         }

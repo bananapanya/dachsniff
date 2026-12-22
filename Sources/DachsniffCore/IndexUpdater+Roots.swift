@@ -29,10 +29,22 @@ extension IndexUpdater {
         }
     }
 
+    /// 기본 루트나 그 아래 큰 범위를 다시 훑으라는 알림을 묶음에서 빼고, 있었는지 돌려준다. 폴더별로 맞추면 그동안 다른 변경을
+    /// 반영하지 못하므로(`/` 전체에 2분) 엔진이 병렬로 다시 색인한다(25초).
+    /// FSEvents는 변경을 버리면 장치마다 하나씩 알린다. 함께 온 떼어 낼 수 있는 루트의 것도 뺀다(그때 같이 훑는다).
+    func takeLargeRescans(from events: inout [FileEvent]) -> Bool {
+        let roots = index.rootPaths
+        let paths = Set(events.filter { !$0.flags.isDisjoint(with: .rescans) }.map { CanonicalPath.trimmed($0.path) })
+        let large = paths.filter { detachableRoot(containing: $0, roots: roots) == nil && isLargeRescan($0) }
+        if large.isEmpty { return false }
+        let covered = large.union(detachableRoots)
+        events.removeAll { !$0.flags.isDisjoint(with: .rescans) && covered.contains(CanonicalPath.trimmed($0.path)) }
+        return true
+    }
+
     /// 다시 훑을 경로를 나눈다. 떼어 낼 수 있는 루트 안의 큰 범위와, 경로 아래에 든 떼어 낼 수 있는 루트는
-    /// `rootsToRescan`으로 넘긴다. 기본 루트 쪽이 큰 범위면 nil(전체를 다시 색인한다). 나머지는 (경로, 건너뛸 루트)로
-    /// 돌려주고 호출자가 폴더별로 맞춘다.
-    func planRescans(_ paths: [String], outcome: inout Outcome) -> [(String, Set<String>)]? {
+    /// `rootsToRescan`으로 넘긴다. 나머지는 (경로, 건너뛸 루트)로 돌려주고 호출자가 폴더별로 맞춘다.
+    func planRescans(_ paths: [String], outcome: inout Outcome) -> [(String, Set<String>)] {
         var plan: [(String, Set<String>)] = []
         let roots = index.rootPaths
         for path in paths {
@@ -47,7 +59,6 @@ extension IndexUpdater {
             }
             let below = detachableRoots.filter { CanonicalPath.isSameOrDescendant($0, of: path) }
             for root in below.sorted() { appendOnce(root, to: &outcome.rootsToRescan) }
-            if allowsRebuildForLargeRescans, isLargeRescan(path) { return nil }
             plan.append((path, below))
         }
         return plan

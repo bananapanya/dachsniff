@@ -153,6 +153,17 @@ private final class FakePreferences: FileViewerPreferences {
         #expect(preferences.folder == "com.apple.finder")
     }
 
+    @Test func restoreSkipsFileViewerThatWasUninstalled() async throws {
+        preferences.fileViewer = "com.example.pathy"
+        let manager = manager()
+        try await manager.register()
+        preferences.installed.remove("com.example.pathy")
+
+        try await manager.restore()
+
+        #expect(preferences.fileViewer == nil)
+    }
+
     @Test func restoreWithoutBackupGoesToFinder() async throws {
         preferences.fileViewer = own
         preferences.folder = own

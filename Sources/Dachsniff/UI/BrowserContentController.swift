@@ -110,10 +110,8 @@ final class BrowserContentController: NSViewController, NSSplitViewDelegate {
     }
 
     private func refreshPreview() {
-        guard let previewPane, let folder = previewFolder else { return }
-        let items = activeView.selectedItems
-        if items.count <= 1, previewPane.shownURLs == [items.first?.url ?? folder] { return }
-        previewPane.show(items, folder: folder)
+        guard let folder = previewFolder else { return }
+        previewPane?.show(activeView.selectedItems, folder: folder)
     }
 
     // MARK: - 뷰 구성

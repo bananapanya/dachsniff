@@ -50,7 +50,10 @@ class ContextMenuTableView: NSTableView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event)
         let row = row(at: convert(event.locationInWindow, from: nil))
-        menuTarget.begin(menu == nil || row < 0 ? nil : itemAtRow?(row))
+        let item = row < 0 ? nil : itemAtRow?(row)
+        // 빈 곳의 메뉴는 그 폴더에 한다. Finder처럼 선택을 풀어 골라 둔 항목이 대상이 되지 않게 한다.
+        if menu != nil, item == nil { deselectAll(nil) }
+        menuTarget.begin(menu == nil ? nil : item)
         return menu
     }
 

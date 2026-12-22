@@ -35,6 +35,8 @@ final class VolumeRootScan {
         return builder.waitForWorkers(timeout: max(0, deadline.timeIntervalSinceNow))
     }
 
+    var isStopped: Bool { waitUntilStopped(deadline: Date()) }
+
     /// 작업 큐에서 부른다.
     func deferEvent(_ event: FileEvent) {
         guard !deferredOverflowed else { return }
@@ -66,6 +68,8 @@ final class VolumeRootRegistry {
         /// 지금 인덱스에 든 볼륨 루트(훑는 중 포함). 넣은 순서.
         var active: [String] = []
         var scans: [String: VolumeRootScan] = [:]
+        /// 취소했거나 끝났지만(늦게 열리는 폴더만 남음) 작업자가 아직 볼륨을 읽고 있을 수 있는 훑기.
+        var stopping: [VolumeRootScan] = []
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -147,42 +151,53 @@ final class VolumeRootRegistry {
 
     var scans: [VolumeRootScan] { state.withLock { Array($0.scans.values) } }
 
-    /// 훑기를 등록한다. 같은 루트의 앞 훑기는 취소해 돌려준다.
-    @discardableResult
-    func register(_ scan: VolumeRootScan) -> VolumeRootScan? {
-        let previous = state.withLock { state -> VolumeRootScan? in
-            defer { state.scans[scan.path] = scan }
-            return state.scans[scan.path]
-        }
-        previous?.builder.cancel()
-        return previous
+    /// 훑기를 등록한다. 같은 루트의 앞 훑기는 취소한다.
+    func register(_ scan: VolumeRootScan) {
+        cancelScan(for: scan.path)
+        state.withLock { $0.scans[scan.path] = scan }
     }
 
-    /// 이 훑기가 아직 그 루트의 현재 훑기면 빼고 true.
+    /// 이 훑기가 아직 그 루트의 현재 훑기면 빼고 true. 읽기가 끝날 때까지는 `stoppingScans(for:)`에 남는다.
     func unregister(_ scan: VolumeRootScan) -> Bool {
-        state.withLock {
-            guard $0.scans[scan.path] === scan else { return false }
-            $0.scans[scan.path] = nil
+        let wasCurrent = state.withLock { state -> Bool in
+            guard state.scans[scan.path] === scan else { return false }
+            state.scans[scan.path] = nil
+            state.stopping.append(scan)
             return true
         }
+        forgetStoppedScans()
+        return wasCurrent
     }
 
-    /// 루트의 훑기를 취소하고 빼서 돌려준다.
-    @discardableResult
-    func cancelScan(for path: String) -> VolumeRootScan? {
-        let scan = state.withLock { $0.scans.removeValue(forKey: path) }
-        scan?.builder.cancel()
-        return scan
+    /// 루트의 훑기를 취소하고 뺀다. 읽기가 끝날 때까지는 `stoppingScans(for:)`에 남는다.
+    func cancelScan(for path: String) {
+        let scans = state.withLock { state -> [VolumeRootScan] in
+            if let scan = state.scans.removeValue(forKey: path) { state.stopping.append(scan) }
+            return state.stopping.filter { $0.path == path }
+        }
+        for scan in scans { scan.builder.cancel() }
+        forgetStoppedScans()
+    }
+
+    /// 취소했든 끝났든 아직 읽기가 남은 그 루트의 훑기.
+    func stoppingScans(for path: String) -> [VolumeRootScan] {
+        forgetStoppedScans()
+        return state.withLock { $0.stopping.filter { $0.path == path } }
+    }
+
+    private func forgetStoppedScans() {
+        let stopped = state.withLock { $0.stopping }.filter(\.isStopped)
+        guard !stopped.isEmpty else { return }
+        state.withLock { $0.stopping.removeAll { scan in stopped.contains { $0 === scan } } }
     }
 
     /// 모든 훑기를 취소하고 활성 목록을 비운다(엔진이 멈추거나 기본 루트를 다시 색인할 때).
     func cancelAll() {
         let scans = state.withLock { state -> [VolumeRootScan] in
-            defer {
-                state.scans = [:]
-                state.active = []
-            }
-            return Array(state.scans.values)
+            state.stopping += state.scans.values
+            state.scans = [:]
+            state.active = []
+            return state.stopping
         }
         for scan in scans { scan.builder.cancel() }
     }

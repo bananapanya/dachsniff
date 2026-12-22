@@ -5,7 +5,7 @@ import DachsniffCore
 final class ColumnPreviewView: NSView {
     static let defaultWidth: CGFloat = 280
 
-    let item: FileItem
+    private(set) var item: FileItem
     private let imageView = NSImageView()
     private var hasThumbnail = false
     private var request: ThumbnailRequest?
@@ -38,6 +38,13 @@ final class ColumnPreviewView: NSView {
     func refreshIcon() {
         guard !hasThumbnail else { return }
         imageView.image = MetadataLookup.icons.icon(for: item)
+    }
+
+    /// 같은 파일의 내용이 바뀌었을 때. 새 그림과 정보가 올 때까지 앞의 것을 둔다.
+    func update(_ item: FileItem) {
+        self.item = item
+        nameLabel.stringValue = item.name
+        load()
     }
 
     private func configure() {
@@ -84,21 +91,22 @@ final class ColumnPreviewView: NSView {
     }
 
     private func load() {
-        let side = Self.imageSide
+        let side = Self.imageSide, item = item
         let scale = NSScreen.main?.backingScaleFactor ?? 2
         request = FilePreviewImages.request(item, side: side, scale: scale) { [weak self] image in
-            guard let self else { return }
+            guard let self, self.item == item else { return }
             self.hasThumbnail = true
             self.imageView.image = image
         }
         FileDetailsLoader.load(item.url) { [weak self] details in
-            guard let self, let details else { return }
+            guard let self, self.item == item, let details else { return }
             self.show(details)
         }
     }
 
     private func show(_ details: FileDetails) {
         subtitleLabel.stringValue = formatter.subtitle(details.info)
+        infoStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let rows = formatter.rows(details)
         guard !rows.isEmpty else { return }
         let header = NSTextField(labelWithString: "정보")

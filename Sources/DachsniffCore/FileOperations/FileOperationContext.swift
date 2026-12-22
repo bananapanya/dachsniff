@@ -18,6 +18,10 @@ final class FileOperationContext {
         var onDataChunk: (() -> Void)?
         var trashUnavailable = false
         var availableCapacity: ((URL) -> Int64?)?
+        /// 볼륨의 파일 크기 한도 대신 쓴다.
+        var maximumFileSize: Int64?
+        /// 그 경로의 볼륨이 확장 속성을 `._이름` 파일에 두는지. 디스크 이미지 없이 ExFAT의 규칙을 시험할 때 쓴다.
+        var usesAttributeFiles: ((String) -> Bool)?
     }
 
     let kind: FileOperationKind
@@ -61,6 +65,10 @@ final class FileOperationContext {
         self.defaultAction = defaultAction
         self.tuning = tuning
         self.deliver = deliver
+    }
+
+    func usesAttributeFiles(_ path: String) -> Bool {
+        tuning.usesAttributeFiles?(path) ?? FileSystemPrimitives.usesAttributeFiles(path)
     }
 
     // MARK: - 취소와 일시 정지

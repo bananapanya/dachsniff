@@ -67,6 +67,11 @@ final class FileIconItem: NSCollectionViewItem {
         itemView.decoration = decoration
     }
 
+    /// 이름 대신 도움말로 보여 줄 폴더(검색 결과). nil이면 이름 규칙을 따른다.
+    func setLocation(_ location: String?) {
+        itemView.location = location
+    }
+
     /// 확인용(스냅샷).
     var decorationSummary: String { itemView.decorationSummary }
 
@@ -75,6 +80,7 @@ final class FileIconItem: NSCollectionViewItem {
 
     private func updateSelection() {
         itemView.isSelected = (isSelected && highlightState != .forDeselection) || highlightState == .forSelection
+        itemView.isDropTarget = highlightState == .asDropTarget
     }
 }
 
@@ -90,7 +96,13 @@ final class FileIconItemView: NSView {
         get { imageView.image }
         set { imageView.image = newValue }
     }
-    var isSelected = false { didSet { if isSelected != oldValue { decorationStyleDidChange() } } }
+    var isSelected = false {
+        didSet {
+            guard isSelected != oldValue else { return }
+            imageView.cell?.setAccessibilitySelected(isSelected)
+            decorationStyleDidChange()
+        }
+    }
     var isEmphasized = false { didSet { if isEmphasized != oldValue { decorationStyleDidChange() } } }
     /// 이름 첫 줄 앞의 태그 점과 뒤의 iCloud 상태. 그만큼 이름 줄 폭이 줄어든다.
     var decoration: ItemDecoration? {
@@ -100,7 +112,10 @@ final class FileIconItemView: NSView {
             relayoutLabel()
         }
     }
+    /// 검색 결과의 항목이 있는 폴더. 도움말로 보여 준다.
+    var location: String? { didSet { if location != oldValue { updateToolTip() } } }
     var isMenuTarget = false { didSet { if isMenuTarget != oldValue { needsDisplay = true } } }
+    var isDropTarget = false { didSet { if isDropTarget != oldValue { needsDisplay = true } } }
     /// 숨김·잘라낸 항목. 칸 자체의 alpha는 컬렉션 뷰가 배치 속성으로 덮어쓰므로 아이콘과 글자에 따로 적용한다.
     var isDimmed = false {
         didSet {
@@ -172,7 +187,7 @@ final class FileIconItemView: NSView {
         if changed { needsLayout = true }
     }
 
-    /// 이름을 줄로 나누고 줄마다의 폭을 잰다. 줄이 잘렸으면 전체 이름을 도움말로 보여 준다.
+    /// 이름을 줄로 나누고 줄마다의 폭을 잰다.
     private func relayoutLabel() {
         let font = style.font
         decorations.dotDiameter = max(7, (style.textSize * 0.72).rounded())
@@ -181,11 +196,17 @@ final class FileIconItemView: NSView {
             ? NameLineBreaker.lines(for: name, font: font, width: max(24, style.labelTextWidth - reserved), maxLines: style.labelLines)
             : []
         lineWidths = lines.map { NameLineBreaker.width(of: $0, font: font) }
-        let truncated = lines.contains { $0.contains(NameLineBreaker.ellipsis) }
-        toolTip = (truncated || style.labelLines == 0) ? name : nil
-        setAccessibilityLabel(name)
+        updateToolTip()
+        // 이름은 직접 그리므로 VoiceOver가 읽는 그림에 붙인다(Finder와 같다).
+        imageView.cell?.setAccessibilityLabel(name)
         needsLayout = true
         needsDisplay = true
+    }
+
+    /// 위치가 없으면, 이름이 잘렸거나 보이지 않을 때 전체 이름을 도움말로 보여 준다.
+    private func updateToolTip() {
+        let hidesName = style.labelLines == 0 || lines.contains { $0.contains(NameLineBreaker.ellipsis) }
+        toolTip = location ?? (hidesName ? name : nil)
     }
 
     // MARK: - 그리기
@@ -197,7 +218,7 @@ final class FileIconItemView: NSView {
             Theme.unemphasizedSelection.setFill()
             NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius).fill()
         }
-        if isMenuTarget {
+        if isMenuTarget || isDropTarget {
             let ring = NSBezierPath(roundedRect: box.insetBy(dx: 1, dy: 1), xRadius: radius, yRadius: radius)
             ring.lineWidth = 2
             Theme.accent.setStroke()

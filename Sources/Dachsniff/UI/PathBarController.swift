@@ -1,19 +1,31 @@
 import AppKit
+import DachsniffCore
 
 /// 경로 바. 평소에는 브레드크럼, 편집 시에는 텍스트 입력으로 전환한다.
 /// 입력하는 동안 경로 자동완성(`PathCompletionController`) 목록을 경로 바 아래에 띄운다(Tab 채우기, ↑↓ 고르기,
 /// Return 이동, Esc 목록 닫기 → 한 번 더 Esc 편집 취소).
+///
+/// 디스크가 늦게 답해도 화면을 멈추지 않는다. `NSPathControl.url`은 메인 스레드에서 경로를 여러 번 읽으므로 곧바로 답하는
+/// 폴더에만 쓰고, 아니면 이름으로 항목을 직접 만든다. 입력한 경로는 백그라운드에서 확인한다.
 final class PathBarController: NSViewController {
     /// 브레드크럼의 구성 요소를 클릭했을 때.
     var onSelect: ((URL) -> Void)?
-    /// 입력한 경로를 확정했을 때. 이동에 성공하면 true를 돌려준다.
-    var onSubmit: ((String) -> Bool)?
+    /// 입력한 경로를 확정했을 때. 디스크에 있는 것을 확인한 뒤에 불린다.
+    var onSubmit: ((PathResolver.Target) -> Void)?
+    /// 입력한 경로를 열 수 없을 때. 편집은 이어진다.
+    var onSubmitFailure: ((Error) -> Void)?
     /// Return/Esc로 편집을 끝냈을 때. 포커스를 되돌리는 용도.
     var onFinishEditing: (() -> Void)?
 
     private let pathControl = NSPathControl()
     private let overflowItem = NSPathControlItem()
     private var pathItems: [NSPathControlItem] = []
+    /// `pathItems`와 같은 순서의 폴더. 직접 만든 항목은 스스로 URL을 갖지 못한다.
+    private var itemFolders: [URL?] = []
+    /// 직접 만든 항목의 이름과 아이콘이 읽히면 채운다.
+    private var displayObservation: Observation?
+    /// 곧바로 답하는 폴더인지(테스트가 바꾼다).
+    var responds: (URL) -> Bool = FolderProbe.responds
     private var componentWidths: [CGFloat] = []
     private var hiddenCount = 0
     private let textField = NSTextField()
@@ -23,16 +35,45 @@ final class PathBarController: NSViewController {
         return completion
     }()
     private var currentURL: URL?
-    private var isEditingPath = false
+    private(set) var isEditingPath = false
+    /// 확인 중인 입력. 그 사이 입력이 바뀌거나 편집이 끝나면 결과를 버린다.
+    private var submission = 0
 
     // MARK: - 외부 인터페이스
 
     func show(_ url: URL) {
         guard currentURL != url else { return }
         currentURL = url
-        pathControl.url = url
         pathControl.toolTip = url.path
-        pathItems = pathControl.pathItems
+        displayObservation = nil
+        if responds(url) {
+            pathControl.url = url
+            pathItems = pathControl.pathItems
+            itemFolders = pathItems.map(\.url)
+        } else {
+            let root = ViewModeSwitch.columnRoot(for: url, home: FileManager.default.homeDirectoryForCurrentUser)
+            itemFolders = ColumnChain.directories(from: root, to: url) ?? [url]
+            pathItems = itemFolders.map { _ in NSPathControlItem() }
+            displayObservation = FolderDisplayCache.shared.observe { [weak self] path in
+                guard let self, self.itemFolders.contains(where: { $0.map { FolderDisplayCache.matches(path, $0) } == true }) else { return }
+                self.describeItems()
+            }
+            describeItems()
+        }
+        styleItems()
+    }
+
+    /// 직접 만든 항목에 지금까지 읽힌 이름과 아이콘을 넣는다.
+    private func describeItems() {
+        for case let (item, folder?) in zip(pathItems, itemFolders) {
+            item.title = FolderDisplayCache.shared.name(for: folder)
+            item.image = FolderDisplayCache.shared.icon(for: folder)
+        }
+        pathControl.pathItems = pathItems
+        styleItems()
+    }
+
+    private func styleItems() {
         hiddenCount = 0
         if let folder = pathItems.last {
             folder.attributedTitle = NSAttributedString(string: folder.title, attributes: [
@@ -156,17 +197,24 @@ final class PathBarController: NSViewController {
             beginEditing()
             return
         }
-        if let url = item.url {
+        if let url = folder(of: item) {
             onSelect?(url)
         } else if hiddenCount > 0 {
             showAncestorMenu()
         }
     }
 
+    private func folder(of item: NSPathControlItem) -> URL? {
+        item.url ?? pathItems.firstIndex { $0 === item }.flatMap { itemFolders[$0] }
+    }
+
+    /// 보이는 경로 항목의 폴더들, 상위부터(테스트용).
+    var shownFolders: [URL?] { pathControl.pathItems.map(folder) }
+
     private func showAncestorMenu() {
         let menu = NSMenu(title: "상위 경로")
         for item in pathItems.prefix(hiddenCount).reversed() {
-            guard let url = item.url else { continue }
+            guard let url = folder(of: item) else { continue }
             let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
             entry.image = item.image
             entry.toolTip = url.path
@@ -181,11 +229,22 @@ final class PathBarController: NSViewController {
     private func commit() {
         // 자동완성이 방금 넣은 글자는 아직 필드 편집기에만 있을 수 있다.
         let text = (textField.currentEditor() as? NSTextView)?.string ?? textField.stringValue
-        guard onSubmit?(text) == true else {
-            NSSound.beep()
-            return
+        submission += 1
+        let current = submission
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result { try PathResolver().resolve(text) }
+            DispatchQueue.main.async {
+                guard let self, self.isEditingPath, self.submission == current else { return }
+                switch result {
+                case .success(let target):
+                    self.onSubmit?(target)
+                    self.finishEditing(restoreFocus: true)
+                case .failure(let error):
+                    NSSound.beep()
+                    self.onSubmitFailure?(error)
+                }
+            }
         }
-        finishEditing(restoreFocus: true)
     }
 
     private func finishEditing(restoreFocus: Bool) {
@@ -210,6 +269,7 @@ final class PathBarController: NSViewController {
 
 extension PathBarController: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
+        submission += 1
         completion.textDidChange()
     }
 

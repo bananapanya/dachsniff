@@ -7,28 +7,31 @@ extension QuickSearchEngine {
     public func start() {
         workQueue.async { [self] in
             guard case .idle = status.state, !isStopping else { return }
+            if let url = configuration.snapshotURL { SnapshotWriter.removeLeftovers(for: url) }
             if !startFromSnapshot() {
                 rebuild()
             }
-            scheduleAutosave()
+            scheduleMaintenance()
         }
     }
 
     /// 감시를 멈추고(색인 중이면 취소하고) 스냅샷을 저장한다. 바뀐 것이 없으면 저장하지 않는다.
     ///
-    /// 색인 중이면 색인을 바로 멈추므로 곧 돌아온다. 그래도 `timeout`초 안에 못 끝나면(디스크가 멈춘 경우 등)
-    /// 기다리지 않고 돌아온다. 남은 정리는 작업 큐에서 이어서 하고, 스냅샷은 마지막으로 저장한 것이 남는다.
+    /// 색인이나 변경 반영은 바로 멈추므로 곧 돌아온다. 변경을 반영하다 멈췄으면 저장하지 않고, 다음 시작에 마지막 스냅샷부터
+    /// 다시 재생한다. 그래도 `timeout`초 안에 못 끝나면(디스크가 멈춘 경우 등) 기다리지 않고 돌아온다. 남은 정리는
+    /// 작업 큐에서 이어서 하고, 스냅샷은 마지막으로 저장한 것이 남는다.
     public func stop(saveSnapshot: Bool = true, timeout: TimeInterval = 3) {
         markStopping()
         currentBuilder?.cancel()
         retryBuilder?.cancel()
+        updater?.builder.cancel()
         volumes.cancelAll()
         let finished = DispatchSemaphore(value: 0)
         workQueue.async { [self] in
             stream?.stop()
             stream = nil
-            autosaveTimer?.cancel()
-            autosaveTimer = nil
+            maintenanceTimer?.cancel()
+            maintenanceTimer = nil
             if saveSnapshot, index.changeCount != savedChangeCount { saveNow() }
             updateStatus {
                 $0.state = .stopped
@@ -61,6 +64,7 @@ extension QuickSearchEngine {
             pruneVolumeRoots(in: loaded)
             publish(index: loaded)
             savedChangeCount = loaded.changeCount
+            lastFullScan = info.lastFullScan
             updateStatus {
                 $0.loadedFromSnapshot = true
                 $0.snapshotRejection = nil
@@ -110,15 +114,18 @@ extension QuickSearchEngine {
     func saveNow() {
         guard let url = configuration.snapshotURL, let updater else { return }
         let index = self.index
-        guard updater.index === index else { return }
+        // 변경을 반영하거나 지난번에 못 읽은 폴더를 읽다 만 상태는 저장하지 않는다. 앞선 스냅샷이라야 다음에 마저 할 수 있다.
+        guard updater.index === index, !updater.wasInterrupted, retryBuilder == nil else { return }
         if index.garbageBytes > index.memoryUsage / 8 {
             index.compact()
         }
         let current = status
+        // 다시 색인하기로 한 상태에서 끝나면 다음에 켰을 때 하도록 훑은 때를 비운다.
         let info = IndexSnapshotInfo(
             lastEventID: updater.lastEventID, roots: roots, eventDatabaseUUIDs: currentDatabaseUUIDs(),
             configurationTag: configuration.tag, pendingDirectories: basePendingDirectories(),
-            permissionDeniedCount: current.permissionDeniedCount, deniedPaths: current.deniedPaths
+            permissionDeniedCount: current.permissionDeniedCount, deniedPaths: current.deniedPaths,
+            lastFullScan: pendingFullScan == nil ? lastFullScan : nil
         )
         do {
             try IndexSnapshot.save(index, info: info, to: url)
@@ -137,16 +144,28 @@ extension QuickSearchEngine {
         }
     }
 
-    private func scheduleAutosave() {
+    private var isFullScanDue: Bool {
+        guard let lastFullScan else { return true }
+        return Date().timeIntervalSince(lastFullScan) > Self.fullScanInterval
+    }
+
+    /// 간격마다 바뀐 내용을 저장한다. 전체를 훑은 지 오래됐으면 다시 색인한다(끝나면 저장되고, 그동안에도 지금 인덱스로 검색한다).
+    private func scheduleMaintenance() {
         guard let interval = configuration.autosaveInterval, configuration.snapshotURL != nil else { return }
+        // 켰을 때 이미 오래됐으면 한 간격을 다 기다리지 않는다. 막 켜서 바쁜 때만 피한다.
+        let first = isFullScanDue ? min(interval, 300) : interval
         let timer = DispatchSource.makeTimerSource(queue: workQueue)
-        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .seconds(5))
+        timer.schedule(deadline: .now() + first, repeating: interval, leeway: .seconds(5))
         timer.setEventHandler { [weak self] in
-            guard let self, self.index.changeCount != self.savedChangeCount else { return }
-            self.saveNow()
+            guard let self, !self.isStopping else { return }
+            if self.isFullScanDue {
+                self.rebuild()
+            } else if self.index.changeCount != self.savedChangeCount {
+                self.saveNow()
+            }
         }
         timer.resume()
-        autosaveTimer = timer
+        maintenanceTimer = timer
     }
 
     // MARK: - 색인
@@ -157,8 +176,16 @@ extension QuickSearchEngine {
         stream?.stop()
         stream = nil
         updater = nil
+        pendingFullScan?.cancel()
+        pendingFullScan = nil
+        retryBuilder?.cancel()
+        setRetryBuilder(nil)
         suspendVolumeRoots()
+        guard !isStopping else { return }
+        // 색인하는 동안의 변경은 스트림이 모아 둔다. 끝난 뒤에 기록을 재생하면 FSEvents가 낱낱의 변경 대신
+        // 전체를 다시 훑으라고 알리는 일이 잦다(실측).
         let startEventID = FileEventStream.currentEventID
+        startStream(since: startEventID)
         let fresh = FileIndex()
         let replacing = index.count > 0
         if !replacing { publish(index: fresh) }
@@ -169,7 +196,6 @@ extension QuickSearchEngine {
         builder.blockedDirectories = blocked
         builder.lister = directoryLister
         builder.onLateDirectory = { [weak self] late in self?.lateDirectoryFinished(late) }
-        guard !isStopping else { return }
         setBuilder(builder)
         updateStatus {
             $0.state = .building(IndexBuilder.Progress())
@@ -180,9 +206,9 @@ extension QuickSearchEngine {
         }
         setBuilder(nil)
         guard !report.cancelled else { return }
-        let endEventID = FileEventStream.currentEventID
         fresh.compact()
         publish(index: fresh)
+        lastFullScan = Date()
         updateStatus {
             $0.permissionDeniedCount = report.progress.permissionDenied
             $0.deniedPaths = report.deniedPaths
@@ -190,69 +216,52 @@ extension QuickSearchEngine {
             $0.lastBuildDuration = report.elapsed
             $0.lastEventID = startEventID
         }
-        beginWatching(since: startEventID, index: fresh, coveredThrough: endEventID)
+        beginWatching(since: startEventID, index: fresh)
         saveNow()
     }
 
     // MARK: - 감시
 
-    private func beginWatching(since eventID: UInt64, index: FileIndex, coveredThrough: UInt64 = 0) {
-        updater = IndexUpdater(
+    /// `eventID` 뒤의 변경을 `index`에 반영하기 시작한다. 스트림이 이미 돌고 있으면(색인하기 전에 시작) 그것을 쓴다.
+    private func beginWatching(since eventID: UInt64, index: FileIndex) {
+        let updater = IndexUpdater(
             index: index, exclusions: configuration.exclusions,
             crossesVolumes: configuration.crossesVolumes, lastEventID: eventID,
             blocked: blocked, onLateDirectory: { [weak self] late in self?.lateDirectoryFinished(late) }
         )
-        updater?.builder.lister = directoryLister
-        updater?.coveredThroughEventID = coveredThrough
-        // 큰 다시 훑기 때문에 다시 색인한 지 얼마 안 됐으면 이번에는 폴더별로 맞춘다(다시 색인이 되풀이되지 않게).
-        if let last = lastLargeRescanRebuild, Date().timeIntervalSince(last) < 600 {
-            updater?.allowsRebuildForLargeRescans = false
-        }
-        updater?.onUnblocked = { [weak self] path in
+        updater.builder.lister = directoryLister
+        updater.onUnblocked = { [weak self] path in
             self?.workQueue.async { self?.rescanUnblocked(path) }
         }
+        self.updater = updater
         updateStatus { $0.state = .catchingUp }
-        // 기다리던 볼륨 루트 요청(시작 전, 색인 중에 온 것)을 이제 적용한다. 스트림은 아래에서 그 경로까지 감시한다.
-        applyVolumeRoots(restartingStream: false)
+        // 기다리던 볼륨 루트 요청(시작 전, 색인 중에 온 것)을 이제 적용한다.
+        if stream == nil {
+            applyVolumeRoots(restartingStream: false)
+            startStream(since: eventID)
+            // 감시를 시작하지 못해도 검색은 된다. 실시간 반영만 빠진다.
+            if stream == nil { updateStatus { $0.state = .ready } }
+        } else {
+            // 색인하는 동안 모인 변경부터 반영한다. 볼륨 루트가 더해지면 스트림을 그 뒤부터 다시 만들기 때문이다.
+            workQueue.async { [weak self] in self?.applyVolumeRoots() }
+        }
+    }
+
+    /// 지금 감시 경로로 스트림을 만들어 시작한다. 시작하지 못하면 `stream`은 nil이다. 작업 큐에서 부른다.
+    func startStream(since eventID: UInt64) {
         let options = FileEventStream.Options(latency: configuration.eventLatency, sinceEventID: eventID)
         let newStream = FileEventStream(paths: watchedPaths, options: options, queue: workQueue) { [weak self] events in
             self?.handle(events)
         }
-        if newStream.start() {
-            stream = newStream
-        } else {
-            // 감시를 시작하지 못해도 검색은 된다. 실시간 반영만 빠진다.
-            updateStatus { $0.state = .ready }
-        }
-    }
-
-    /// 열기를 기다리던 폴더의 읽기가 끝났다(허용됐거나 거부됐다). 상태를 고치고 스냅샷을 저장한다.
-    func lateDirectoryFinished(_ late: IndexBuilder.LateDirectory) {
-        workQueue.async { [self] in
-            updateStatus {
-                $0.setBlocked(blocked.all)
-                if late.denied {
-                    $0.permissionDeniedCount += 1
-                    if $0.deniedPaths.count < IndexBuilder.deniedPathLimit { $0.deniedPaths.append(late.path) }
-                }
-            }
-            if late.entries > 0 { scheduleSave() }
-        }
-    }
-
-    /// 갱신 중 멈췄던 경로가 열렸다. 그 폴더를 다시 읽는다.
-    private func rescanUnblocked(_ path: String) {
-        guard let updater, !isStopping else { return }
-        var outcome = IndexUpdater.Outcome()
-        updater.rescan(path, outcome: &outcome)
-        updateStatus { $0.setBlocked(blocked.all) }
+        stream = newStream.start() ? newStream : nil
     }
 
     func handle(_ events: [FileEvent]) {
         guard let updater, !isStopping else { return }
+        var events = events
+        if updater.takeLargeRescans(from: &events) { scheduleFullScan() }
         let outcome = updater.apply(deferVolumeEvents(events))
         if outcome.needsRebuild {
-            if outcome.rebuildForLargeRescan { lastLargeRescanRebuild = Date() }
             // 스트림 콜백 안에서 그 스트림을 해제하지 않도록 다음 블록에서 다시 색인한다.
             self.updater = nil
             workQueue.async { [weak self] in self?.rebuild() }
@@ -264,5 +273,20 @@ extension QuickSearchEngine {
             $0.setBlocked(blocked.all)
             if outcome.historyDone, $0.state == .catchingUp { $0.state = .ready }
         }
+    }
+
+    /// 놓친 변경이 있어 전체를 다시 색인해야 한다. 디스크가 바쁜 동안에는 그런 알림이 이어지고 색인도 디스크를 바쁘게 하므로,
+    /// 앞선 전체 색인에서 `fullScanSpacing`과 걸린 시간의 20배가 지난 뒤에 한 번만 한다. 그동안에도 온 변경은 반영한다.
+    private func scheduleFullScan() {
+        guard pendingFullScan == nil else { return }
+        let spacing = max(fullScanSpacing, 20 * (status.lastBuildDuration ?? 0))
+        let elapsed = lastFullScan.map { max(0, Date().timeIntervalSince($0)) } ?? spacing
+        let scan = DispatchWorkItem { [weak self] in
+            guard let self, !self.isStopping else { return }
+            self.rebuild()
+        }
+        pendingFullScan = scan
+        savedChangeCount = -1
+        workQueue.asyncAfter(deadline: .now() + max(0, spacing - elapsed), execute: scan)
     }
 }

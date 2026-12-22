@@ -36,8 +36,9 @@ public enum ItemGrouper {
         }
 
         var buckets: [String: (bucket: Bucket, items: [FileItem])] = [:]
+        var dates = DateBuckets(now: now, calendar: calendar)
         for item in items {
-            let bucket = self.bucket(for: item, grouping: grouping, now: now, calendar: calendar)
+            let bucket = self.bucket(for: item, grouping: grouping, dates: &dates)
             buckets[bucket.id, default: (bucket, [])].items.append(item)
         }
 
@@ -86,7 +87,7 @@ public enum ItemGrouper {
         }
     }
 
-    private static func bucket(for item: FileItem, grouping: Grouping, now: Date, calendar: Calendar) -> Bucket {
+    private static func bucket(for item: FileItem, grouping: Grouping, dates: inout DateBuckets) -> Bucket {
         switch grouping {
         case .none, .kind:
             guard let kind = item.kind, !kind.isEmpty else {
@@ -94,34 +95,53 @@ public enum ItemGrouper {
             }
             return Bucket(id: "kind:" + kind, title: kind, rank: 0)
         case .modified:
-            return dateBucket(item.modifiedAt, now: now, calendar: calendar)
+            return dates.bucket(for: item.modifiedAt)
         case .created:
-            return dateBucket(item.createdAt, now: now, calendar: calendar)
+            return dates.bucket(for: item.createdAt)
         case .size:
             return sizeBucket(item.size)
         }
     }
 
-    private static func dateBucket(_ date: Date?, now: Date, calendar: Calendar) -> Bucket {
-        guard let date else { return Bucket(id: "date:none", title: "날짜 없음", rank: 0, isFallback: true) }
+    /// 날짜 구간. 달력 계산은 비싸서 항목마다 하지 않고 구간마다 한 번만 한다.
+    private struct DateBuckets {
+        private let calendar: Calendar
+        private let year: Int
+        /// 최근 구간과 그 시작.
+        private let recent: [(start: Date, bucket: Bucket)]
+        /// 그보다 오래된 달과 해.
+        private var older: [(dates: DateInterval, bucket: Bucket)] = []
 
-        let today = calendar.startOfDay(for: now)
-        let day = calendar.startOfDay(for: date)
-        // 미래 날짜(시계 어긋남)는 오늘로 본다.
-        let daysAgo = max(calendar.dateComponents([.day], from: day, to: today).day ?? 0, 0)
-        switch daysAgo {
-        case 0: return Bucket(id: "date:today", title: "오늘", rank: 0)
-        case 1: return Bucket(id: "date:yesterday", title: "어제", rank: 1)
-        case 2...7: return Bucket(id: "date:7days", title: "지난 7일", rank: 2)
-        case 8...30: return Bucket(id: "date:30days", title: "지난 30일", rank: 3)
-        default:
+        init(now: Date, calendar: Calendar) {
+            self.calendar = calendar
+            year = calendar.component(.year, from: now)
+            let today = calendar.startOfDay(for: now)
+            func start(_ daysAgo: Int) -> Date {
+                calendar.date(byAdding: .day, value: -daysAgo, to: today).map(calendar.startOfDay) ?? today
+            }
+            // 미래 날짜(시계 어긋남)는 오늘로 본다.
+            recent = [
+                (today, Bucket(id: "date:today", title: "오늘", rank: 0)),
+                (start(1), Bucket(id: "date:yesterday", title: "어제", rank: 1)),
+                (start(7), Bucket(id: "date:7days", title: "지난 7일", rank: 2)),
+                (start(30), Bucket(id: "date:30days", title: "지난 30일", rank: 3)),
+            ]
+        }
+
+        mutating func bucket(for date: Date?) -> Bucket {
+            guard let date else { return Bucket(id: "date:none", title: "날짜 없음", rank: 0, isFallback: true) }
+            if let match = recent.first(where: { date >= $0.start }) { return match.bucket }
+            if let match = older.first(where: { $0.dates.start <= date && date < $0.dates.end }) { return match.bucket }
+
             let parts = calendar.dateComponents([.year, .month], from: date)
             let year = parts.year ?? 0, month = parts.month ?? 0
-            if year == calendar.component(.year, from: now) {
-                return Bucket(id: "date:\(year)-\(month)", title: "\(month)월", rank: 4_000_000 - (year * 100 + month))
-            }
+            let isThisYear = year == self.year
             // 이전 해는 해 단위로 묶는다. 올해의 어느 달보다 뒤에 온다.
-            return Bucket(id: "date:\(year)", title: "\(year)년", rank: 4_000_000 - year * 100)
+            let bucket = isThisYear
+                ? Bucket(id: "date:\(year)-\(month)", title: "\(month)월", rank: 4_000_000 - (year * 100 + month))
+                : Bucket(id: "date:\(year)", title: "\(year)년", rank: 4_000_000 - year * 100)
+            if let dates = calendar.dateInterval(of: isThisYear ? .month : .year, for: date) { older.append((dates, bucket)) }
+            return bucket
         }
     }
 

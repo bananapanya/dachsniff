@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 // MARK: - 볼륨 루트(외장·네트워크 볼륨)
 
@@ -39,15 +38,12 @@ extension QuickSearchEngine {
         let root = volumes.match(trimmed) ?? trimmed
         // 요청에서 빼고 다시 정리하게 한다(정리 중이던 앞 요청이 이 루트를 다시 넣지 않게 세대를 바꾼다).
         setVolumeRoots(volumes.requested(excluding: [root, trimmed]))
-        let scan = volumes.cancelScan(for: root)
-        let known = scan != nil || volumes.active.contains(root)
-        // 그 사이 작업 큐가 이 루트의 훑기를 새로 시작했을 수 있으므로 거기서 지운 훑기도 기다린다.
-        let late = OSAllocatedUnfairLock<VolumeRootScan?>(initialState: nil)
+        volumes.cancelScan(for: root)
+        let known = volumes.active.contains(root) || !volumes.stoppingScans(for: root).isEmpty
         let removed = DispatchSemaphore(value: 0)
         workQueue.async { [self] in
             if !isStopping, volumes.active.contains(root) {
-                let cancelled = dropVolumeRoot(root)
-                late.withLock { $0 = cancelled }
+                dropVolumeRoot(root)
                 syncVolumeState()
                 restartStreamIfNeeded()
             }
@@ -55,10 +51,8 @@ extension QuickSearchEngine {
         }
         guard known else { return true }
         let waited = removed.wait(timeout: .now() + max(0, deadline.timeIntervalSinceNow)) == .success
-        var stopped = scan?.waitUntilStopped(deadline: deadline) ?? true
-        if let other = late.withLock({ $0 }), other !== scan {
-            stopped = other.waitUntilStopped(deadline: deadline) && stopped
-        }
+        // 앞선 요청이 먼저 치웠거나 그 사이 작업 큐가 새로 시작한 훑기까지 모두 기다린다.
+        let stopped = volumes.stoppingScans(for: root).allSatisfy { $0.waitUntilStopped(deadline: deadline) }
         return waited && stopped
     }
 
@@ -87,9 +81,8 @@ extension QuickSearchEngine {
     }
 
     /// 볼륨 루트를 인덱스에서 뺀다. 훑는 중이면 먼저 취소한다(취소가 먼저라야 빌더가 지운 ID 아래에 넣지 않는다).
-    @discardableResult
-    func dropVolumeRoot(_ root: String) -> VolumeRootScan? {
-        let cancelled = volumes.cancelScan(for: root)
+    func dropVolumeRoot(_ root: String) {
+        volumes.cancelScan(for: root)
         volumes.deactivate(root)
         index.write { store in
             for id in store.roots where store.name(of: id) == root {
@@ -101,7 +94,6 @@ extension QuickSearchEngine {
             $0.scanningVolumes[root] = nil
             $0.setBlocked(blocked.all)
         }
-        return cancelled
     }
 
     /// 루트를 (다시) 훑는다. 지금 인덱스에 넣고, 작업 큐 밖의 스레드에서 돈다.
@@ -113,10 +105,14 @@ extension QuickSearchEngine {
         builder.qualityOfService = configuration.indexingQualityOfService
         builder.blockedDirectories = blocked
         builder.lister = directoryLister
-        // 늦게 열린 폴더는 막힌 목록만 고친다. 거부 수는 기본 색인의 것(전체 디스크 접근 안내, 스냅샷에 저장)과 섞지 않는다.
-        builder.onLateDirectory = { [weak self] _ in
+        builder.blockedOpenTimeout = volumeOpenTimeout
+        // 늦게 열린 폴더의 거부 수는 기본 색인의 것(전체 디스크 접근 안내, 스냅샷에 저장)과 섞지 않는다.
+        builder.onLateDirectory = { [weak self] late in
             guard let self else { return }
-            self.workQueue.async { self.updateStatus { $0.setBlocked(self.blocked.all) } }
+            self.workQueue.async {
+                self.catchUpSkipped(under: late.path)
+                self.updateStatus { $0.setBlocked(self.blocked.all) }
+            }
         }
         let scan = VolumeRootScan(path: root, builder: builder, startEventID: FileEventStream.currentEventID)
         volumes.register(scan)
@@ -219,10 +215,8 @@ extension QuickSearchEngine {
         let scans = volumes.scans
         guard !scans.isEmpty else { return events }
         let allRoots = watchedPaths
-        let passThrough: FileEventFlags = [.historyDone, .rootChanged, .mount, .unmount, .eventIdsWrapped]
-        let rescanFlags: FileEventFlags = [.mustScanSubDirs, .userDropped, .kernelDropped]
         return events.filter { event in
-            if !event.flags.isDisjoint(with: passThrough) { return true }
+            if !event.flags.isDisjoint(with: .streamNotices) { return true }
             let path = CanonicalPath.trimmed(event.path)
             var owner: String?
             for root in allRoots where CanonicalPath.isSameOrDescendant(path, of: root) {
@@ -230,7 +224,7 @@ extension QuickSearchEngine {
             }
             guard let owner, let scan = scans.first(where: { $0.path == owner }) else {
                 // 훑는 루트를 품은 위쪽 경로의 다시 훑기: 훑기 시작 뒤에 일어났으면 끝난 뒤 통째로 다시 훑는다.
-                if !event.flags.isDisjoint(with: rescanFlags) {
+                if !event.flags.isDisjoint(with: .rescans) {
                     for scan in scans where event.id > scan.startEventID
                         && CanonicalPath.isSameOrDescendant(scan.path, of: path) {
                         scan.deferredOverflowed = true
@@ -247,15 +241,9 @@ extension QuickSearchEngine {
     /// 그 사이 이벤트를 잃지 않는다(이미 반영한 것이 다시 와도 디스크 상태로 맞추므로 괜찮다). 스트림 콜백 안에서 부르지 않는다.
     func restartStreamIfNeeded() {
         guard !isStopping, let updater else { return }
-        let paths = watchedPaths
-        if let stream, stream.paths == paths { return }
+        if let stream, stream.paths == watchedPaths { return }
         stream?.stop()
-        stream = nil
-        let options = FileEventStream.Options(latency: configuration.eventLatency, sinceEventID: updater.lastEventID)
-        let newStream = FileEventStream(paths: paths, options: options, queue: workQueue) { [weak self] events in
-            self?.handle(events)
-        }
-        if newStream.start() { stream = newStream }
+        startStream(since: updater.lastEventID)
     }
 
     /// 갱신기와 상태에 지금 볼륨 루트를 알린다.

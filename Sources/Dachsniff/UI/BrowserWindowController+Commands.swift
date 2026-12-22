@@ -19,7 +19,12 @@ extension BrowserWindowController {
         focusActiveBrowser()
     }
 
+    /// 태그나 업데이트 창처럼 주 창이 되지 않는 패널이 앞에 있으면 뒤의 탭 대신 그 패널을 닫는다.
     @objc func closeBrowserTab(_ sender: Any?) {
+        if let key = NSApp.keyWindow as? NSPanel, key !== window {
+            key.performClose(sender)
+            return
+        }
         closeTab(layout.activeTab.id)
     }
 
@@ -93,6 +98,8 @@ extension BrowserWindowController {
 extension BrowserWindowController: NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let action = menuItem.action else { return true }
+        if action == #selector(closeBrowserTab(_:)) { return window?.attachedSheet == nil }
+        guard window?.acceptsMenuCommand(menuItem) != false else { return false }
 
         switch action {
         case #selector(copyToOtherPane(_:)), #selector(moveToOtherPane(_:)):

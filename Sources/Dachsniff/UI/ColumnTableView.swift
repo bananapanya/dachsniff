@@ -39,6 +39,13 @@ final class ColumnTableView: ContextMenuTableView {
         super.keyDown(with: event)
     }
 
+    /// 빈 곳을 우클릭하면 그 컬럼으로 포커스를 옮긴다. 앞 컬럼에서 고른 폴더가 메뉴의 대상이 되지 않는다.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        if menu != nil, menuTarget.item == nil { window?.makeFirstResponder(self) }
+        return menu
+    }
+
     override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
         if accepted {

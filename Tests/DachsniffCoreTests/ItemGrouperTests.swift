@@ -103,6 +103,35 @@ import Foundation
         ])
     }
 
+    /// 날짜를 하나씩 달력으로 따졌을 때와 같은 구간에 들어간다. 연초, 서머타임이 자정에 시작하는 곳도 본다.
+    @Test(arguments: ["Asia/Seoul", "America/New_York", "America/Santiago", "Asia/Beirut"])
+    func dateBucketsMatchTheCalendar(zone: String) throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: zone))
+        for (year, month, day) in [(2026, 1, 1), (2026, 1, 20), (2026, 3, 31), (2026, 9, 7), (2026, 12, 22)] {
+            let now = try #require(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 9)))
+            let today = calendar.dateComponents([.year, .month, .day], from: now)
+            let dates = (0..<900).map { now.addingTimeInterval(-Double($0) * 11 * 3_600) }
+            let items = dates.map { item("\($0.timeIntervalSince1970)", modified: $0) }
+            let sections = ItemGrouper.sections(for: items, grouping: .modified, sortKey: .modified, ascending: false, now: now, calendar: calendar)
+            #expect(sections.flatMap(\.items).count == items.count)
+            for section in sections {
+                for date in section.items.compactMap(\.modifiedAt) {
+                    let parts = calendar.dateComponents([.year, .month, .day], from: date)
+                    let noon = { (parts: DateComponents) in DateComponents(calendar: Calendar(identifier: .iso8601), timeZone: .gmt, year: parts.year, month: parts.month, day: parts.day, hour: 12).date! }
+                    let expected = switch Int((noon(today).timeIntervalSince(noon(parts)) / 86_400).rounded()) {
+                    case 0: "오늘"
+                    case 1: "어제"
+                    case 2...7: "지난 7일"
+                    case 8...30: "지난 30일"
+                    default: parts.year == today.year ? "\(parts.month!)월" : "\(parts.year!)년"
+                    }
+                    #expect(section.title == expected, "\(zone) \(parts)")
+                }
+            }
+        }
+    }
+
     @Test func dayBoundaryUsesInjectedCalendarTimeZone() {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!

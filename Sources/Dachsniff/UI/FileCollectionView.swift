@@ -20,7 +20,8 @@ final class FileCollectionView: NSCollectionView {
     var onBackingScaleChange: (() -> Void)?
 
     let menuTarget = ContextMenuTarget()
-    var itemAtPath: ((IndexPath) -> FileItem?)?
+    /// 그 점의 항목(뷰 좌표). 화면 밖의 항목도 찾아야 한다: 키보드로 연 메뉴(⌃Return)는 고른 항목의 자리에서 열린다.
+    var itemAtPoint: ((NSPoint) -> FileItem?)?
 
     private var windowObservers: [NSObjectProtocol] = []
 
@@ -80,7 +81,10 @@ final class FileCollectionView: NSCollectionView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event)
-        menuTarget.begin(menu == nil ? nil : indexPath(at: event).flatMap { itemAtPath?($0) })
+        let item = itemAtPoint?(convert(event.locationInWindow, from: nil))
+        // 빈 곳의 메뉴는 지금 폴더에 한다. Finder처럼 선택을 풀어 골라 둔 항목이 대상이 되지 않게 한다.
+        if menu != nil, item == nil { deselectAll(nil) }
+        menuTarget.begin(menu == nil ? nil : item)
         return menu
     }
 

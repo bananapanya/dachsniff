@@ -28,6 +28,12 @@ public struct FileEventFlags: OptionSet, Hashable, CustomStringConvertible {
     public static let mount = FileEventFlags(kFSEventStreamEventFlagMount)
     public static let unmount = FileEventFlags(kFSEventStreamEventFlagUnmount)
 
+    /// 경로 아래를 다시 훑어야 하는 플래그 묶음.
+    static let rescans: FileEventFlags = [.mustScanSubDirs, .userDropped, .kernelDropped]
+
+    /// 항목의 변경이 아니라 스트림과 볼륨의 상태를 알리는 플래그 묶음. 다시 훑기로 대신할 수 없다.
+    static let streamNotices: FileEventFlags = [.historyDone, .rootChanged, .mount, .unmount, .eventIdsWrapped]
+
     // MARK: - 항목 변경
 
     public static let created = FileEventFlags(kFSEventStreamEventFlagItemCreated)

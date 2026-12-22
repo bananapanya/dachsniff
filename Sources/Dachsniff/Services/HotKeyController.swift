@@ -63,6 +63,15 @@ final class HotKeyController {
         }
         guard combination.isValidGlobalHotKey else { return .invalid }
         if let other = store.conflictingAction(for: combination, excluding: action) { return .conflict(other) }
+        if registered[action]?.combination != combination {
+            // 입력하는 동안 ⌘Q나 ⌘W를 누르면 모든 앱에서 그 단축키를 가로채게 된다.
+            if combination.isAppMenuShortcut {
+                return .unavailable("앱에서 흔히 쓰는 단축키입니다(\(combination.displayString)). ⌥, ⌃, ⇧ 중 하나를 함께 누르세요.")
+            }
+            if GlobalHotKey.isTaken(combination) {
+                return .unavailable(GlobalHotKey.RegistrationError.alreadyInUse(combination).localizedDescription)
+            }
+        }
         var created: GlobalHotKey?
         if registered[action]?.combination == combination {
             created = registered[action]

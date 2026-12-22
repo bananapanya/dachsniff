@@ -27,6 +27,17 @@ import Testing
         #expect(!FolderNameFilter("사진").matches("사전"))
     }
 
+    @Test func halfComposedKoreanKeepsMatching() {
+        let name = "연말 보고서.pdf"
+        // "보고서"를 치는 동안 입력란에 차례로 보이는 글자.
+        for text in ["ㅂ", "보", "복", "보고", "보곳", "보고서", "보곳 PDF"] {
+            #expect(FolderNameFilter(text).matches(name), "\(text)")
+            #expect(FolderNameFilter(text).matches(name.decomposedStringWithCanonicalMapping), "\(text)")
+        }
+        #expect(!FolderNameFilter("복").matches("보리밭.png"))
+        #expect(!FolderNameFilter("가").matches("까치.png"))
+    }
+
     @Test func filteringKeepsOrderAndCancelsWithoutReturningPartialResults() throws {
         let root = folder("가상")
         let items = (0..<10_000).map { i in

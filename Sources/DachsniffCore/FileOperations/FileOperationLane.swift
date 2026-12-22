@@ -31,8 +31,7 @@ enum FileOperationLane: Hashable {
         case .duplicate(let urls), .compress(let urls):
             return urls.first?.deletingLastPathComponent()
         case .move(let urls, let folder):
-            let instant = !tuning.forcesCrossVolumeMoves
-                && urls.allSatisfy { FileSystemPrimitives.sameVolume($0, folder) }
+            let instant = !tuning.forcesCrossVolumeMoves && FileSystemPrimitives.sameVolume(urls, folder)
             return instant ? nil : folder
         case .revert:
             return nil

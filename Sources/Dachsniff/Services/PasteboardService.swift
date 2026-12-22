@@ -71,6 +71,12 @@ final class PasteboardService {
         return (objects as? [URL]) ?? []
     }
 
+    /// 붙여넣기 메뉴를 켤지.
+    var canPaste: Bool {
+        checkForExternalChange()
+        return PastePlanner.canTransfer(fileURLs: fileURLs, cut: marker, changeCount: pasteboard.changeCount)
+    }
+
     /// 지금 붙여넣으면 할 일. 붙여넣을 파일이 없으면 nil.
     /// - Parameter forceMove: ⌥⌘V("항목을 여기로 이동").
     func pendingTransfer(forceMove: Bool) -> PendingTransfer? {

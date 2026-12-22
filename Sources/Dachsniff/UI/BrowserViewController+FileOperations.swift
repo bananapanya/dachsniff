@@ -66,19 +66,27 @@ extension BrowserViewController {
 
     /// 작업을 시작할 때 만들어 두고 끝나면 부른다. 그 사이 사용자가 다른 항목을 골랐으면 그 선택을 건드리지 않는다.
     func resultSelector(rename: Bool = false) -> (FileOperationResult) -> Void {
-        let mayReplace = selectionGuard()
+        let mayReplace = selectionGuard(from: activeView.selectedItems)
         return { [weak self] result in
             if mayReplace() { self?.selectResults(result.resultURLs, rename: rename) }
         }
     }
 
-    /// 지금 선택에서 새로 고른 것이 없는지 나중에 묻는다. 앞 작업의 결과로 고른 항목은 사용자가 고른 것으로 치지 않는다.
-    func selectionGuard() -> () -> Bool {
-        let before = Set(activeView.selectedItems.map(\.url.path))
+    /// 지금 선택에서 새로 고른 것이 없는지 나중에 묻는다. 화면이 스스로 고른 항목은 사용자가 고른 것으로 치지 않는다.
+    /// 필터를 입력하는 중이면 고르지 않는다(결과를 보이려고 필터를 닫으면 입력하던 글자를 잃는다).
+    /// - Parameter chosen: 작업의 결과를 고를 때는 작업을 시작할 때 고른 항목. 이동할 때(nil)는 지금 폴더에서 고른 것만 친다.
+    ///   다른 폴더로 가는 중이면 화면에는 아직 앞 폴더가 있고, 거기서 고른 것은 상관없다.
+    func selectionGuard(from chosen: [FileItem]? = nil) -> () -> Bool {
+        let before = Set((chosen ?? (hasCurrentListing ? activeView.selectedItems : [])).map(\.url.path))
         return { [weak self] in
-            guard let self else { return false }
+            guard let self, self.folderFilter?.containsFirstResponder != true else { return false }
             return self.activeView.selectedItems.allSatisfy { before.contains($0.url.path) || self.resultSelection.contains($0.url.path) }
         }
+    }
+
+    /// 폴더를 처음 보일 때 화면이 스스로 고른 것(갤러리의 첫 항목, 컬럼 보기가 표시하는 상위 폴더)을 적어 둔다.
+    func noteAutomaticSelection() {
+        resultSelection = Set(activeView.selectedItems.map(\.url.path))
     }
 
     /// 붙여넣기·끌어 놓기: `folder` 안으로 복사하거나 옮긴다.
@@ -102,7 +110,7 @@ extension BrowserViewController {
         // 컬럼 보기에서는 결과가 든 컬럼 하나에서 고른다.
         let parent = FileOperationCoordinator.folderKey(first.deletingLastPathComponent())
         let siblings = visible.filter { FileOperationCoordinator.folderKey($0.deletingLastPathComponent()) == parent }
-        pendingSelection = (siblings, rename)
+        pendingSelection = (siblings, rename, selectionGuard(from: activeView.selectedItems))
         if let columns = columnView {
             columns.reloadColumn(first.deletingLastPathComponent())
             applyPendingSelection()
@@ -113,7 +121,13 @@ extension BrowserViewController {
 
     /// 목록을 반영한 뒤 부른다. 기다리던 항목이 목록에 있으면 선택한다.
     func applyPendingSelection() {
-        guard let pending = pendingSelection, activeView.select(pending.urls) else { return }
+        // 다른 폴더를 읽는 동안 남아 있는 앞 폴더의 목록에서는 고르지 않는다. 거기 남은 선택을 새로 고른 것으로 보지도 않는다.
+        guard let pending = pendingSelection, hasCurrentListing || columnView != nil else { return }
+        guard pending.isWanted() else {
+            pendingSelection = nil
+            return
+        }
+        guard activeView.select(pending.urls) else { return }
         pendingSelection = nil
         resultSelection = Set(pending.urls.map(\.path))
         if pending.rename, let url = pending.urls.first {

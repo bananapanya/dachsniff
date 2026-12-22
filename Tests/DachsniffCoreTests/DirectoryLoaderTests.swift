@@ -44,6 +44,35 @@ import Foundation
         #expect(folder.isBrowsable)
     }
 
+    /// 한 항목만 다시 읽을 때: 저장된 이름으로 물은 것만 있는 것으로 친다.
+    @Test(arguments: ["file.txt", "a:b.txt", "한글 이름.txt", "Café.txt", ".hidden", "folder"])
+    func readsOneItemByItsStoredName(name: String) throws {
+        if name != "folder" { try Data().write(to: root.appendingPathComponent(name)) }
+        let listed = try #require(try loader.load(root, includeHidden: true).first { $0.name == name })
+        let item = try #require(loader.item(named: listed.url.lastPathComponent, in: root))
+        #expect(item.name == name)
+        #expect(ItemListDiff.key(for: item.url) == ItemListDiff.key(for: listed.url))
+        #expect(loader.item(named: "missing-" + name, in: root) == nil)
+    }
+
+    @Test func nameWithOtherCaseIsNotTheItem() throws {
+        guard (try? root.appendingPathComponent("FILE.txt").checkResourceIsReachable()) == true else { return }
+        #expect(loader.item(named: "FILE.txt", in: root) == nil)
+        #expect(loader.item(named: "file.txt", in: root) != nil)
+    }
+
+    /// 상위에 링크가 있어도 화면에 보이는 경로 아래로 항목을 만든다.
+    @Test func keepsTheVisiblePathBelowALinkedParent() throws {
+        try Data().write(to: root.appendingPathComponent("folder/inside.txt"))
+        let link = root.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root)
+        for folder in [link.appendingPathComponent("folder", isDirectory: true), link] {
+            let items = try loader.load(folder, includeHidden: true)
+            #expect(!items.isEmpty)
+            #expect(items.allSatisfy { $0.url.deletingLastPathComponent().path == folder.path }, "\(folder.path)")
+        }
+    }
+
     @Test func readsCreationDate() throws {
         let items = try loader.load(root, includeHidden: false)
         let file = try #require(items.first(where: { $0.name == "file.txt" }))

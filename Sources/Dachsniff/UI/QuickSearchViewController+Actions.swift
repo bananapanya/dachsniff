@@ -35,10 +35,11 @@ extension QuickSearchViewController {
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard modifiers == .command else { return false }
         if event.keyCode == 36 || event.keyCode == 76 {
-            revealSelection()
+            afterCurrentSearch { $0.revealSelection() }
             return true
         }
-        switch event.charactersIgnoringModifiers?.lowercased() {
+        // 한글 입력 중에는 `charactersIgnoringModifiers`가 "ㅈ"이고, `characters`는 메뉴 단축키처럼 "w"다.
+        switch event.characters?.lowercased() {
         case "y":
             toggleQuickLook()
             return true
@@ -130,7 +131,7 @@ extension QuickSearchViewController {
         if let onReveal {
             onReveal(url)
         } else {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+            ExternalLauncher().revealInFinder([url])
         }
     }
 

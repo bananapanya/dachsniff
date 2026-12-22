@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 final class BoundedLookup<Value> {
     private struct Entry: Equatable {
         let value: Value
-        /// 같은 경로를 다시 읽지 않으므로(`refresh`를 쓰지 않는다) 읽힐 때마다 새 값으로 본다.
+        /// 값이 같은지 알 수 없어(그림) 읽힐 때마다 새 값으로 본다.
         static func == (lhs: Entry, rhs: Entry) -> Bool { false }
     }
 
@@ -27,7 +27,7 @@ final class BoundedLookup<Value> {
     private let observers = ObserverList<Set<String>>()
     /// 기다리다 놓친(아직 읽는 중인) 경로. 비어 있지 않으면 새 경로도 기다리지 않는다.
     private var stalled: Set<String> = []
-    /// 자리 표시로 돌려준 경로. 읽히면 알린다.
+    /// 자리 표시나 옛 값을 돌려준 경로. 읽히면 알린다.
     private var placeheld: Set<String> = []
     // 직렬 읽기가 멎거나 빠르게 스크롤해도 지나간 경로마다 작업을 쌓지 않는다.
     private let deferred = LRUCache<String, Bool>(countLimit: 1_024)
@@ -71,6 +71,11 @@ final class BoundedLookup<Value> {
         }
         placeheld.insert(path)
         return placeholder()
+    }
+
+    /// 파일이 바뀌었을 수 있을 때. 이미 읽어 둔 것만 다시 읽는다. 새 값이 올 때까지 옛 값을 쓰고, 오면 알린다.
+    func refresh(_ paths: some Sequence<String>) {
+        for path in paths where cache.value(for: path) != nil && cache.refresh(path) { placeheld.insert(path) }
     }
 
     private func didResolve(_ path: String) {

@@ -42,9 +42,7 @@ public struct CutMarker: Equatable {
         return next.paths.isEmpty ? nil : next
     }
 
-    static func key(_ url: URL) -> String {
-        url.standardizedFileURL.path
-    }
+    static func key(_ url: URL) -> String { ItemListDiff.key(for: url) }
 }
 
 /// 붙여넣기(⌘V)·여기로 이동(⌥⌘V)이 무엇을 할지 정한다.
@@ -65,5 +63,13 @@ public enum PastePlanner {
             return PendingTransfer(urls: fileURLs.filter(cut.contains), intent: .move).existingOnly()
         }
         return PendingTransfer(urls: fileURLs, intent: forceMove ? .move : .copy).existingOnly()
+    }
+
+    /// `pendingTransfer`가 있을지만 본다. 메뉴를 열 때마다 불리므로 남아 있는 항목을 하나 찾으면 끝낸다.
+    public static func canTransfer(fileURLs: [URL], cut: CutMarker?, changeCount: Int) -> Bool {
+        guard let cut, cut.isCurrent(changeCount: changeCount) else {
+            return fileURLs.contains(where: FileSystemPrimitives.exists)
+        }
+        return !cut.isPasting && fileURLs.contains { cut.contains($0) && FileSystemPrimitives.exists($0) }
     }
 }
