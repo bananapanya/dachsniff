@@ -25,7 +25,6 @@ final class DebugSearchScenario {
     static var quickSearch: QuickSearchWindowController?
 
     private static var current: DebugSearchScenario?
-    private static var trashedURLs: [URL] = []
 
     let controller: BrowserWindowController
     var steps: [(title: String, action: (@escaping () -> Void) -> Void)] = []
@@ -47,15 +46,9 @@ final class DebugSearchScenario {
         completionObservation = controller.fileOperations.queue.observeCompletions { result in
             let names = result.resultURLs.map(\.lastPathComponent).joined(separator: ", ")
             DebugSnapshot.log("  작업 끝: \(result.operation.progressTitle) → \(result.outcome), 결과 [\(names)], 실패 \(result.failures.count)개")
-            for case let .trashed(_, trashURL) in result.record.effects {
-                Self.trashedURLs.append(trashURL)
-            }
+            DebugTrashCleanup.note(result)
         }
-        DebugSnapshot.atExit {
-            for url in Self.trashedURLs where url.path.contains("/.Trash/") {
-                try? FileManager.default.removeItem(at: url)
-            }
-        }
+        DebugSnapshot.atExit(DebugTrashCleanup.removeLeftovers)
         DebugSnapshot.log("임시 폴더: \(Self.root.path)")
         steps = makeSteps()
         next()

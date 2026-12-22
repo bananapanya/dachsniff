@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 앱에 하나인 퀵서치 색인과 창. 스냅샷 모드에서는 검색 시나리오만 만든다.
     private var searchIndex: SearchIndexService?
     private var quickSearch: QuickSearchWindowController?
+    /// 하루 한 번의 폴더 크기 기록과 그 창. 스냅샷 모드에서는 없다.
+    private var folderSizeChanges: FolderSizeChangesPresenter?
     /// 열기 요청 처리기를 붙들고 있어야 하므로 시작 전부터 끝까지 산다.
     let router = AppCommandRouter()
     private var fileMenuController: FileMenuController?
@@ -47,10 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if let snapshotURL = DebugSnapshot.outputURL {
-            ThemeManager.shared.appearanceMode = DebugSnapshot.appearanceMode
-            if let theme = DebugSnapshot.theme { ThemeManager.shared.themeID = theme }
-            if let material = DebugSnapshot.material { ThemeManager.shared.material = material }
-            ThemeManager.shared.glass = DebugSnapshot.glass
+            DebugSnapshot.applyAppearance()
             if QuickSearchSnapshot.isRequested { QuickSearchSnapshot.run(to: snapshotURL); return }
             if VolumeSearchSnapshot.isRequested { VolumeSearchSnapshot.run(to: snapshotURL); return }
             // 스냅샷 모드: 저장된 작업 공간을 읽지도 쓰지도 않는다. 앱을 앞으로 가져오지 않고 찍은 뒤 종료한다.
@@ -61,6 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let coordinator = WorkspaceCoordinator(store: nil, favorites: favorites, volumes: volumes, fileOperations: fileOperations)
             self.coordinator = coordinator
             router.coordinator = coordinator
+            if FolderCompareSnapshot.isRequested { FolderCompareSnapshot.run(to: snapshotURL, coordinator: coordinator); return }
+            if FolderSizeChangesSnapshot.isRequested { FolderSizeChangesSnapshot.run(to: snapshotURL, coordinator: coordinator); return }
             DebugSystemScenario.router = router
             let scenario = DebugSnapshot.scenario
             if scenario == .search || scenario == .browserTools || scenario == .lean {
@@ -87,7 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.coordinator = coordinator
         router.coordinator = coordinator
         // 연결된 외장(·설정에 따라 네트워크) 볼륨도 색인한다. 스냅샷 모드는 이 분기에 오지 않는다.
-        setUpQuickSearch(SearchIndexService(volumes: volumes), coordinator: coordinator)
+        let index = SearchIndexService(volumes: volumes)
+        setUpQuickSearch(index, coordinator: coordinator)
+        folderSizeChanges = FolderSizeChangesPresenter(history: FolderSizeHistoryService(index: index), coordinator: coordinator)
         coordinator.restoreWindows()
         router.markReady()
         NSApp.activate(ignoringOtherApps: true)
@@ -128,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PendingMetadataWrites.wait(timeout: 2)
         // 받아 둔 새 버전을 설치한다(앱 번들을 바꿔 놓는 것뿐이라 바로 끝난다). 스냅샷 모드에서는 받은 것이 없어 아무 일도 하지 않는다.
         router.updates.installBeforeQuit()
-        guard let searchIndex, searchIndex.isStarted else { return }
+        guard let searchIndex, searchIndex.isRunning else { return }
         // 색인 저장은 디스크 크기에 따라 잠깐 걸린다. 창을 먼저 내려 종료가 바로 된 것처럼 보이게 한 뒤 기다린다.
         for window in NSApp.windows where window.isVisible {
             window.orderOut(nil)
@@ -220,6 +223,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 작업 진행 상황 창을 연다.
     @objc func showOperationProgress(_ sender: Any?) {
         progressWindow?.showWindow()
+    }
+
+    /// 용량 변화 창을 연다.
+    @objc func showFolderSizeChanges(_ sender: Any?) {
+        folderSizeChanges?.show()
     }
 
     /// 퀵서치 창을 띄우거나 닫는다.

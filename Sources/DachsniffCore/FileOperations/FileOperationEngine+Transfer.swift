@@ -101,9 +101,10 @@ extension FileOperationEngine {
     }
 
     /// 임시 이름으로 복사한 뒤 최종 이름으로 바꾼다. 취소·실패하면 대상 자리에 아무것도 남기지 않는다.
+    /// - Parameter expected: 대치하기로 할 때 본 기존 항목(`displace`).
     /// - Returns: 전부 복사했는지. 대상 볼륨이 담지 못하는 파일을 뺐으면 `leftOut`에 남기고 false.
     @discardableResult
-    func copyItem(_ source: URL, to destination: URL, replacing: URL?) throws -> Bool {
+    func copyItem(_ source: URL, to destination: URL, replacing: URL?, expecting expected: ItemSignature? = nil) throws -> Bool {
         let original = TransferVersion(source)
         let existing = replacing.flatMap(TransferVersion.init)
         let temporary = FileSystemPrimitives.temporarySibling(for: destination)
@@ -120,7 +121,7 @@ extension FileOperationEngine {
                 guard let existing, existing == TransferVersion(replacing) else {
                     throw FileOperationError(.itemChanged, url: replacing)
                 }
-                try displace(replacing)
+                try displace(replacing, expecting: expected)
             }
             try FileSystemPrimitives.renameExclusivePreservingLock(temporary, to: destination)
         } catch {

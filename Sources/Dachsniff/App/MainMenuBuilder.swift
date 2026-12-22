@@ -88,6 +88,7 @@ struct MainMenuBuilder {
         menu.addItem(.separator())
         menu.addItem(item("다른 패널에 복사", #selector(BrowserWindowController.copyToOtherPane(_:)), "c", [.control, .command]))
         menu.addItem(item("다른 패널로 이동", #selector(BrowserWindowController.moveToOtherPane(_:)), "m", [.control, .command]))
+        menu.addItem(item("폴더 비교…", #selector(BrowserWindowController.compareFolders(_:))))
         menu.addItem(.separator())
         menu.addItem(item("전체 선택", #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(item("선택 반전", #selector(BrowserViewController.invertSelection(_:)), "a", [.option, .command]))
@@ -178,6 +179,7 @@ struct MainMenuBuilder {
         menu.addItem(item("최소화", #selector(NSWindow.performMiniaturize(_:)), "m"))
         menu.addItem(item("확대/축소", #selector(NSWindow.performZoom(_:))))
         menu.addItem(item("작업 진행 상황", #selector(AppDelegate.showOperationProgress(_:))))
+        menu.addItem(item("용량 변화…", #selector(AppDelegate.showFolderSizeChanges(_:))))
         menu.addItem(.separator())
         Self.addPaneCommands(to: menu)
         menu.addItem(.separator())
@@ -285,5 +287,7 @@ struct MainMenuBuilder {
         #selector(BrowserWindowController.splitPaneDown(_:)): "rectangle.split.1x2",
         #selector(BrowserWindowController.equalizePaneSizes(_:)): "equal",
         #selector(BrowserWindowController.closeActivePane(_:)): "xmark",
+        #selector(BrowserWindowController.compareFolders(_:)): "arrow.left.arrow.right",
+        #selector(AppDelegate.showFolderSizeChanges(_:)): "chart.bar",
     ]
 }

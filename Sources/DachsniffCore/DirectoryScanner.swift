@@ -56,7 +56,10 @@ enum DirectoryScanner {
         if common & attrgroup_t(ATTR_CMN_ERROR) != 0 {
             let error = field.loadUnaligned(as: UInt32.self)
             field += 4
-            if error != 0 { return }
+            if error != 0 {
+                listing.lacksEntries = true
+                return
+            }
         }
         guard common & attrgroup_t(ATTR_CMN_NAME) != 0 else { return }
         let nameRef = field.loadUnaligned(as: attrreference_t.self)

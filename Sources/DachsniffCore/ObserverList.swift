@@ -1,11 +1,11 @@
 import Foundation
 
 /// 변경 알림 구독 하나. 이 객체를 들고 있는 동안만 알림을 받는다.
-/// `cancel()`을 부르거나 해제되면 구독이 끝난다.
+/// `cancel()`을 부르거나 해제되면 구독이 끝난다. 들고 있는 동안만 이어지는 다른 것(색인 잠깐 쓰기)에도 쓴다.
 public final class Observation {
     private var cancelHandler: (() -> Void)?
 
-    init(cancel: @escaping () -> Void) {
+    public init(cancel: @escaping () -> Void) {
         cancelHandler = cancel
     }
 

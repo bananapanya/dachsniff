@@ -42,6 +42,10 @@ USB 디스크에 흔한 형식(ExFAT, FAT32)에서의 파일 작업과 볼륨 �
 `DACHSNIFF_SESSION_BENCH=1 swift test -c release -Xswiftc -enable-testing --filter SearchSessionPerformanceTests`를 단독 실행한다.
 최초 색인 완료 후 10초 대기하고 50초 동안 파일 1,000개를 추가한다. 메모리는 색인 배열의 용량과 프로세스 최대 RSS를 구분한다.
 
+두 폴더를 비교하는 속도는
+`DACHSNIFF_COMPARE_BENCH=<왼쪽 폴더>:<오른쪽 폴더> swift test -c release -Xswiftc -enable-testing --filter FolderCompareBenchmarkTests`로
+잰다. 폴더를 읽기만 한다.
+
 ## UI 확인
 
 화면 녹화 권한 없이 창 모양을 확인하는 개발용 스냅샷이 있다.
@@ -82,6 +86,8 @@ swift build && DACHSNIFF_SNAPSHOT=/tmp/dachsniff.png DACHSNIFF_START_PATH=/Appli
 | `views-live` | 5단계. 앱 몰래 파일을 만들고·이름을 바꾸고·지워 실시간 갱신을 확인한다: 목록의 선택·스크롤 유지와 다시 그린 방식(그대로/행/전체), 숨김 파일만 바뀐 경우, 이름 편집 중의 변경, 아이콘 보기, 컬럼 보기의 앞 컬럼. |
 | `system-menus` | 6단계. 태그를 붙인 임시 트리(가짜 볼륨 폴더 "USB", 가짜 iCloud 상태)에서 파일·폴더·여러 항목·빈 곳·볼륨의 문맥 메뉴와 파일·앱·이동·검색·도움말 메뉴(제목·켜짐·단축키, 도움말 메뉴가 마지막이고 `NSApp.helpMenu`인지, 다음으로 열기·공유·태그 점), 목록·아이콘·컬럼·갤러리의 태그 점과 iCloud 배지, ⌘I·⌃⌘I로 연 정보 창, 태그 변경 알림과 xattr 실시간 갱신, 보기 방식마다 서비스 메뉴 제공자, 사이드바 태그 묶음과 태그 검색, 꺼내기(가로챔)와 해제 뒤 탭이 홈으로 가는 것을 적는다. `-list.png`, `-icon.png`, `-column.png`, `-gallery.png`, `-info.png`, `-info-summary.png`, `-sidebar-tag.png`. |
 | `system-app` | 7단계. 설정 창(실제 연결, 상태만 읽음)의 네 탭(일반·모양·단축키·검색), 임시 설정으로 메뉴에서 테마·재질 바꾸기(`-liquid.png`·`-solid.png`), "Finder 대신 쓰기" 안내 창(처음 실행에만 뜨는지, 실제 상태 `-setup.png`, 가짜 연결로 할 일 `-setup-todo.png`·다 끝난 상태 `-setup-done.png`), 열기 요청(폴더 열기·Finder에서 보기)이 새 탭으로 열리고 선택되는 것, 마지막 창을 닫아도 앱이 남고 다시 열면 같은 배치로 열리는 것. `-settings-*.png`, `-open-request.png`, `-reopened.png`. |
+| `folder-compare` | 임시 폴더 둘(사진 원본, 외장 백업)을 두 칸에 열고 비교 명령을 부른다: 차이 목록, 고른 항목에 따른 단추, 대치 확인 시트(찍고 승낙), 복사 뒤 남는 줄, 실행 취소 뒤 알림, 항목을 탐색 창에서 보기, 차이가 없는 폴더·없는 폴더·한쪽만 고른 창. 단계마다 줄과 단추의 글자를 적고 `-results.png`, `-selected.png`, `-confirm.png`, `-copied.png`, `-undone.png`, `-revealed.png`, `-same.png`, `-one-side.png`, `-failed.png`를 찍는다. |
+| `folder-size-changes` | 지어낸 기록으로 용량 변화 창의 상태를 하나씩 찍는다: 꺼짐, 준비 중, 첫날, 범위가 바뀜, 기록 실패, 변화 없음, 오늘 것만 저장 못 함, 변화 있음(가장 작은 창도 `-small.png`). 이어서 임시 폴더를 색인해 실제 창을 열고(`-real.png`) 표에서 고른 폴더를 탐색 창에서 연 뒤(`-opened.png`) 창을 닫는다. 비교, 열기, 색인 내리기 중 하나라도 안 되면 실패로 끝난다. |
 | `tab-drag` | 칸 하나(탭 6개: /Applications, /Library, /System, /usr, /bin, /sbin)에서 가짜 탭 끌기(`DebugDraggingInfo(tabID:)`)로 칸 내용 영역의 자리 판정과 놓기(오른쪽·아래·왼쪽·가운데, 받지 않는 경우), 같은 창 탭 막대, 두 번째 창의 탭 막대·내용 영역으로 옮기기, 끌기가 끝날 때의 입구(`TabDragSession.end`)로 창 안(아무 일 없음)·창 밖(새 창)·탭 하나뿐인 창(창이 옮겨 감) 떼어 내기, 마지막 탭을 내준 창 닫기, 탭 문맥 메뉴(새 창으로 옮기기, 분할해 옮기기)와 메뉴 켜짐을 한다. 단계마다 모든 창의 배치, 탐색 화면이 그대로인지(`=`, 이력·보기 방식), 저장 상태(창 사이 탭 id 겹침, 다시 읽기)를 적는다. `-overlay.png`(놓을 자리 표시), `-window<n>.png`. 시스템 폴더를 읽기만 한다. |
 
 `system-*` 시나리오는 기본 파일 뷰어·로그인 항목·전역 단축키를 등록하지 않고, 아무것도 꺼내거나 연결하지 않으며(꺼내기는
@@ -93,7 +99,7 @@ swift build && DACHSNIFF_SNAPSHOT=/tmp/dachsniff.png DACHSNIFF_START_PATH=/Appli
 (컬럼 보기·미리보기 패널·보기 옵션·자동완성·복사 충돌 비교, `App/DebugComponentSnapshot.swift`), `DACHSNIFF_VIEW_SNAPSHOT=icon|icon-large|icon-small|icon-grouped|gallery|keys|mouse|big`
 (아이콘·갤러리 화면만, `App/ViewModeSnapshot.swift`).
 
-스냅샷 모드에서 퀵서치 색인은 `lean`·`browser-tools`·`search`·`quick-search`·`search-volume` 시나리오만 만들고, 그 임시 폴더(또는 시작 폴더)만 색인한다. 색인 스냅샷은 읽지도 쓰지도 않는다.
+스냅샷 모드에서 퀵서치 색인은 `lean`·`browser-tools`·`search`·`quick-search`·`search-volume`·`folder-size-changes` 시나리오만 만들고, 그 임시 폴더(또는 시작 폴더)만 색인한다. 색인 스냅샷은 읽지도 쓰지도 않는다.
 실제 볼륨(`VolumeMonitor`)은 색인에 넘기지 않고(`SearchIndexService`가 무시한다), DiskArbitration 해제 승인도 등록하지 않는다. 볼륨은 `search-volume`이 주는 가짜 목록(임시 폴더)만 쓴다.
 
 `files-*` 시나리오는 `DACHSNIFF_START_PATH`를 무시하고 스스로 만든 임시 폴더에서만 파일을 바꾸며, 종료할 때 그 폴더와
@@ -104,6 +110,8 @@ DACHSNIFF_SNAPSHOT=/tmp/three.png DACHSNIFF_SNAPSHOT_SCENARIO=three-panes DACHSN
 ```
 
 - 상태 파일과 설정은 프로세스마다 다른 임시 폴더에 두므로 서로 다른 시나리오는 동시에 실행해도 된다. 출력 경로만 다르게 준다.
+  단, 휴지통을 쓰는 시나리오(`files-*`, `views*`, `search`, `folder-compare`)는 하나씩 실행한다. 두 프로세스가 같은 이름을 같은 순간에
+  휴지통에 넣으면 macOS가 권한 오류를 내거나 한 파일을 잃는다. 한 프로세스 안에서는 생기지 않는다.
 - PNG는 레티나 해상도라 크다. 열기 전에 `sips -Z 1200 파일.png`으로 줄인다.
 - 상태 파일은 `AppStorage.fileURL(_:)`, 설정은 `AppStorage.defaults`를 쓴다. 스냅샷 모드에서는 이 둘이 임시 위치를 가리킨다.
 - 스냅샷 모드에서는 저장된 레이아웃·설정을 읽지도 쓰지도 않게 한다(사용자 설정을 건드리지 않기 위해). 창 배치는 시나리오로만 정하고 `workspace.json`은 읽지도 쓰지도 않는다.

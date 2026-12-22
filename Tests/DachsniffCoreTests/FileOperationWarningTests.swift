@@ -64,6 +64,31 @@ import Testing
         #expect(sandbox.leftovers(in: "dest").isEmpty)
     }
 
+    /// 묻는 사이 같은 파일에 그대로 덮어쓴 내용도 지우지 않는다. 폴더면 안의 파일까지 본다.
+    @Test(arguments: ["a", "폴더/안/a"], [false, true])
+    func itemSavedInPlaceWhileAskingIsNotDeleted(path: String, moving: Bool) async throws {
+        let sandbox = try FileOperationSandbox()
+        let name = String(path.split(separator: "/")[0])
+        try sandbox.file("src/\(path)", "새 파일")
+        let old = try sandbox.file("dest/\(path)", "기존")
+        var options = FileOperationOptions(defaultConflictAction: .replace)
+        options.tuning.trashUnavailable = true
+        options.confirmation = { _, reply in
+            let before = FileItemIdentity(old)
+            do { try sandbox.file("dest/\(path)", "저장") } catch { Issue.record(error) }
+            #expect(FileItemIdentity(old) == before)
+            reply(true)
+        }
+        let operation: FileOperation = moving
+            ? .move([sandbox.url("src/\(name)")], to: sandbox.url("dest")) : .copy([sandbox.url("src/\(name)")], to: sandbox.url("dest"))
+        let result = await sandbox.run(operation, options: options)
+        #expect(result.failures.map(\.kind) == [.itemChanged])
+        #expect(result.record.effects.isEmpty)
+        #expect(sandbox.read("dest/\(path)") == "저장")
+        #expect(sandbox.read("src/\(path)") == "새 파일")
+        #expect(sandbox.leftovers(in: "dest").isEmpty)
+    }
+
     // MARK: - 휴지통이 없는 위치에서 지우기
 
     @Test func asksOnceBeforeDeletingWhereThereIsNoTrash() async throws {

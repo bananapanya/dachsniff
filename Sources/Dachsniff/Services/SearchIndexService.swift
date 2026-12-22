@@ -35,7 +35,10 @@ final class SearchIndexService {
     private let observers = ObserverList<Status>()
     private var engineObservation: Observation?
     private var replacingEngine = false
+    /// 빠른 검색이 색인을 켰는지. 한 번 켜면 앱이 끝날 때까지 둔다. 잠깐 쓰기(`beginTemporaryUse`)는 따로 센다.
     private(set) var isStarted = false
+    private var temporaryUses = 0
+    var isRunning: Bool { isStarted || temporaryUses > 0 }
     /// 엔진 교체 요청 번호. 교체가 겹치면 마지막 요청만 새 엔진을 만든다.
     private var generation = 0
     private let lifecycleQueue = DispatchQueue(label: "Dachsniff.SearchIndexService", qos: .utility)
@@ -46,8 +49,9 @@ final class SearchIndexService {
 
     /// 색인으로 센 폴더 크기. 처음 색인(또는 스냅샷 읽기)이 끝난 뒤에만 준다. 그 뒤 변경 재생(`catchingUp`)은
     /// 바쁜 디스크에서 몇 분 걸리지만 그동안의 색인도 거의 맞으므로 기다리지 않는다. 엔진이 바뀌면 새 색인의 표로 바꾼다.
+    /// 잠깐 쓰는 색인은 곧 사라지므로 주지 않는다.
     private(set) lazy var folderSizes = FolderSizeService { [weak self] in
-        guard let self else { return nil }
+        guard let self, self.isStarted else { return nil }
         switch self.status.state {
         case .ready, .catchingUp: return self.engine.index
         case .idle, .loading, .building, .stopped: return nil
@@ -56,12 +60,12 @@ final class SearchIndexService {
 
     /// - Parameters:
     ///   - roots: 색인할 폴더. nil이면 `/`(스냅샷 모드에서는 시작 폴더나 빈 임시 폴더).
-    ///   - snapshotURL: 인덱스 스냅샷 위치. 스냅샷 모드에서는 무시한다(쓰지 않는다).
+    ///   - snapshotURL: 인덱스 스냅샷 위치. nil이면 읽지도 쓰지도 않는다. 스냅샷 모드의 기본값은 nil이다.
     ///   - volumes: 연결된 볼륨 목록. nil이면 볼륨을 색인하지 않는다. 스냅샷 모드에서는 `VolumeMonitor`를 무시한다.
     init(
         settings: SearchSettingsStore = SearchSettingsStore(defaults: AppStorage.defaults),
         roots: [String]? = nil,
-        snapshotURL: URL? = AppStorage.fileURL("index.snapshot"),
+        snapshotURL: URL? = DebugSnapshot.isActive ? nil : AppStorage.fileURL("index.snapshot"),
         volumes: VolumeListSource? = nil,
         fullDiskAccess: FullDiskAccessControlling = FullDiskAccessService()
     ) {
@@ -69,13 +73,8 @@ final class SearchIndexService {
         self.settings = settings
         let realVolumes = DebugSnapshot.isActive && volumes is VolumeMonitor
         volumeSync = SearchVolumeSync(source: realVolumes ? nil : volumes, settings: settings)
-        if DebugSnapshot.isActive {
-            self.roots = roots ?? [Self.debugRoot()]
-            self.snapshotURL = nil
-        } else {
-            self.roots = roots ?? ["/"]
-            self.snapshotURL = snapshotURL
-        }
+        self.roots = roots ?? [DebugSnapshot.isActive ? Self.debugRoot() : "/"]
+        self.snapshotURL = snapshotURL
         self.fullDiskAccess = fullDiskAccess
         hadFullDiskAccess = DebugSnapshot.isActive || fullDiskAccess.isGranted
         let engine = QuickSearchEngine(configuration: Self.configuration(
@@ -92,23 +91,45 @@ final class SearchIndexService {
     /// 빠른 검색을 처음 열거나 사용자가 직접 재색인할 때만 시작한다. 일반 탐색은 감시·크기 타이머도 쓰지 않는다.
     func start() {
         guard !isStarted else { return }
+        let isEngineRunning = isRunning
         isStarted = true
         if !DebugSnapshot.isActive { volumeSync.startWatchingUnmounts() }
         folderSizes.start()
         refreshFullDiskAccess()
-        if !replacingEngine { startEngine() }
+        guard !replacingEngine else { return }
+        if isEngineRunning { volumeSync.attach(engine) } else { startEngine() }
+    }
+
+    /// 색인을 잠깐 쓴다(하루 한 번의 폴더 크기 기록, 용량 변화 창). 돌려준 것을 들고 있는 동안 색인이 켜져 있다.
+    ///
+    /// 색인은 메모리를 700MB쯤 쓰므로, 마지막 쓰기가 끝났는데 빠른 검색을 열지 않았으면 스냅샷을 저장하고 내린다.
+    /// 외장 볼륨과 탐색 화면의 폴더 크기에는 쓰지 않는다.
+    func beginTemporaryUse() -> Observation {
+        let isEngineRunning = isRunning
+        temporaryUses += 1
+        refreshFullDiskAccess()
+        if !isEngineRunning, !replacingEngine { startEngine() }
+        return Observation { [weak self] in self?.endTemporaryUse() }
+    }
+
+    private func endTemporaryUse() {
+        guard temporaryUses > 0 else { return }
+        temporaryUses -= 1
+        // 엔진을 바꾸는 중이면 새 엔진을 켜지 않는 것으로 끝난다.
+        if !isRunning, !replacingEngine { replaceEngine(deletingSnapshot: false, savingSnapshot: true) }
     }
 
     private func startEngine() {
-        volumeSync.attach(engine)
+        if isStarted { volumeSync.attach(engine) }
         beginIndexingActivity()
         engine.start()
     }
 
     /// 감시를 멈추고 스냅샷을 저장한다. 저장이 끝날 때까지 기다리므로 `applicationWillTerminate`에서 부른다.
     func stop() {
-        guard isStarted else { return }
+        guard isRunning else { return }
         isStarted = false
+        temporaryUses = 0
         volumeSync.stopWatchingUnmounts()
         folderSizes.stop()
         engine.stop(saveSnapshot: snapshotURL != nil)
@@ -124,7 +145,7 @@ final class SearchIndexService {
     /// 전체 디스크 접근 권한이 새로 생겼으면 빼 두었던 폴더까지 다시 색인한다. 앱이 활성화될 때 부른다.
     /// 권한이 사라진 쪽은 보지 않는다(시스템이 앱을 다시 켜게 하고, 그때 새로 정한다).
     func refreshFullDiskAccess() {
-        guard isStarted, !hadFullDiskAccess, fullDiskAccess.isGranted else { return }
+        guard isRunning, !hadFullDiskAccess, fullDiskAccess.isGranted else { return }
         hadFullDiskAccess = true
         replaceEngine(deletingSnapshot: true)
     }
@@ -165,16 +186,17 @@ final class SearchIndexService {
 
     // MARK: - 엔진
 
-    /// 옛 엔진을 백그라운드에서 멈춘 뒤(저장하지 않음) 새 설정으로 엔진을 만든다.
+    /// 옛 엔진을 백그라운드에서 멈춘 뒤 새 설정으로 엔진을 만들고, 색인을 쓰는 곳이 있으면 켠다.
     /// 옛 엔진이 완전히 멈춘 뒤에 스냅샷을 지우므로, 옛 엔진의 자동 저장이 새 엔진에 섞이지 않는다.
-    func replaceEngine(deletingSnapshot: Bool) {
+    func replaceEngine(deletingSnapshot: Bool, savingSnapshot: Bool = false) {
         replacingEngine = true
         generation += 1
         let requested = generation
         let old = engine
         let snapshotURL = self.snapshotURL
         lifecycleQueue.async { [weak self] in
-            old.stop(saveSnapshot: false)
+            // 저장은 수백 MB를 쓴다. 메인 스레드가 기다리지 않으므로 느린 디스크에서도 끝날 만큼 준다.
+            old.stop(saveSnapshot: savingSnapshot, timeout: savingSnapshot ? 60 : 3)
             if deletingSnapshot, let snapshotURL {
                 try? FileManager.default.removeItem(at: snapshotURL)
             }
@@ -186,7 +208,9 @@ final class SearchIndexService {
                 ))
                 self.bindStatus()
                 self.replacingEngine = false
-                if self.isStarted { self.startEngine() }
+                guard !self.isRunning else { return self.startEngine() }
+                // 이 블록들이 잡고 있던 옛 엔진까지 풀린 뒤에 한다.
+                self.lifecycleQueue.asyncAfter(deadline: .now() + 1) { FreedMemory.returnToSystem() }
             }
         }
     }

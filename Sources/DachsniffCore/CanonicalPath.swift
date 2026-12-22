@@ -45,6 +45,11 @@ enum CanonicalPath {
         return String(path[..<slash])
     }
 
+    /// `folder` 안의 `name`.
+    static func child(_ name: String, of folder: String) -> String {
+        folder.hasSuffix("/") ? folder + name : folder + "/" + name
+    }
+
     static func lastComponent(of path: String) -> String {
         guard let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")) else { return path }
         return String(path[path.utf8.index(after: slash)...])

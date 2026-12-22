@@ -1,0 +1,52 @@
+import AppKit
+import DachsniffCore
+
+/// 용량 변화 창(윈도우 > 용량 변화…). 앱에 하나만 둔다.
+final class FolderSizeChangesWindowController: NSWindowController, NSWindowDelegate {
+    let content = FolderSizeChangesViewController()
+    private let model: FolderSizeChangesModel
+
+    init(model: FolderSizeChangesModel) {
+        self.model = model
+        super.init(window: Self.makeWindow(content))
+        window?.delegate = self
+        content.onSelectDay = { [weak self] in self?.model.select($0) }
+        content.onSetRecording = { [weak self] in self?.model.setRecording($0) }
+        model.onChange = { [weak self] in self?.content.show($0) }
+        content.show(model.content)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    static func makeWindow(_ content: NSViewController) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 480),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
+        window.title = "용량 변화"
+        window.isReleasedWhenClosed = false
+        window.backgroundColor = Theme.surface
+        window.contentViewController = content
+        window.setContentSize(NSSize(width: 760, height: 480))
+        window.contentMinSize = NSSize(width: 620, height: 320)
+        return window
+    }
+
+    func show() {
+        if window?.isVisible != true { window?.center() }
+        showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
+        model.refresh()
+    }
+
+    /// 다른 창에서 파일을 지우고 돌아왔을 때 새로 센다.
+    func windowDidBecomeKey(_ notification: Notification) {
+        model.refresh()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        model.close()
+    }
+}

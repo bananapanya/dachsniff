@@ -16,6 +16,8 @@ final class FileOperationEngine {
     var failedSources: [URL] = []
     var retrySelection: RetrySelection
     var completedMoveSources: [URL] = []
+    /// 미리 골라 둔 대치. 그런 작업에서만 있다.
+    var chosenReplacements: ChosenReplacements?
     /// 볼륨마다의 파일 크기 한도. 한도가 없으면 값이 nil이다.
     var fileSizeLimits: [dev_t: Int64?] = [:]
 
@@ -49,7 +51,7 @@ final class FileOperationEngine {
         } else {
             context.flushProgress()
         }
-        return FileOperationResult(
+        var result = FileOperationResult(
             id: id,
             operation: operation,
             outcome: outcome,
@@ -62,12 +64,16 @@ final class FileOperationEngine {
             retry: retryPlan(for: operation),
             completedMoveSources: completedMoveSources
         )
+        result.affectedFolderKeys = Set(result.affectedFolders.map(FolderKey.of))
+        return result
     }
 
     private func perform(_ operation: FileOperation) throws {
         switch operation {
         case .copy(let urls, let folder):
             try performTransfer(urls, into: folder, mode: .copy)
+        case .copyEach(let copies):
+            try performPlannedCopies(copies)
         case .move(let urls, let folder):
             try performTransfer(urls, into: folder, mode: .move)
         case .duplicate(let urls):
@@ -164,16 +170,31 @@ final class FileOperationEngine {
         record(.trashed(original: url, trashURL: (resulting as URL?) ?? url))
     }
 
-    /// 대치 동의와 영구 삭제 동의를 분리한다. 응답을 기다리는 사이 다른 파일로 바뀌면 중단한다.
-    func displace(_ url: URL) throws {
-        guard let original = FileItemIdentity(url) else { throw FileOperationError(.notFound, url: url) }
+    /// 대치되는 항목을 휴지통으로 치운다. 휴지통이 없는 위치면 대치 동의와 별도로 영구 삭제해도 되는지 묻는다.
+    /// - Parameter expected: 대치하기로 할 때 본 항목. 그 뒤로 바뀌었으면(폴더면 안의 파일까지 본다) 치우지 않고 중단한다.
+    func displace(_ url: URL, expecting expected: ItemSignature? = nil) throws {
+        guard FileSystemPrimitives.exists(url) else { throw FileOperationError(.notFound, url: url) }
+        if let expected, try ItemSignature.now(at: url, checkpoint: context.checkpoint) != expected {
+            throw FileOperationError(.itemChanged, url: url)
+        }
         do {
             try trash(url)
         } catch let error as CocoaError where error.code == .featureUnsupported {
-            try context.confirm(.permanentDeletion(url))
-            guard FileItemIdentity(url) == original else { throw FileOperationError(.itemChanged, url: url) }
+            try confirmDeletionByReplacing(url)
             try fileManager.removeItem(at: url)
             record(.deletedPermanently(url))
+        }
+    }
+
+    /// 묻는 사이 저장한 파일까지 지우지 않게, 답을 받은 뒤 바뀐 것이 없는지 다시 본다.
+    private func confirmDeletionByReplacing(_ url: URL) throws {
+        let chosen = chosenReplacements.flatMap { $0.contains(url) ? $0 : nil }
+        if chosen?.isDeletionAllowed == true { return }
+        let asked = try TransferVersion.tree(url, checkpoint: context.checkpoint)
+        try context.confirm(chosen?.warning ?? .permanentDeletion(url))
+        if chosen != nil { chosenReplacements?.isDeletionAllowed = true }
+        guard try TransferVersion.tree(url, checkpoint: context.checkpoint) == asked else {
+            throw FileOperationError(.itemChanged, url: url)
         }
     }
 

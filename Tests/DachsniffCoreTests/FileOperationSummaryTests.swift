@@ -43,6 +43,7 @@ import Foundation
         let result = await sandbox.run(.move([file], to: dest))
 
         #expect(paths(result.affectedFolders) == paths([sandbox.url("src"), dest]))
+        #expect(result.affectedFolderKeys == Set(result.affectedFolders.map(FolderKey.of)))
     }
 
     // MARK: - 실패 요약

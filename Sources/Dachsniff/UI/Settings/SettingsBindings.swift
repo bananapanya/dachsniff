@@ -54,7 +54,7 @@ final class SearchSettingsBinding: SearchSettingsControlling {
     }
 
     var indexStatusText: String {
-        index.isStarted ? IndexStatusText.describe(index.status) : "빠른 검색을 열면 색인을 시작합니다."
+        index.isRunning ? IndexStatusText.describe(index.status) : "빠른 검색을 열면 색인을 시작합니다."
     }
     var indexedVolumesText: String? {
         IndexStatusText.indexedVolumes(index.status, name: index.volumeDisplayName(forPath:))

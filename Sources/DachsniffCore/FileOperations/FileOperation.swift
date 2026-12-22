@@ -4,6 +4,8 @@ import Foundation
 public enum FileOperation: Equatable {
     /// `destination` 폴더 안으로 복사. 원본이 이미 그 폴더에 있으면 Finder처럼 "복사본"을 만든다.
     case copy([URL], to: URL)
+    /// 항목마다 정해 둔 자리로 복사(폴더 비교). 한 번에 실행 취소한다.
+    case copyEach([PlannedCopy])
     /// `destination` 폴더 안으로 이동. 같은 볼륨이면 이름 바꾸기, 다른 볼륨이면 복사 후 원본 삭제.
     /// 원본이 이미 그 폴더에 있으면 아무것도 하지 않는다.
     case move([URL], to: URL)
@@ -30,7 +32,7 @@ public enum FileOperation: Equatable {
 
     var isTransfer: Bool {
         switch self {
-        case .copy, .move, .duplicate: return true
+        case .copy, .copyEach, .move, .duplicate: return true
         default: return false
         }
     }
@@ -42,7 +44,7 @@ public enum FileOperation: Equatable {
 
     public var kind: FileOperationKind {
         switch self {
-        case .copy: return .copy
+        case .copy, .copyEach: return .copy
         case .move: return .move
         case .duplicate: return .duplicate
         case .rename, .batchRename: return .rename
@@ -65,6 +67,7 @@ public enum FileOperation: Equatable {
         case .copy(let urls, _), .move(let urls, _), .duplicate(let urls), .makeAlias(let urls, _),
              .compress(let urls), .moveToTrash(let urls):
             return urls
+        case .copyEach(let copies): return copies.map(\.source)
         case .rename(let url, _), .extract(let url, _, _): return [url]
         case .batchRename(let changes): return changes.map(\.url)
         case .group(let urls, _, _): return urls

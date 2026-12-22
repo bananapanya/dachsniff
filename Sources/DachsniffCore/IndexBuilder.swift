@@ -43,7 +43,8 @@ public final class IndexBuilder {
         public let denied: Bool
     }
 
-    public static let deniedPathLimit = 100
+    /// 폴더 크기 기록이 이 목록으로 "그때는 읽지 못한 폴더"를 가리므로 넉넉히 둔다(실제 디스크에서 백여 개).
+    public static let deniedPathLimit = 1_000
     /// 멈춘 폴더 때문에 더 띄우는 작업자의 상한.
     static let maxDetachedWorkers = 64
 

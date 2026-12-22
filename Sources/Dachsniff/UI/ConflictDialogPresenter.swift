@@ -102,7 +102,7 @@ final class ConflictDialogPresenter {
             alert.alertStyle = .critical
             stop.title = "취소"
             alert.addButton(withTitle: "영구 삭제").hasDestructiveAction = true
-        case .permanentDeletion:
+        case .permanentDeletion, .permanentReplacement:
             alert.alertStyle = .critical
             alert.addButton(withTitle: "영구 삭제하고 대치").hasDestructiveAction = true
         case .insufficientSpace:

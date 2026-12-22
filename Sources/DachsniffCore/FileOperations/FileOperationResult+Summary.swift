@@ -5,12 +5,21 @@ import Foundation
 // 실시간 갱신(FSEvents, 5단계)이 생기기 전까지는 작업이 끝날 때 이 폴더들을 보여 주는 목록을 다시 읽는다.
 // 일부만 끝났거나 실패·취소된 작업도 시도한 폴더를 모두 담는다(어디까지 바뀌었는지 모르므로).
 
+/// 같은 폴더인지 견주는 키. 심볼릭 링크(`/tmp` → `/private/tmp`)와 끝의 "/"를 정리한 경로다. 디스크를 읽는다.
+public enum FolderKey {
+    public static func of(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+}
+
 extension FileOperation {
     /// 작업이 내용을 바꿀 수 있는 폴더. 원본의 상위 폴더와 대상 폴더.
     public var affectedFolders: [URL] {
         switch self {
         case .copy(let urls, let folder), .move(let urls, let folder):
             return parents(of: urls) + [folder]
+        case .copyEach(let copies):
+            return parents(of: copies.map(\.destination))
         case .duplicate(let urls), .compress(let urls), .moveToTrash(let urls):
             return parents(of: urls)
         case .makeAlias(let urls, let folder):

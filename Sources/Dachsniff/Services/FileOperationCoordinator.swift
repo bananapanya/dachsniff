@@ -99,10 +99,7 @@ final class FileOperationCoordinator {
         folderObservers.add(handler)
     }
 
-    /// 폴더 비교용 키. 심볼릭 링크(`/tmp` → `/private/tmp`)와 끝의 "/"를 정리한다.
-    static func folderKey(_ url: URL) -> String {
-        url.resolvingSymlinksInPath().standardizedFileURL.path
-    }
+    static func folderKey(_ url: URL) -> String { FolderKey.of(url) }
 
     // MARK: - 내부
 
@@ -120,9 +117,8 @@ final class FileOperationCoordinator {
     }
 
     private func operationDidFinish(_ result: FileOperationResult) {
-        let keys = Set(result.affectedFolders.map(Self.folderKey))
-        guard !keys.isEmpty else { return }
-        folderObservers.notify(keys)
+        guard !result.affectedFolderKeys.isEmpty else { return }
+        folderObservers.notify(result.affectedFolderKeys)
     }
 
     @discardableResult

@@ -14,6 +14,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     var onStateChange: (() -> Void)?
     /// 창이 닫힐 때.
     var onClose: ((BrowserWindowController) -> Void)?
+    /// 폴더 비교 창을 열 때. 정해지지 않은 쪽은 nil이다.
+    var onCompareFolders: ((BothSides<URL?>) -> Void)?
     /// 다른 창과 탭을 주고받는 곳(모든 창을 아는 `WorkspaceCoordinator`).
     weak var tabTransfer: TabTransferRouting?
     /// 마지막 탭을 다른 창으로 옮겨 곧 닫히는 창. 레이아웃에는 그 탭이 남아 있으므로 다시 그리지 않고,

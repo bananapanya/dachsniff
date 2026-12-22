@@ -6,7 +6,8 @@ import DachsniffCore
 /// 즐겨찾기 저장소, 볼륨 감시, 파일 작업 창구, 퀵서치 색인은 앱에 하나만 두고 모든 창이 같이 쓴다.
 /// 상태는 바뀔 때마다 잠시 모았다가 저장하고(갑자기 종료돼도 잃지 않게), 종료할 때 한 번 더 저장한다.
 /// 마지막으로 닫은 창(`lastClosedWindow`)도 함께 저장해, 창이 없을 때 다시 열거나 다음에 실행할 때 그 창을 되살린다.
-/// 다른 앱의 열기 요청과 꺼낸 볼륨 처리는 `+Requests.swift`, 창 사이 탭 옮기기와 새 창으로 떼어 내기는 `+TabTransfer.swift`에 있다.
+/// 다른 앱의 열기 요청과 꺼낸 볼륨 처리는 `+Requests.swift`, 창 사이 탭 옮기기와 새 창으로 떼어 내기는 `+TabTransfer.swift`,
+/// 폴더 비교 창은 `+FolderCompare.swift`에 있다.
 final class WorkspaceCoordinator {
     private let store: PaneLayoutStore?
     private let favorites: FavoritesStore
@@ -14,6 +15,8 @@ final class WorkspaceCoordinator {
     let fileOperations: FileOperationCoordinator
     private let saveDebouncer = Debouncer(delay: 1.0)
     private(set) var controllers: [BrowserWindowController] = []
+    /// 열려 있는 폴더 비교 창(`+FolderCompare.swift`).
+    var compareWindows: [FolderCompareWindowController] = []
     var updateBadge: UpdateBadge? {
         didSet { for controller in controllers { controller.paneArea.updateBadge = updateBadge } }
     }
@@ -145,6 +148,7 @@ final class WorkspaceCoordinator {
             transferredBrowsers: browsers
         )
         controller.tabTransfer = self
+        controller.onCompareFolders = { [weak self] in _ = self?.compareFolders($0) }
         controller.paneArea.updateBadge = updateBadge
         controller.onStateChange = { [weak self] in
             self?.scheduleSave()

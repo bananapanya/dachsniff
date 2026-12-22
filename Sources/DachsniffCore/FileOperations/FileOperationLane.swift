@@ -28,6 +28,8 @@ enum FileOperationLane: Hashable {
         switch operation {
         case .copy(_, let folder), .extract(_, let folder, _), .newFile(let folder, _, _):
             return folder
+        case .copyEach(let copies):
+            return copies.first?.destination.deletingLastPathComponent()
         case .duplicate(let urls), .compress(let urls):
             return urls.first?.deletingLastPathComponent()
         case .move(let urls, let folder):

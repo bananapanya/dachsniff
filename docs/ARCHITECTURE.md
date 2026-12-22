@@ -38,9 +38,13 @@
 | `FileCopier`, `FileSystemPrimitives`, `TransferVersion` | copyfile(3) 복사(생성일 유지, 소켓 건너뛰기), 볼륨 형식의 차이를 흡수하는 이름 바꾸기, 복사하는 동안 원본이 바뀌었는지 |
 | `AttributeFile` | ExFAT·FAT32에서 태그 같은 속성이 담기는 `._이름` 파일: 본 항목의 속성만 든 것은 따로 옮기지 않고, 그 볼륨이 담지 못하는 보통 파일은 빼고 복사한 뒤 원본을 남기고 알린다. macOS가 이름을 붙이거나 원본을 지우면서 사용자의 파일을 덮어쓰거나 지우게 되는 작업은 거절한다 |
 | `FileOperationQuitGuard` | 완료 콜백이 끝난 뒤 종료, 오류 발생 시 종료 예약 취소 |
+| `PlannedCopy`, `ItemSignature`, `FileOperationEngine+Planned` | 원본과 놓을 자리를 항목마다 정한 복사(`.copyEach`). 대치하기로 한 항목이 사용자가 본 상태 그대로일 때만 바꾼다. `ItemSignature`가 그 상태(안에 든 모든 파일의 크기와 수정일)다 |
+| `FolderCompare/` (`FolderComparer`, `FolderCompareRun`, `FolderContentChecker`, `FolderComparison`, `SeenItem`, `FolderCompareOrder`, `FolderCompareNames`, `FolderCompareText`) | 폴더 비교: 양쪽을 나란히 읽어 차이 찾기, 날짜만 다른 파일의 내용 확인, 거르기·정렬, 한쪽으로 복사할 계획, 이름 짝짓기 규칙, 창의 문구 |
 | `QuickSearchEngine` (`FileIndex`, `IndexBuilder`, `IndexUpdater`, `IndexSnapshot`, `IndexSearcher`, `FileEventStream`) | 빠른 검색 파일명 색인: 병렬 최초 색인, FSEvents 반영, 스냅샷 저장·재생, 멀티스레드 검색(`SearchQuery`) |
 | `BrowserStatusText` | 상태 줄 문구: 항목 수·선택과 크기(폴더 전체 또는 고른 항목의 합), 볼륨 이름과 남은 공간 |
 | `FolderSizeTable` | 색인으로 센 폴더 크기: 색인이 들고 있는 폴더별 디스크 사용량(할당 크기) 합(`IndexStore.subtreeAllocated`, 변경마다 상위 폴더에 차이만 더함)을 읽어 목록 항목에 채우기. 폴더를 열 때는 색인 잠금을 기다리지 않음 |
+| `FolderSizeHistory/` (`FolderSizeSample`, `FolderSizeHistoryStore`, `FolderSizeChangeReport`, `FolderSizeChangeTree`, `CalendarDay`, `FolderSizeHistoryText`) | 용량 변화: 색인에서 큰 폴더의 크기 모으기, 하루에 한 파일로 저장하고 오래된 것 솎아 내기, 두 기록의 차이를 겹치지 않는 줄로 나누기, 창의 문구 |
+| `FreedMemory` | 색인을 내린 뒤 할당기가 붙들고 있는 메모리를 시스템에 돌려주기 |
 | `SpotlightQueryString` | 검색어 → Spotlight 질의(이름, 내용 포함, 와일드카드, 따옴표) |
 | `PaneSearchRequest`, `SearchResultSet`, `PaneSearchStatusText` | 칸 안 검색: 어디에 물을지(색인 병합 여부, 태그로 찾기), 결과 합치기(경로 중복 제거·상한), 상태 줄 문구와 결과 위치 |
 | `FileInfo`, `FileInfoLoader`, `FileAttributeEditor`, `InfoText`, `PosixPermissions` | 정보 가져오기: 항목·여러 항목 요약 정보, 잠금·숨김·확장자·설명·권한 바꾸기, 표시 문구 |
@@ -55,7 +59,7 @@
 | `WorkspaceState.lastClosedWindow` | 마지막으로 닫은 창(창이 없을 때 다시 열기, 다음 실행 때 복원) |
 | `Theme/` (`ThemeID`, `AppearanceMode`, `ThemeMaterial`, `GlassAppearance`, `ThemePalette`, `ThemeRole`, `RGBAColor`, `ThemeSettingsStore`) | 여덟 가지 테마와 외관, 재질, 유리의 투명도와 색 농도, 역할별 라이트·다크 색, 대비 계산, 설정 저장(모르는 값은 기본) |
 | `Sources/Dachsniff/App` | 앱 시작, 메인 메뉴 |
-| `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 마지막으로 닫은 창 다시 열기, 빠른 검색·열기 요청·서버 연결의 폴더를 맨 앞 창에 열기, 해제된 볼륨을 보던 탭을 홈으로(`+Requests`), 창 사이 탭 옮기기·새 창으로 떼어 내기(`+TabTransfer`) |
+| `WorkspaceCoordinator` | 창 복원, 새 창, 상태 저장(변경 시 모아서, 종료 시), 마지막으로 닫은 창 다시 열기, 빠른 검색·열기 요청·서버 연결의 폴더를 맨 앞 창에 열기, 해제된 볼륨을 보던 탭을 홈으로(`+Requests`), 폴더 비교 창 열기와 비교한 항목을 탐색 창에서 보기(`+FolderCompare`), 창 사이 탭 옮기기·새 창으로 떼어 내기(`+TabTransfer`) |
 | `AppCommandRouter` | 앱 전체 명령: 열기 요청(폴더 열기·Finder에서 보기, 준비 전 요청은 모아 둠), 다시 열기(Dock·활성화·전역 단축키), 전역 단축키, 설정 창, 서버에 연결 |
 | `MainMenuBuilder` (`+FileGo`), `FileMenuController` | 메인 메뉴(끝은 도움말 메뉴, `NSApp.helpMenu`). 파일 메뉴의 다음으로 열기·공유·태그는 메뉴가 열릴 때 활성 칸의 선택으로 채운다 |
 | `Sources/Dachsniff/Services` | 설정, 외부 앱 실행, Quick Look, 볼륨 감시(`VolumeMonitor`), 빠른 검색 색인, Spotlight |
@@ -63,8 +67,10 @@
 | `PasteboardService` | 파일 오려두기·복사하기·붙여넣기. Finder와 같은 클립보드 형식, 잘라낸 항목 표시 |
 | `FolderViewSettings` | 앱에 하나인 폴더별 보기 기억(`ViewModeStore`). 바뀌면 같은 폴더를 보는 탭에 알림, 잇따르는 변경은 모아서 저장 |
 | `FolderWatchController` | 탐색 화면 하나가 보는 폴더들(컬럼 보기면 모든 컬럼)의 `DirectoryWatcher` |
+| `FolderCompareSession` | 폴더 비교 창 하나의 비교: 백그라운드에서 비교하고 이어서 내용을 확인한다. 다시 시작하면 앞 비교의 늦은 결과는 버린다 |
 | `ThumbnailCache` | Quick Look 썸네일 생성과 메모리 캐시. 아이콘·갤러리·미리보기 컬럼·미리보기 패널이 같이 쓴다 |
-| `SearchIndexService` (`+Volumes`, `+Exclusions`) | 빠른 검색을 처음 열거나 색인 다시 만들기를 선택할 때 색인을 시작한다. 종료 시 저장, 상태 관찰, 제외 폴더 관리도 담당한다. |
+| `SearchIndexService` (`+Volumes`, `+Exclusions`) | 빠른 검색을 처음 열거나 색인 다시 만들기를 선택할 때 색인을 시작한다. 종료 시 저장, 상태 관찰, 제외 폴더 관리도 담당한다. `beginTemporaryUse`는 돌려준 것을 들고 있는 동안만 색인을 켠다 |
+| `FolderSizeHistoryService`, `FolderSizeReader` | 용량 변화: 사용자가 켰으면 하루에 한 번 색인을 잠깐 켜서 폴더 크기를 기록하고, 고른 날의 기록과 지금을 비교한다 |
 | `FolderSizeService` | 앱에 하나인 폴더 크기 표(`SearchIndexService.folderSizes`): 색인이 바뀌면 몇 초 안에 탐색 화면에 알림(다시 세지 않음) |
 | `SpotlightSearch` | `NSMetadataQuery`로 이름·내용·태그 검색(폴더 아래 또는 이 Mac), 찾는 대로 묶음 전달 |
 | `TagCenter`, `InfoWindowPresenter`, `PendingMetadataWrites` | 태그 읽기·쓰기 창구(바뀌면 알림), 정보 창·요약 창 띄우기(속성이 바뀌면 알림), 종료 전에 끝나기를 기다릴 속성 쓰기 |
@@ -74,7 +80,7 @@
 | `OpenRequestHandler`, `HotKeyController` (`GlobalHotKey`), `LaunchAtLoginService`, `DefaultFileViewerService`, `FullDiskAccessService` | 열기 요청 받기, 전역 단축키 등록, 로그인 시 실행, 기본 파일 뷰어, 전체 디스크 접근 권한 확인·설정 화면 열기 |
 | `UpdateService` (`UpdateSchedule`, `UpdateClient`, `UpdateInstaller`, `UpdateSignature`, `UpdatePanel`) | 자동 업데이트와 직접 확인, 재시도 일정, 내려받기와 서명 검증, 진행 상황 표시, 종료 시 앱 번들 교체 |
 | `Sources/Dachsniff/UI` | 창, 사이드바, 칸, 탭, 탐색 화면, 보기 방식 화면, 경로 바, 검색 막대, 빠른 검색 창 |
-| `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적, 탐색 화면 만들기·연결(`+Browsers`), 탭 끌어 놓기와 창 사이 주고받기(`+TabTransfer`), 탭 문맥 메뉴(`+TabMenu`) |
+| `BrowserWindowController` | 창 하나의 `PaneLayout`을 갖고 바꾸는 곳. 탭·분할 메뉴 명령, 활성 칸 추적, 탐색 화면 만들기·연결(`+Browsers`), 탭 끌어 놓기와 창 사이 주고받기(`+TabTransfer`), 탭 문맥 메뉴(`+TabMenu`), 비교할 두 폴더 정하기(`+FolderCompare`) |
 | `MenuCommandScope` | 시트나 패널 앞에서 누른 단축키를 뒤의 탐색 창이 받아도 되는지 |
 | `WindowSplitViewController` | 사이드바(접기·너비 조절)와 칸 영역의 분할 |
 | `SidebarViewController` | 사이드바(즐겨찾기·위치) 표시와 선택 |
@@ -102,6 +108,8 @@
 | `FileDragSupport` | 목록·탭·사이드바가 같이 쓰는 파일 끌어 놓기 판정과 커서 표시 |
 | `FileOperationErrorPresenter` | 오류별 경로·사유 전체 표시와 실패 항목 재시도 |
 | `QuickSearchWindowController` (`QuickSearchViewController`, `QuickSearchResultsView`, `QuickSearchFilterBar`, `QuickSearchStatusBar`) | 빠른 검색 창: 입력할 때마다 색인 검색, 종류·정렬, 색인 상태와 권한 안내, 열기·탐색 창에서 보기 |
+| `FolderCompare/` (`FolderCompareWindowController`, `FolderCompareViewController`, `FolderCompareResultsView`, `FolderCompareRootView`) | 폴더 비교 창: 두 폴더 고르기, 차이 목록과 거르기, 한쪽으로 복사(대치하기 전에 묻기), 훑어보기·탐색 창에서 보기 |
+| `FolderSizeChanges/` (`FolderSizeChangesPresenter`, `FolderSizeChangesModel`, `FolderSizeChangesViewController`, `FolderSizeChangesTable`, `FolderSizeChangesWindowController`) | 용량 변화 창: 기록 켜고 끄기, 비교할 날 고르기, 변한 폴더 목록, 탐색 창에서 열기. 창이 열려 있고 비교할 기록이 있는 동안만 색인을 켜 둔다 |
 | `SearchBarView` (`LiveSearchField`), `PaneSearchController`, `BrowserViewController+Search` | 칸 안 검색(⌘F): 막대(조합 중인 한글까지 바로 찾는 입력란), Spotlight와 색인 결과 합치기, 결과 모드의 목록·상태 줄·명령, 사이드바 태그로 찾기 |
 | `FileContextMenu` | 항목 문맥 메뉴(모든 보기 방식): 열릴 때마다 대상에 맞춰 다음으로 열기·공유·태그·iCloud·꺼내기를 채운다 |
 | `BrowserViewController+SystemCommands` | 정보 가져오기, iCloud 내려받기·비우기, 꺼내기, 공유 단추, 이동 메뉴 목적지, 서비스 메뉴에 선택 내주기 |
@@ -151,3 +159,39 @@ Everything처럼 파일명을 즉시 검색한다. APFS에는 NTFS의 MFT·USN �
   `FileItemInteractions`에 모아 네 화면이 같이 쓴다(놓기 규칙은 모두 `FileDropPlanner`).
 - 보기 방식을 바꾸면 새 화면을 만들고 옛 화면은 버린다(한 칸에 화면 하나). 같은 폴더의 항목은 옮겨 담고, 컬럼 보기에서 나올 때는 다시 읽는다.
 - 실시간 갱신의 판단(무엇이 바뀌었나, 행 단위로 맞출 수 있나)은 Core에 있고 화면은 그 결과대로 바뀐 곳만 그린다.
+
+### 폴더 비교
+
+백업 디스크나 NAS에 빠진 파일을 찾아 보내는 기능이다. 동기화가 아니다. 틀렸을 때 잃는 것이 없는 쪽으로 정했다.
+
+- 어느 쪽에서도 지우지 않는다. 한쪽에만 있는 항목은 "없는 쪽으로 복사"만 할 수 있다.
+- 크기와 수정일이 같으면 같은 파일로 본다. 내용을 모두 읽으면 외장 디스크에서 몇 시간이 걸린다. 크기가 같고 수정일만 다른 파일은
+  NAS로 복사하면서 날짜가 바뀐 경우가 많아, 비교가 끝난 뒤 내용을 읽어 같으면 목록에서 뺀다.
+- 읽지 못한 폴더는 "없음"으로 보지 않는다. 비교하는 동안 디스크가 빠지면 결과를 버리고 실패로 알린다.
+- 아무것도 고르지 않고 복사하면 받는 쪽에 없거나 분명히 더 오래된 항목만 보낸다. 받는 쪽이 최신이거나 어느 쪽이 최신인지 모르면 직접
+  골라야 한다. 한쪽은 파일이고 한쪽은 폴더인 항목은 복사하지 않는다. `.DS_Store`처럼 비교하지 않는 파일은 어느 쪽이 최신인지
+  정할 때도 세지 않는다.
+- 대치는 `PlannedCopy.replacing`에 적은 상태가 지금도 같을 때만 한다. 패키지는 안에 든 모든 파일을 보고, 비교하지 않는 파일도
+  넣는다. 치우기 직전에 한 번 더 확인하고, 영구 삭제할지 묻는 동안 바뀌었으면 지우지 않는다. 비교한 뒤에 고친 내용을 잃지 않기 위해서다.
+- 복사를 마치면 통째로 새로 만든 줄만 목록에서 뺀다. 그사이 생긴 폴더와 합쳤거나 이름을 바꿔 둘 다 남긴 줄은 그대로 두고 다시
+  비교하라고 알린다. 비교하는 동안 앱의 다른 작업이 두 폴더 안을 바꿨을 때도 같다.
+- 고른 줄이 저절로 모두 사라지면 복사 단추의 뜻이 "고른 것"에서 "빠진 것 전부"로 바뀐다. 두 번 클릭의 두 번째가 그것을 누르지
+  않게 두 번 클릭 간격만큼 단추를 무시한다.
+- 볼륨마다 다른 것은 비교에서 흡수한다: 한글 이름의 NFC·NFD, 대소문자, FAT32의 2초 단위 날짜, 확장 속성을 두는 `._이름` 파일.
+  ExFAT·HFS+·APFS는 날짜를 초까지 지키는 것을 실제 볼륨에서 확인했다. 그래서 FAT가 아니면 1초만 달라도 내용을 읽는다.
+- iCloud에서 내려받지 않은 파일은 읽지 않고 "날짜만 다름"으로 둔다. macOS 13의 자리 표시 파일(`.이름.icloud`)은 따로 알아보지
+  않는다(일반 복사도 같다).
+
+### 용량 변화
+
+"지난주보다 어디가 커졌나"에 답하는 기능이다. 폴더 크기는 색인이 이미 알고 있으므로 하루에 한 번 적어 두기만 하면 된다.
+
+- 처음에는 꺼져 있다. 폴더 이름과 크기를 날마다 남기는 일이라 사용자가 정한다.
+- 색인은 메모리를 700MB쯤 쓴다. 기록과 창은 색인을 잠깐 빌리고(`SearchIndexService.beginTemporaryUse`), 마지막으로 놓으면 스냅샷을
+  저장하고 내린다. 그사이 빠른 검색을 열면 내리지 않고 이어 쓴다.
+- 색인을 내려도 macOS의 할당기가 큰 블록을 붙들고 있어 메모리 사용량이 줄지 않는다. `FreedMemory`가 그 블록을 밀어낸다.
+- 1MB보다 작거나 8단계보다 깊은 폴더는 적지 않는다. 그 몫은 상위 폴더의 크기에 들어 있다. 770만 항목이 있는 디스크에서 하루 기록이 270KB다.
+- 폴더 하나가 커지면 상위 폴더도 모두 커진다. 한 변화가 여러 번 보이지 않게 겹치지 않는 줄로 나눈다. 모든 줄과 "목록에 없는 작은 변화"를
+  더하면 전체 변화와 같다.
+- 읽지 못한 폴더의 변화는 모르는 것으로 보고 상위 폴더에서도 뺀다. 권한이 생긴 날 갑자기 커진 것처럼 보이지 않게 하기 위해서다.
+- 센 범위(색인 루트와 제외 규칙)가 다른 기록끼리는 비교하지 않는다. 외장 볼륨은 연결한 날에만 보이므로 적지 않는다.

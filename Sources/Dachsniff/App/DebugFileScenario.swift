@@ -28,8 +28,6 @@ final class DebugFileScenario {
     private var steps: [(title: String, action: () -> Void)] = []
     private let done: () -> Void
     private var completionObservation: Observation?
-    /// 이 시나리오의 작업이 휴지통으로 보낸 항목(종료할 때 남아 있으면 지운다).
-    private static var trashedURLs: [URL] = []
 
     private init(controller: BrowserWindowController, done: @escaping () -> Void) {
         self.controller = controller
@@ -46,7 +44,7 @@ final class DebugFileScenario {
         completionObservation = operations.queue.observeCompletions { [weak self] result in
             self?.record(result)
         }
-        DebugSnapshot.atExit { Self.removeLeftoverTrash(Self.trashedURLs) }
+        DebugSnapshot.atExit(DebugTrashCleanup.removeLeftovers)
         DebugSnapshot.log("임시 폴더: \(Self.root.path)")
         switch scenario {
         case .filesRename: steps = renameSteps()
@@ -90,9 +88,7 @@ final class DebugFileScenario {
     private func record(_ result: FileOperationResult) {
         let names = result.resultURLs.map(\.lastPathComponent).joined(separator: ", ")
         DebugSnapshot.log("  작업 끝: \(result.operation.progressTitle) → \(result.outcome), 결과 [\(names)], 실패 \(result.failures.count)개")
-        for case let .trashed(_, trashURL) in result.record.effects {
-            Self.trashedURLs.append(trashURL)
-        }
+        DebugTrashCleanup.note(result)
     }
 
     // MARK: - 화면 조회
@@ -181,14 +177,6 @@ final class DebugFileScenario {
             try? Data("\(path) 내용\n".utf8).write(to: url)
         }
         try? fileManager.createDirectory(at: root.appendingPathComponent("대상", isDirectory: true), withIntermediateDirectories: true)
-    }
-
-    /// 이 시나리오가 휴지통으로 보냈는데 아직 휴지통에 남은 항목만 지운다.
-    private static func removeLeftoverTrash(_ urls: [URL]) {
-        for url in urls where url.path.contains("/.Trash/") && FileManager.default.fileExists(atPath: url.path) {
-            try? FileManager.default.removeItem(at: url)
-            DebugSnapshot.log("휴지통 정리: \(url.lastPathComponent)")
-        }
     }
 }
 

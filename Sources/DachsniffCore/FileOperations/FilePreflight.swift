@@ -65,6 +65,8 @@ enum FilePreflight {
         case .copy(let urls, let folder), .move(let urls, let folder):
             let target = folder.resolvingSymlinksInPath()
             for url in urls { try include(url, in: target, moving: operation.kind == .move) }
+        case .copyEach(let copies):
+            for copy in copies { try include(copy.source, in: copy.destination.deletingLastPathComponent()) }
         case .duplicate(let urls):
             for url in urls { try include(url, in: url.deletingLastPathComponent()) }
         case .compress(let urls):

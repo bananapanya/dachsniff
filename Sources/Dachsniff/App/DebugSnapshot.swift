@@ -30,23 +30,32 @@ enum DebugSnapshot {
     }
 
     /// 지정한 외관. 앱 전체에 적용한다.
-    static var appearanceMode: AppearanceMode {
+    private static var appearanceMode: AppearanceMode {
         environment["DACHSNIFF_SNAPSHOT_APPEARANCE"].flatMap(AppearanceMode.init(rawValue:)) ?? .system
     }
 
     /// 지정한 테마. 모르는 이름이면 nil(기본 테마).
-    static var theme: ThemeID? {
+    private static var theme: ThemeID? {
         environment["DACHSNIFF_SNAPSHOT_THEME"].flatMap(ThemeID.init(rawValue:))
     }
 
-    static var material: ThemeMaterial? {
+    private static var material: ThemeMaterial? {
         environment["DACHSNIFF_SNAPSHOT_MATERIAL"].flatMap(ThemeMaterial.init(rawValue:))
     }
 
-    static var glass: GlassAppearance {
+    private static var glass: GlassAppearance {
         GlassAppearance(
             transparency: environment["DACHSNIFF_SNAPSHOT_TRANSPARENCY"].flatMap(Int.init) ?? GlassAppearance.standard.transparency,
             tint: environment["DACHSNIFF_SNAPSHOT_TINT"].flatMap(Int.init) ?? GlassAppearance.standard.tint)
+    }
+
+    /// 지정한 외관과 테마를 이 프로세스에만 적용한다.
+    static func applyAppearance() {
+        let manager = ThemeManager.shared
+        manager.appearanceMode = appearanceMode
+        if let theme { manager.themeID = theme }
+        if let material { manager.material = material }
+        manager.glass = glass
     }
 
     /// 보통은 중간 프레임이 찍히지 않게 한다. 연속 조작을 확인할 때만 실제 전환을 켠다.
@@ -82,10 +91,14 @@ enum DebugSnapshot {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard let window = controller.window else { exit(1) }
             FileHandle.standardError.write(Data(describe(controller).utf8))
-            let written = write(window, to: url)
-            exitHandlers.reversed().forEach { $0() }
-            exit(written ? 0 : 1)
+            quit(write(window, to: url) ? 0 : 1)
         }
+    }
+
+    /// `atExit`로 등록한 정리를 하고 끝낸다.
+    static func quit(_ code: Int32) -> Never {
+        exitHandlers.reversed().forEach { $0() }
+        exit(code)
     }
 
     private static func describe(_ controller: BrowserWindowController) -> String {

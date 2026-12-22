@@ -21,6 +21,8 @@ struct DirectoryListing {
 
     var bytes: [UInt8] = []
     var items: [Item] = []
+    /// 있지만 속성을 읽지 못해 `items`에 넣지 않은 항목이 있는지.
+    var lacksEntries = false
 
     init() {}
 

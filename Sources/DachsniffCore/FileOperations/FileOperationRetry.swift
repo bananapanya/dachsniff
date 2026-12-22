@@ -36,6 +36,9 @@ extension FileOperationEngine {
             switch operation {
             case .copy(_, let folder): retry = .copy(failedSources, to: folder)
             case .move(_, let folder): retry = .move(failedSources, to: folder)
+            case .copyEach(let copies):
+                let paths = Set(failedSources.map(\.path))
+                retry = .copyEach(copies.filter { paths.contains($0.source.path) })
             case .batchRename(let changes):
                 let paths = Set(failedSources.map(\.path))
                 retry = .batchRename(changes.filter { paths.contains($0.url.path) })

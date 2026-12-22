@@ -77,6 +77,10 @@ final class FileContextMenu: NSObject, NSMenuDelegate {
             menu.addItem(withTitle: "다른 패널에 복사", action: #selector(BrowserWindowController.copyToOtherPane(_:)), keyEquivalent: "").target = owner
             menu.addItem(withTitle: "다른 패널로 이동", action: #selector(BrowserWindowController.moveToOtherPane(_:)), keyEquivalent: "").target = owner
         }
+        if let owner = window?.windowController as? BrowserWindowController, owner.activeBrowser === browser,
+           owner.selectedFolders.count == 2 {
+            menu.addItem(withTitle: "두 폴더 비교", action: #selector(BrowserWindowController.compareFolders(_:)), keyEquivalent: "").target = owner
+        }
         menu.addItem(.separator())
         menu.addItem(Self.disabledUnless(plan.enablesItemCommands, ShareMenu.submenuItem(for: targets)))
         cloudSeparator.isHidden = !plan.showsCloudSection && plan.ejectTitle == nil

@@ -82,4 +82,7 @@ public struct FileOperationResult: Equatable {
     let unreverted: FileOperationRecord?
     public internal(set) var retry: FileOperationRetry? = nil
     public internal(set) var completedMoveSources: [URL] = []
+    /// `affectedFolders`의 `FolderKey`. 디스크를 읽어야 알 수 있어, 폴더가 수천 개인 복사가 끝날 때 화면이 멈추지 않게
+    /// 작업 스레드에서 미리 구해 둔다. 시작하지 않고 취소한 작업이면 비어 있다.
+    public internal(set) var affectedFolderKeys: Set<String> = []
 }
