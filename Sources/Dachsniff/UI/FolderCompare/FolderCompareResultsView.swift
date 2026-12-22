@@ -221,6 +221,7 @@ extension FolderCompareResultsView: NSTableViewDataSource, NSTableViewDelegate {
             ?? FileCellFactory.makeCell(identifier: identifier, hasIcon: false, alignment: Self.isSize(column) ? .right : .left)
         if column == .status {
             cell.textField?.stringValue = copying[row.id].map(FolderCompareText.copying) ?? FolderCompareText.status(of: row)
+            cell.textField?.toolTip = FolderCompareText.statusHelp(of: row)
             cell.textField?.lineBreakMode = .byTruncatingTail
         } else {
             cell.textField?.stringValue = item.map { BrowserStatusText.bytes($0.size) } ?? ""

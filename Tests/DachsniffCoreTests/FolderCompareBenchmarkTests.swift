@@ -12,12 +12,19 @@ import Testing
 
     @Test(.enabled(if: folders?.count == 2)) func comparesLargeFolders() throws {
         let folders = try #require(Self.folders)
-        let start = Date()
-        let result = try #require(try FolderComparer(
-            left: URL(fileURLWithPath: folders[0]), right: URL(fileURLWithPath: folders[1])
-        ).run())
-        print(String(
-            format: "[compare] 항목 %d개, 다른 항목 %d개, 읽지 못한 폴더 %d개, %.2f초",
-            result.examinedCount, result.rows.count, result.unreadCount, Date().timeIntervalSince(start)))
+        for checksContents in [false, true] {
+            let start = Date()
+            var result = try #require(try FolderComparer(
+                left: URL(fileURLWithPath: folders[0]), right: URL(fileURLWithPath: folders[1]), checksContents: checksContents
+            ).run())
+            let listed = Date()
+            if checksContents { result.checkContents() }
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            print(String(
+                format: "[compare%@] 항목 %d개, 다른 항목 %d개, 읽지 못한 폴더 %d개, 목록 %.2f초, 내용 %.2f초, 최대 메모리 %dMB",
+                checksContents ? ", 내용까지" : "", result.examinedCount, result.rows.count, result.unreadCount,
+                listed.timeIntervalSince(start), Date().timeIntervalSince(listed), usage.ru_maxrss >> 20))
+        }
     }
 }

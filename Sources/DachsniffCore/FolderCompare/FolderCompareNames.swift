@@ -12,6 +12,12 @@ enum FolderCompareNames {
         "#recycle", "#snapshot", "@Recycle", "@Recently-Snapshot",
     ]
 
+    /// 상대 경로의 어느 부분이라도 macOS나 NAS가 스스로 만들고 고치는 항목인지. 속성을 담는 `._이름`도 넣는다.
+    static func isSystemItem(_ path: String) -> Bool {
+        let names = path.split(separator: "/").map(String.init)
+        return names.contains { ignored.contains($0) || $0.hasPrefix("._") } || names.first.map(ignoredAtVolumeRoot.contains) == true
+    }
+
     /// 비교할 항목인지. 이름마다 순서대로 돌려준다.
     /// - Parameter hidesAttributeFiles: 한쪽이라도 확장 속성을 `._이름` 파일에 두는 볼륨인지. 그러면 본 항목이 옆에 있는
     ///   `._이름`은 본 항목을 따라다니는 것이라 따로 비교하지 않는다.

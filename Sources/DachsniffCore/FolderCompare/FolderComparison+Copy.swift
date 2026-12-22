@@ -30,6 +30,8 @@ public struct FolderCopyPlan: Equatable {
     /// 놓을 쪽.
     public let side: FolderCompareSide
     public let rowIDs: [Int]
+    /// 놓을 자리(`side` 쪽 폴더에서의 상대 경로).
+    public let paths: [String]
     public let copies: [PlannedCopy]
     /// 지금 있는 항목을 대치하는 수.
     public let replacementCount: Int
@@ -67,7 +69,7 @@ extension FolderComparison {
     public func copyPlan(to side: FolderCompareSide, rows: [FolderCompareRow]) -> FolderCopyPlan {
         let chosen = rows.filter { $0.canCopy(to: side) }
         return FolderCopyPlan(
-            side: side, rowIDs: chosen.map(\.id),
+            side: side, rowIDs: chosen.map(\.id), paths: chosen.map { $0.paths[side] },
             copies: chosen.map { row in
                 PlannedCopy(
                     source: url(of: row, on: side.other), destination: url(of: row, on: side), replacing: row.items[side]?.signature)

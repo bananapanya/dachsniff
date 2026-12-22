@@ -127,6 +127,52 @@ extension BrowsingUITests {
         #expect(controller.statusLabel.stringValue == "폴더 내용이 바뀌었습니다. 다시 비교하세요.")
     }
 
+    @Test func saysWhenAnotherAppChangesAComparedFolder() async throws {
+        let left = try folder(["sub/a": "1", "b": "2"]), right = try folder(["sub/": ""])
+        defer { [left, right].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let (controller, window) = comparing(left, right)
+        defer { window.close() }
+        await finishComparing(controller)
+        func write(_ url: URL) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", "printf 9 > \"$1\"", "sh", url.path]
+            try process.run()
+            process.waitUntilExit()
+        }
+        // 이 창에서 복사한 파일에는 다른 앱(동기화, 색인)이 손대도 알리지 않는다.
+        controller.copyToRight(nil)
+        await wait { controller.copying.isEmpty }
+        try write(right.appendingPathComponent("sub/a"))
+        await pause(2)
+        #expect(!controller.isOutdated)
+        try write(right.appendingPathComponent("sub/new"))
+        await wait(10) { controller.isOutdated }
+        #expect(controller.statusLabel.stringValue == "폴더 내용이 바뀌었습니다. 다시 비교하세요.")
+    }
+
+    @Test func comparesContentsWhenAsked() async throws {
+        let left = try folder(["a": "12345", "b": "12345"]), right = try folder(["a": "12X45", "b": "12345"])
+        defer { [left, right].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let (controller, window) = comparing(left, right)
+        defer { window.close() }
+        await finishComparing(controller)
+        #expect(controller.emptyLabel.stringValue == "다른 항목이 없습니다.")
+        // 기준을 바꾸면 바로 다시 비교한다.
+        controller.contentsCheckbox.performClick(nil)
+        #expect(controller.session.isRunning)
+        await wait { !controller.session.isRunning }
+        #expect(controller.results.rows.map(FolderCompareText.status) == ["내용이 다름"])
+        #expect(names(controller) == ["a"])
+        #expect(controller.emptyLabel.stringValue == "")
+        #expect(controller.filterControl.label(forSegment: FolderCompareFilter.different.rawValue) == "다름 1")
+        #expect(controller.statusLabel.stringValue == "양쪽에서 항목 4개를 내용까지 비교했습니다.")
+        #expect(controller.copyButtons.map(\.isEnabled) == BothSides(left: false, right: false))
+        controller.contentsCheckbox.performClick(nil)
+        await wait { !controller.session.isRunning }
+        #expect(controller.results.rows.isEmpty)
+    }
+
     @Test func aFolderMergedWithGapsStaysInTheList() async throws {
         let left = try folder(["new/a": "1", "new/b": "2"]), right = try folder([:])
         defer { [left, right].forEach { try? FileManager.default.removeItem(at: $0) } }

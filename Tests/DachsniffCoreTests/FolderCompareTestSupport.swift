@@ -55,8 +55,8 @@ final class FolderCompareSandbox {
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }
 
-    func compare(_ tuning: FolderComparer.Tuning = .init()) throws -> FolderComparison {
-        let comparer = FolderComparer(left: left, right: right)
+    func compare(_ tuning: FolderComparer.Tuning = .init(), checksContents: Bool = false) throws -> FolderComparison {
+        let comparer = FolderComparer(left: left, right: right, checksContents: checksContents)
         comparer.tuning = tuning
         return try #require(try comparer.run())
     }

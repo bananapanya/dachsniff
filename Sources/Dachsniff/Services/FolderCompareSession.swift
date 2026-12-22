@@ -25,24 +25,35 @@ final class FolderCompareSession {
 
     /// 상태나 결과가 바뀌었을 때. 인자는 줄이 바뀌었는지.
     var onChange: ((_ rowsChanged: Bool) -> Void)?
+    /// 비교를 시작한 뒤 다른 앱이 폴더 안을 바꿨을 때. 경로는 그쪽 폴더에서의 상대 경로다.
+    var onOutsideChange: ((FolderCompareSide, [String]) -> Void)?
 
     private var cancellation = SearchCancellation()
     /// 확인했지만 아직 `comparison`에 넣지 않은 결과.
     private var matches: [Int: FolderContentMatch] = [:]
     private var nextApply: TimeInterval = 0
+    private var watcher: FolderCompareWatcher?
+    /// 파일을 모두 읽는 동안 Mac이 잠들지 않게 한다.
+    private var readingActivity: NSObjectProtocol?
 
     var isRunning: Bool {
         if case .comparing = state { return true }
         return checking != nil
     }
 
-    deinit { cancellation.cancel() }
+    deinit {
+        cancellation.cancel()
+        endReadingActivity()
+    }
 
     // MARK: - 시작과 중단
 
-    func start(left: URL, right: URL) {
+    /// - Parameter checksContents: 크기와 수정일이 같은 파일도 내용을 비교할지.
+    func start(left: URL, right: URL, checksContents: Bool = false) {
         let token = replaceToken()
         generation += 1
+        watcher = nil
+        let generation = self.generation
         comparison = nil
         folderKeys = nil
         state = .comparing(.init())
@@ -50,9 +61,17 @@ final class FolderCompareSession {
         // 응답 없는 볼륨에서는 오래 멈출 수 있어 공용 스레드를 쓰지 않는다.
         run("Dachsniff.FolderCompare") { [weak self] in
             let keys = BothSides(left: left, right: right).map(FolderKey.of)
-            self?.publish(token) { $0.folderKeys = keys }
+            // 읽기 전에 지켜보기 시작해야 이미 읽은 폴더가 바뀐 것을 놓치지 않는다.
+            let watcher = FolderCompareWatcher(left: left, right: right, queue: .main) { side, paths in
+                guard let self, self.generation == generation else { return }
+                self.onOutsideChange?(side, paths)
+            }
+            self?.publish(token) {
+                $0.folderKeys = keys
+                $0.watcher = watcher
+            }
             let result = Result {
-                try FolderComparer(left: left, right: right, cancellation: token).run { progress in
+                try FolderComparer(left: left, right: right, checksContents: checksContents, cancellation: token).run { progress in
                     self?.publish(token) { $0.show(.comparing(progress)) }
                 }
             }
@@ -64,10 +83,16 @@ final class FolderCompareSession {
     func stop() {
         guard isRunning else { return }
         _ = replaceToken()
-        if case .comparing = state { state = .stopped }
+        if case .comparing = state {
+            state = .stopped
+            watcher = nil
+        }
         applyMatches()
         onChange?(false)
     }
+
+    /// 결과가 맞지 않는다는 것을 이미 알면 더 지켜볼 것이 없다.
+    func stopWatching() { watcher = nil }
 
     /// 복사해서 같아진 줄을 뺀다.
     func removeRows(_ ids: Set<Int>) {
@@ -83,7 +108,13 @@ final class FolderCompareSession {
         cancellation.cancel()
         cancellation = SearchCancellation()
         checking = nil
+        endReadingActivity()
         return cancellation
+    }
+
+    private func endReadingActivity() {
+        if let readingActivity { ProcessInfo.processInfo.endActivity(readingActivity) }
+        readingActivity = nil
     }
 
     private func run(_ name: String, _ body: @escaping () -> Void) {
@@ -124,6 +155,9 @@ final class FolderCompareSession {
         checking = .init()
         matches = [:]
         nextApply = 0
+        if comparison.contentCheck != nil {
+            readingActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "두 폴더의 파일 내용 비교")
+        }
         run("Dachsniff.FolderContents") { [weak self] in
             FolderContentChecker(comparison, cancellation: token) { matches, progress in
                 self?.publish(token) { $0.receive(matches, progress) }
@@ -141,6 +175,7 @@ final class FolderCompareSession {
 
     private func finishChecking() {
         checking = nil
+        endReadingActivity()
         applyMatches()
         onChange?(false)
     }
@@ -148,9 +183,9 @@ final class FolderCompareSession {
     private func applyMatches() {
         guard !matches.isEmpty else { return }
         let start = ProcessInfo.processInfo.systemUptime
-        comparison?.apply(matches)
+        let rowsChanged = comparison?.apply(matches) ?? false
         matches = [:]
-        onChange?(true)
+        onChange?(rowsChanged)
         // 줄이 아주 많으면 다시 그리는 데도 시간이 걸린다. 그 때문에 창이 버벅이지 않게 사이를 띄운다.
         let end = ProcessInfo.processInfo.systemUptime
         nextApply = end + max(0.5, (end - start) * 10)

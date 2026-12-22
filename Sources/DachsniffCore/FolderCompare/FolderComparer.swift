@@ -4,6 +4,7 @@ import Foundation
 ///
 /// - 크기와 수정일이 같으면 같은 파일로 본다(파일 내용은 읽지 않는다). 크기는 같고 수정일만 다르면 `.datesDiffer`로 두고,
 ///   정말 다른지는 `FolderContentChecker`가 내용을 읽어 가린다.
+/// - 내용까지 비교하기로 했으면(`checksContents`) 크기와 수정일이 같은 파일도 `FolderContentChecker`가 읽는다.
 /// - 숨김 파일도 비교한다. macOS와 NAS가 스스로 만드는 항목(`FolderCompareNames`)과 안에 연결된 다른 디스크는 건너뛴다.
 /// - 심볼릭 링크는 따라가지 않고 가리키는 경로를 비교한다.
 /// - 권한, 태그 같은 속성의 차이는 보지 않는다.
@@ -38,12 +39,16 @@ public final class FolderComparer {
     }
 
     private let roots: BothSides<URL>
+    private let checksContents: Bool
     private let cancellation: SearchCancellation
     var tuning = Tuning()
 
-    /// - Parameter cancellation: 취소하면 `run`이 곧 nil을 돌려준다. 응답 없는 볼륨에 묶여 있어도 기다리지 않는다.
-    public init(left: URL, right: URL, cancellation: SearchCancellation = SearchCancellation()) {
+    /// - Parameters:
+    ///   - checksContents: 크기와 수정일이 같은 파일도 내용을 비교할지.
+    ///   - cancellation: 취소하면 `run`이 곧 nil을 돌려준다. 응답 없는 볼륨에 묶여 있어도 기다리지 않는다.
+    public init(left: URL, right: URL, checksContents: Bool = false, cancellation: SearchCancellation = SearchCancellation()) {
         roots = BothSides(left: left, right: right)
+        self.checksContents = checksContents
         self.cancellation = cancellation
     }
 
@@ -64,6 +69,7 @@ public final class FolderComparer {
                 ?? (FileSystemPrimitives.usesAttributeFiles(paths.left) || FileSystemPrimitives.usesAttributeFiles(paths.right)),
             // FAT은 수정일을 2초 단위로 적는다. 다른 볼륨에서까지 봐주면 복사하자마자 고친 파일을 같다고 하게 된다.
             dateTolerance: tuning.dateTolerance ?? (mayRoundDates ? 2 : 0),
+            checksContents: checksContents,
             list: tuning.list
         )
         let run = FolderCompareRun(folders: folders, rules: rules, cancellation: cancellation, onProgress: onProgress)
@@ -75,7 +81,7 @@ public final class FolderComparer {
                 throw Failure.disconnected(side)
             }
         }
-        return outcome.comparison(roots: roots)
+        return outcome.comparison(roots: roots, checksContents: checksContents)
     }
 
     private func resolve(_ side: FolderCompareSide) throws -> FolderCompareRun.Folder {

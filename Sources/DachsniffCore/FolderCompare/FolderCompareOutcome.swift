@@ -2,7 +2,7 @@ import Foundation
 
 /// 비교하며 찾은 것. 끝나면 이름순으로 정리해 `FolderComparison`이 된다.
 struct FolderCompareOutcome {
-    struct Row {
+    struct Row: Equatable {
         var status: FolderCompareRow.Status
         var paths: BothSides<String>
         var items: BothSides<SeenItem?>
@@ -11,13 +11,21 @@ struct FolderCompareOutcome {
 
     var rows: [Row] = []
     var units: [FolderCompareUnit] = []
+    var unchecked = UncheckedItems()
     var examinedCount = 0
     var unread: [FolderComparison.Unread] = []
     var unreadCount = 0
     var skippedVolumeCount = 0
 
-    func comparison(roots: BothSides<URL>) -> FolderComparison {
-        let found = rows + units.compactMap(\.row)
+    func comparison(roots: BothSides<URL>, checksContents: Bool) -> FolderComparison {
+        var found = rows, unchecked = unchecked
+        for unit in units {
+            switch unit.result {
+            case .same: break
+            case .different(let row): found.append(row)
+            case .unchecked(let row): unchecked.packages.append(row)
+            }
+        }
         var pending: [Int: [PendingContent]] = [:]
         let sorted = Self.order(found.map(\.paths.left)).enumerated().map { id, index -> FolderCompareRow in
             let row = found[index]
@@ -30,7 +38,9 @@ struct FolderCompareOutcome {
         return FolderComparison(
             roots: roots, rows: sorted, examinedCount: examinedCount,
             unread: unread.sorted { ($0.path, $0.side == .left ? 0 : 1) < ($1.path, $1.side == .left ? 0 : 1) },
-            unreadCount: unreadCount, skippedVolumeCount: skippedVolumeCount, pendingContents: pending)
+            unreadCount: unreadCount, skippedVolumeCount: skippedVolumeCount,
+            contentCheck: checksContents ? .init(totalCount: unchecked.count) : nil,
+            pendingContents: pending, unchecked: unchecked, firstUncheckedID: sorted.count)
     }
 
     /// 폴더마다 이름순(Finder와 같은 비교)으로 늘어놓은 순서. 하위 폴더의 항목은 그 폴더 이름의 자리에 모인다.
@@ -86,6 +96,15 @@ final class FolderCompareUnit {
     private var differs = false
     private var isIncomplete = false
     private var pending: [PendingContent] = []
+    private var unchecked: [PendingContent] = []
+
+    enum Result {
+        /// 양쪽이 같거나, 다 읽지 못해 다르다고 말할 수 없다.
+        case same
+        case different(FolderCompareOutcome.Row)
+        /// 크기와 수정일은 모두 같다. 내용을 읽어 보고 다를 때만 줄로 보인다.
+        case unchecked(FolderCompareOutcome.Row)
+    }
 
     init(paths: BothSides<String>, folderDates: BothSides<Int64?>) {
         self.paths = paths
@@ -103,17 +122,18 @@ final class FolderCompareUnit {
         lock.unlock()
     }
 
-    func add(_ part: BothSides<FolderTally>, differs partDiffers: Bool, pending more: [PendingContent]) {
+    func add(_ part: BothSides<FolderTally>, differs partDiffers: Bool, pending more: [PendingContent], unchecked same: [PendingContent]) {
         lock.lock()
         tallies.left.add(part.left)
         tallies.right.add(part.right)
         differs = differs || partDiffers
         pending += more
+        unchecked += same
         lock.unlock()
     }
 
-    /// 다 읽은 뒤의 결과. 양쪽이 같거나, 다 읽지 못해 다르다고 말할 수 없으면 nil.
-    var row: FolderCompareOutcome.Row? {
+    /// 다 읽은 뒤의 결과.
+    var result: Result {
         lock.lock()
         defer { lock.unlock() }
         let items = BothSides(
@@ -121,12 +141,12 @@ final class FolderCompareUnit {
         func row(_ status: FolderCompareRow.Status) -> FolderCompareOutcome.Row {
             FolderCompareOutcome.Row(status: status, paths: paths, items: items)
         }
-        if items.right == nil { return row(.only(.left)) }
-        if items.left == nil { return row(.only(.right)) }
-        if differs { return row(.contentsDiffer) }
-        if isIncomplete || pending.isEmpty { return nil }
-        var result = row(.datesDiffer)
-        result.pending = pending
-        return result
+        if items.right == nil { return .different(row(.only(.left))) }
+        if items.left == nil { return .different(row(.only(.right))) }
+        if differs { return .different(row(.contentsDiffer)) }
+        if isIncomplete || pending.isEmpty && unchecked.isEmpty { return .same }
+        var undecided = row(.datesDiffer)
+        undecided.pending = pending + unchecked
+        return pending.isEmpty ? .unchecked(undecided) : .different(undecided)
     }
 }

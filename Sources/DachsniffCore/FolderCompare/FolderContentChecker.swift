@@ -1,6 +1,6 @@
 import Foundation
 
-/// 크기는 같고 수정일만 다른 파일을 읽어 내용이 정말 다른지 가린다.
+/// 크기는 같고 수정일만 다른 파일을 읽어 내용이 정말 다른지 가린다. 내용까지 비교하기로 했으면 수정일이 같은 파일도 읽는다.
 ///
 /// 작은 파일부터 읽어 목록이 빨리 줄게 한다. iCloud에만 있는 파일은 읽으면 내려받게 되므로 읽지 않고 `.unknown`으로 둔다.
 public final class FolderContentChecker {
@@ -15,7 +15,6 @@ public final class FolderContentChecker {
 
     private struct Job {
         let id: Int
-        let files: [PendingContent]
         let bytes: Int64
     }
 
@@ -29,6 +28,7 @@ public final class FolderContentChecker {
     /// 이보다 큰 파일은 한 번에 한 쌍만 읽는다. 하드디스크에서 여럿을 함께 읽으면 오히려 느리다.
     private static let largeFile: Int64 = 8 << 20
 
+    private let comparison: FolderComparison
     private let roots: BothSides<String>
     private let queue: TraversalQueue<Job>
     private let cancellation: SearchCancellation
@@ -43,8 +43,10 @@ public final class FolderContentChecker {
         onUpdate: @escaping ([Int: FolderContentMatch], Progress) -> Void
     ) {
         roots = comparison.roots.map { FileSystemPrimitives.realPath($0) ?? $0.path }
-        let jobs = comparison.pendingContents.map { id, files in
-            Job(id: id, files: files, bytes: files.reduce(0) { $0 + $1.size })
+        self.comparison = comparison
+        var jobs = comparison.pendingContents.map { id, files in Job(id: id, bytes: files.reduce(0) { $0 + $1.size }) }
+        jobs += (0..<comparison.unchecked.count).map { index in
+            Job(id: comparison.firstUncheckedID + index, bytes: comparison.unchecked.contents(at: index).reduce(0) { $0 + $1.size })
         }
         // 더미는 뒤에서부터 꺼낸다.
         queue = TraversalQueue(jobs.sorted { $0.bytes > $1.bytes })
@@ -93,7 +95,8 @@ public final class FolderContentChecker {
         var result = FolderContentMatch.same
         var remaining = job.bytes
         defer { locked { $0.progress.checkedBytes += remaining } }
-        for file in job.files {
+        let files = comparison.pendingContents[job.id] ?? comparison.unchecked.contents(at: job.id - comparison.firstUncheckedID)
+        for file in files {
             if file.size > Self.largeFile { largeFileLock.lock() }
             defer { if file.size > Self.largeFile { largeFileLock.unlock() } }
             let match = reader.compare(

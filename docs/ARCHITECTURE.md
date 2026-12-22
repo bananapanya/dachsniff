@@ -39,7 +39,7 @@
 | `AttributeFile` | ExFAT·FAT32에서 태그 같은 속성이 담기는 `._이름` 파일: 본 항목의 속성만 든 것은 따로 옮기지 않고, 그 볼륨이 담지 못하는 보통 파일은 빼고 복사한 뒤 원본을 남기고 알린다. macOS가 이름을 붙이거나 원본을 지우면서 사용자의 파일을 덮어쓰거나 지우게 되는 작업은 거절한다 |
 | `FileOperationQuitGuard` | 완료 콜백이 끝난 뒤 종료, 오류 발생 시 종료 예약 취소 |
 | `PlannedCopy`, `ItemSignature`, `FileOperationEngine+Planned` | 원본과 놓을 자리를 항목마다 정한 복사(`.copyEach`). 대치하기로 한 항목이 사용자가 본 상태 그대로일 때만 바꾼다. `ItemSignature`가 그 상태(안에 든 모든 파일의 크기와 수정일)다 |
-| `FolderCompare/` (`FolderComparer`, `FolderCompareRun`, `FolderContentChecker`, `FolderComparison`, `SeenItem`, `FolderCompareOrder`, `FolderCompareNames`, `FolderCompareText`) | 폴더 비교: 양쪽을 나란히 읽어 차이 찾기, 날짜만 다른 파일의 내용 확인, 거르기·정렬, 한쪽으로 복사할 계획, 이름 짝짓기 규칙, 창의 문구 |
+| `FolderCompare/` (`FolderComparer`, `FolderCompareRun`, `FolderContentChecker`, `FolderComparison`, `SeenItem`, `FolderCompareOrder`, `FolderCompareNames`, `FolderCompareWatcher`, `FolderCompareText`) | 폴더 비교: 양쪽을 나란히 읽어 차이 찾기, 날짜만 다른 파일(고르면 모든 파일)의 내용 확인, 다른 앱이 바꾼 것 알아채기, 거르기·정렬, 한쪽으로 복사할 계획, 이름 짝짓기 규칙, 창의 문구 |
 | `QuickSearchEngine` (`FileIndex`, `IndexBuilder`, `IndexUpdater`, `IndexSnapshot`, `IndexSearcher`, `FileEventStream`) | 빠른 검색 파일명 색인: 병렬 최초 색인, FSEvents 반영, 스냅샷 저장·재생, 멀티스레드 검색(`SearchQuery`) |
 | `BrowserStatusText` | 상태 줄 문구: 항목 수·선택과 크기(폴더 전체 또는 고른 항목의 합), 볼륨 이름과 남은 공간 |
 | `FolderSizeTable` | 색인으로 센 폴더 크기: 색인이 들고 있는 폴더별 디스크 사용량(할당 크기) 합(`IndexStore.subtreeAllocated`, 변경마다 상위 폴더에 차이만 더함)을 읽어 목록 항목에 채우기. 폴더를 열 때는 색인 잠금을 기다리지 않음 |
@@ -167,6 +167,9 @@ Everything처럼 파일명을 즉시 검색한다. APFS에는 NTFS의 MFT·USN �
 - 어느 쪽에서도 지우지 않는다. 한쪽에만 있는 항목은 "없는 쪽으로 복사"만 할 수 있다.
 - 크기와 수정일이 같으면 같은 파일로 본다. 내용을 모두 읽으면 외장 디스크에서 몇 시간이 걸린다. 크기가 같고 수정일만 다른 파일은
   NAS로 복사하면서 날짜가 바뀐 경우가 많아, 비교가 끝난 뒤 내용을 읽어 같으면 목록에서 뺀다.
+- 사용자가 "내용까지 비교"를 켜면 크기와 수정일이 같은 파일도 읽는다(백업 손상 확인). 그런 파일은 백만 개를 넘을 수 있어 줄로 만들지
+  않고 `UncheckedItems`에 작게 담았다가, 다르다고 밝혀진 것만 줄로 넣는다. 읽지 못한 파일은 같다고 하지 않고 개수를 알린다. 날짜가
+  같아 어느 쪽이 온전한지 모르므로 직접 골라야만 복사한다. 읽는 동안에는 Mac이 잠들지 않게 한다.
 - 읽지 못한 폴더는 "없음"으로 보지 않는다. 비교하는 동안 디스크가 빠지면 결과를 버리고 실패로 알린다.
 - 아무것도 고르지 않고 복사하면 받는 쪽에 없거나 분명히 더 오래된 항목만 보낸다. 받는 쪽이 최신이거나 어느 쪽이 최신인지 모르면 직접
   골라야 한다. 한쪽은 파일이고 한쪽은 폴더인 항목은 복사하지 않는다. `.DS_Store`처럼 비교하지 않는 파일은 어느 쪽이 최신인지
@@ -174,7 +177,8 @@ Everything처럼 파일명을 즉시 검색한다. APFS에는 NTFS의 MFT·USN �
 - 대치는 `PlannedCopy.replacing`에 적은 상태가 지금도 같을 때만 한다. 패키지는 안에 든 모든 파일을 보고, 비교하지 않는 파일도
   넣는다. 치우기 직전에 한 번 더 확인하고, 영구 삭제할지 묻는 동안 바뀌었으면 지우지 않는다. 비교한 뒤에 고친 내용을 잃지 않기 위해서다.
 - 복사를 마치면 통째로 새로 만든 줄만 목록에서 뺀다. 그사이 생긴 폴더와 합쳤거나 이름을 바꿔 둘 다 남긴 줄은 그대로 두고 다시
-  비교하라고 알린다. 비교하는 동안 앱의 다른 작업이 두 폴더 안을 바꿨을 때도 같다.
+  비교하라고 알린다. 비교를 시작한 뒤 앱의 다른 작업이나 다른 앱이 두 폴더 안을 바꿨을 때도 같다. 다른 앱의 변경은 FSEvents로
+  안다(`FolderCompareWatcher`). 이 창에서 복사한 자리는 다른 앱(동기화, 색인)이 손대도 알리지 않는다.
 - 고른 줄이 저절로 모두 사라지면 복사 단추의 뜻이 "고른 것"에서 "빠진 것 전부"로 바뀐다. 두 번 클릭의 두 번째가 그것을 누르지
   않게 두 번 클릭 간격만큼 단추를 무시한다.
 - 볼륨마다 다른 것은 비교에서 흡수한다: 한글 이름의 NFC·NFD, 대소문자, FAT32의 2초 단위 날짜, 확장 속성을 두는 `._이름` 파일.

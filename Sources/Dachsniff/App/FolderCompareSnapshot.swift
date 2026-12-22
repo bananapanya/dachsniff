@@ -63,6 +63,7 @@ enum FolderCompareSnapshot {
             }),
             ("same", { content.setFolder(left.appendingPathComponent("2024 제주", isDirectory: true), on: .left)
                 content.setFolder(right.appendingPathComponent("2024 제주", isDirectory: true), on: .right) }),
+            ("contents", { content.contentsCheckbox.performClick(nil) }),
             ("choose", {
                 let empty = coordinator.compareFolders(BothSides(left: left, right: nil))
                 DebugSnapshot.capture(empty.window, name: "one-side")
@@ -128,7 +129,10 @@ enum FolderCompareSnapshot {
             try FileManager.default.setAttributes([.modificationDate: base.addingTimeInterval(days * day)], ofItemAtPath: url.path)
         }
         for index in 1...12 {
-            for folder in [left, right] { try write(folder, "2024 제주/IMG_\(1000 + index).HEIC", 2_100_000 + index * 13_000, 0) }
+            // 5번은 백업이 손상됐다. 크기와 날짜가 같아 내용까지 비교해야 보인다.
+            for folder in [left, right] {
+                try write(folder, "2024 제주/IMG_\(1000 + index).HEIC", 2_100_000 + index * 13_000, 0, index == 5 && folder == right ? 3 : 1)
+            }
         }
         for index in 1...5 { try write(left, "2025 부산/IMG_\(2000 + index).HEIC", 3_400_000, 20) }
         try write(left, "2024 부산 여행/영상/바다 드론 촬영 원본 첫 번째 테이크.mov", 18_000_000, 3)

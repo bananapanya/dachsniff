@@ -17,6 +17,8 @@ final class FolderCompareRun {
         var hidesAttributeFiles: Bool
         /// 이 초만큼까지는 같은 수정일로 본다.
         var dateTolerance: Int64
+        /// 크기와 수정일이 같은 파일도 내용을 비교할지.
+        var checksContents = false
         var list: (String) -> Result<DirectoryListing, DirectoryScanner.Failure>
     }
 
@@ -94,18 +96,6 @@ final class FolderCompareRun {
 
     // MARK: - 폴더 읽기
 
-    private struct Contents {
-        let path: String
-        let names: [String]
-        let items: [DirectoryListing.Item]
-        /// 비교할 항목의 위치.
-        let compared: [Int]
-        /// 비교하지 않는 항목의 위치.
-        let ignored: [Int]
-
-        func childPath(_ index: Int) -> String { path.isEmpty ? names[index] : path + "/" + names[index] }
-    }
-
     /// 폴더 한 단계. 읽지 못하면 적어 두고 nil. 일부만 읽었으면 있는 항목을 없다고 하게 되므로 읽지 못한 것으로 친다.
     private func read(_ path: String, on side: FolderCompareSide) -> Contents? {
         guard case .success(let listing) = rules.list(absolute(path, side)), !listing.lacksEntries else {
@@ -166,6 +156,7 @@ final class FolderCompareRun {
         let matches = match(contents)
         var rows: [FolderCompareOutcome.Row] = []
         var units: [FolderCompareUnit] = []
+        var unchecked: [UncheckedItems.File] = []
         var more: [Work] = []
 
         for pair in matches.pairs {
@@ -174,6 +165,8 @@ final class FolderCompareRun {
             switch verdict(items, paths) {
             case .same:
                 break
+            case .unchecked:
+                unchecked.append(UncheckedItems.File(paths: paths, size: items.left.size, modified: items.map(\.modified)))
             case .folders:
                 if isOutside(items.left, paths.left, .left) || isOutside(items.right, paths.right, .right) { continue }
                 if isPackage(paths.left) {
@@ -210,9 +203,10 @@ final class FolderCompareRun {
                 }
             }
         }
-        if !rows.isEmpty || !units.isEmpty {
+        if !rows.isEmpty || !units.isEmpty || !unchecked.isEmpty {
             locked {
                 $0.outcome.rows += rows
+                $0.outcome.unchecked.files += unchecked
                 $0.outcome.units += units
             }
         }
@@ -238,6 +232,7 @@ final class FolderCompareRun {
         }
         var differs = false
         var pending: [PendingContent] = []
+        var unchecked: [PendingContent] = []
         var more: [Work] = []
 
         /// 짝이 없는 하위 폴더. 안의 파일을 세기만 한다.
@@ -261,6 +256,8 @@ final class FolderCompareRun {
                 switch verdict(items, paths) {
                 case .same:
                     break
+                case .unchecked:
+                    unchecked.append(PendingContent(paths: paths, size: items.left.size))
                 case .folders:
                     if isOutside(items.left, paths.left, .left) || isOutside(items.right, paths.right, .right) { continue }
                     more.append(.inside(unit, paths.map { $0 }, isCompared: isCompared))
@@ -278,19 +275,7 @@ final class FolderCompareRun {
             for side in FolderCompareSide.allCases { descend(side, folders[side]?.compared ?? []) }
         }
         for side in FolderCompareSide.allCases { descend(side, folders[side]?.ignored ?? [], isListed: false) }
-        unit.add(tallies, differs: differs, pending: pending)
+        unit.add(tallies, differs: differs, pending: pending, unchecked: unchecked)
         queue.push(more)
-    }
-
-    private func match(_ contents: BothSides<Contents>) -> FolderCompareNames.Matches {
-        var matches = FolderCompareNames.match(
-            contents.map { folder in folder.compared.map { folder.names[$0] } }, ignoringCase: rules.ignoresCase)
-        // 거른 목록에서의 위치를 폴더에서의 위치로 바꾼다.
-        matches.pairs = matches.pairs.map {
-            BothSides(left: contents.left.compared[$0.left], right: contents.right.compared[$0.right])
-        }
-        matches.onlyLeft = matches.onlyLeft.map { contents.left.compared[$0] }
-        matches.onlyRight = matches.onlyRight.map { contents.right.compared[$0] }
-        return matches
     }
 }

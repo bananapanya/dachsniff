@@ -42,6 +42,7 @@ extension FolderCompareViewController {
 
     private func start(_ plan: FolderCopyPlan, of generation: Int) {
         for id in plan.rowIDs { copying[id] = plan.side }
+        copiedPaths[plan.side].formUnion(plan.paths)
         message = nil
         showRows()
         updateControls()

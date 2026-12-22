@@ -32,6 +32,12 @@ import Testing
         #expect(first.rows.allSatisfy { $0.status == .only(.left) })
         #expect(await sandbox.run(.copyEach(first.copyPlan(to: .right, rows: first.rows).copies)).failures.isEmpty)
         #expect(try compare().lines == [])
+        // 크기와 날짜가 같은 파일을 모두 읽어도 같다.
+        var full = try #require(try FolderComparer(left: left, right: disk, checksContents: true).run())
+        #expect(full.contentCheck?.totalCount == 4)
+        full.checkContents()
+        #expect(full.lines == [])
+        #expect(full.contentCheck?.unreadCount == 0)
 
         // 원본을 고치면 그 파일만 나오고, 보내면 다시 같아진다.
         try sandbox.file("원본/하위/b.txt", "고친 내용입니다")
@@ -56,5 +62,31 @@ import Testing
         var third = try compare()
         third.checkContents()
         #expect(third.lines == (fileSystem.contains("FAT32") ? [] : ["a.txt 내용이 다름"]))
+        // 내용까지 비교하면 FAT에서도 가린다.
+        var fourth = try #require(try FolderComparer(left: left, right: disk, checksContents: true).run())
+        fourth.checkContents()
+        #expect(fourth.lines == ["a.txt 내용이 다름"])
+    }
+
+    /// 비교 창을 열어 둔 채로도 디스크를 꺼낼 수 있어야 한다.
+    @Test(arguments: ["ExFAT", "APFS"])
+    func watchingDoesNotKeepTheDiskFromEjecting(fileSystem: String) async throws {
+        let image = try RealVolumeImage(size: "64m", fileSystem: fileSystem)
+        let sandbox = try FolderCompareSandbox()
+        let queue = DispatchQueue(label: "test")
+        var changes: [String] = []
+        let watcher = try #require(FolderCompareWatcher(
+            left: sandbox.left, right: URL(fileURLWithPath: image.mount, isDirectory: true), queue: queue
+        ) { side, paths in changes += paths.map { "\(side) \($0)" } })
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "printf 1 > \"$1/a\"", "sh", image.mount]
+        try process.run()
+        process.waitUntilExit()
+        for _ in 0..<500 where queue.sync(execute: { changes.isEmpty }) { try await Task.sleep(nanoseconds: 10_000_000) }
+        #expect(queue.sync { changes.contains("right a") })
+        let detached = try image.detach()
+        #expect(detached.status == 0, "\(detached.output)")
+        withExtendedLifetime(watcher) {}
     }
 }

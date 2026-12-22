@@ -5,6 +5,8 @@ import Foundation
 extension FolderCompareRun {
     enum Verdict {
         case same
+        /// 크기와 수정일이 같다. 내용까지 비교하기로 했으므로 읽어 봐야 한다.
+        case unchecked
         /// 둘 다 폴더라 안을 봐야 한다.
         case folders
         case different(FolderCompareRow.Status)
@@ -21,7 +23,9 @@ extension FolderCompareRun {
             return targets.left == targets.right ? .same : .different(.contentsDiffer)
         case .file:
             if items.left.size != items.right.size { return .different(.contentsDiffer) }
-            if abs(items.left.modified - items.right.modified) <= rules.dateTolerance { return .same }
+            if abs(items.left.modified - items.right.modified) <= rules.dateTolerance {
+                return rules.checksContents && items.left.size > 0 ? .unchecked : .same
+            }
             guard items.left.size == 0 else { return .different(.datesDiffer) }
             // 옛 글꼴이나 폴더 아이콘처럼 내용이 모두 리소스 포크에 있으면 크기가 0으로 나온다.
             return resourceForkSize(paths.left, .left) == resourceForkSize(paths.right, .right) ? .same : .different(.contentsDiffer)
@@ -47,5 +51,34 @@ extension FolderCompareRun {
     func isSpecial(_ item: DirectoryListing.Item, _ path: String, _ side: FolderCompareSide) -> Bool {
         guard item.size == 0, SeenItem.Kind(item) == .file else { return false }
         return !FileSystemPrimitives.isRegularFile(URL(fileURLWithPath: absolute(path, side)))
+    }
+}
+
+// MARK: - 읽은 폴더와 짝짓기
+
+extension FolderCompareRun {
+    /// 한쪽에서 읽은 폴더 한 단계.
+    struct Contents {
+        let path: String
+        let names: [String]
+        let items: [DirectoryListing.Item]
+        /// 비교할 항목의 위치.
+        let compared: [Int]
+        /// 비교하지 않는 항목의 위치.
+        let ignored: [Int]
+
+        func childPath(_ index: Int) -> String { path.isEmpty ? names[index] : path + "/" + names[index] }
+    }
+
+    func match(_ contents: BothSides<Contents>) -> FolderCompareNames.Matches {
+        var matches = FolderCompareNames.match(
+            contents.map { folder in folder.compared.map { folder.names[$0] } }, ignoringCase: rules.ignoresCase)
+        // 거른 목록에서의 위치를 폴더에서의 위치로 바꾼다.
+        matches.pairs = matches.pairs.map {
+            BothSides(left: contents.left.compared[$0.left], right: contents.right.compared[$0.right])
+        }
+        matches.onlyLeft = matches.onlyLeft.map { contents.left.compared[$0] }
+        matches.onlyRight = matches.onlyRight.map { contents.right.compared[$0] }
+        return matches
     }
 }
