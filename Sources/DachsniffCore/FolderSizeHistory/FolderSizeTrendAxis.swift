@@ -9,6 +9,8 @@ public struct FolderSizeAxis: Equatable {
     /// 가장 작은 값이 가장 큰 값의 이 비율보다 작으면 0에서 시작한다.
     static let zeroRatio = 0.4
     private static let maximumIntervals: Int64 = 4
+    /// 다른 크기와 같게 적는다. 숫자와 단위를 한국어에서는 붙이고 영어에서는 띄운다.
+    private static let unitSpace = BrowserStatusText.bytes(5_000_000).contains(where: \.isWhitespace) ? " " : ""
 
     /// 아래에서 위로. 첫 눈금과 마지막 눈금이 축의 양 끝이다.
     public let ticks: [Int64]
@@ -49,9 +51,9 @@ public struct FolderSizeAxis: Equatable {
         guard tick != 0 else { return "0" }
         for (unit, name) in [(1_000_000_000_000 as Int64, "TB"), (1_000_000_000, "GB")] where upper >= unit {
             guard let digits = (0...2).first(where: { step * [1, 10, 100][$0] % unit == 0 }) else { continue }
-            return String(format: "%.\(digits)f", Double(tick) / Double(unit)) + " " + name
+            return String(format: "%.\(digits)f", Double(tick) / Double(unit)) + Self.unitSpace + name
         }
-        return String(format: "%g", Double(tick) / 1_000_000) + " MB"
+        return String(format: "%g", Double(tick) / 1_000_000) + Self.unitSpace + "MB"
     }
 }
 
