@@ -69,7 +69,7 @@ extension UpdateService {
         let reason: String
         switch (error as? URLError)?.code {
         case .notConnectedToInternet: reason = "인터넷에 연결되어 있지 않습니다."
-        case .timedOut: reason = "서버 응답 시간이 초과되었습니다."
+        case .timedOut: reason = "서버가 응답하지 않습니다."
         default: reason = error.localizedDescription
         }
         return "\(stage)\n\(reason)"

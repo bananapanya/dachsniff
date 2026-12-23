@@ -64,7 +64,7 @@ public struct CloudSyncReader {
             }
         }
 
-        fileprivate var title: String { self == .download ? "iCloud 다운로드" : "다운로드 항목 제거" }
+        fileprivate var title: String { self == .download ? "내용을 iCloud에서 다운로드하지" : "다운로드를 제거하지" }
     }
 
     /// 자리 표시자를 내려받기 시작한다. 완료는 기다리지 않는다.

@@ -29,7 +29,7 @@ public enum FileOperationWarning: Equatable {
         case .deletionWithoutTrash(let urls):
             return "이 위치에서는 휴지통을 사용할 수 없습니다. 영구 삭제한 항목은 복원할 수 없습니다.\n\n" + Self.list(urls)
         case .permanentReplacement(let urls):
-            return "이 위치에서는 휴지통을 사용할 수 없습니다. 대치되는 기존 항목이 영구 삭제되며 복원할 수 없습니다.\n\n" + Self.list(urls)
+            return "이 위치에서는 휴지통을 사용할 수 없습니다. 기존 항목은 영구 삭제되며 복원할 수 없습니다.\n\n" + Self.list(urls)
         case .insufficientSpace(let folder, let required, let available):
             func size(_ bytes: Int64) -> String {
                 ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)

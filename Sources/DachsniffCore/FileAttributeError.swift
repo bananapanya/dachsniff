@@ -22,7 +22,7 @@ public struct FileAttributeError: LocalizedError, Equatable {
         }
     }
 
-    /// 실패한 작업. 예: "잠금 설정 변경".
+    /// 하지 못한 일. "못했습니다" 앞에 오는 꼴로 쓴다. 예: "잠금 설정을 변경하지".
     public let action: String
     public let fileName: String
     public let reason: Reason
@@ -34,7 +34,7 @@ public struct FileAttributeError: LocalizedError, Equatable {
     }
 
     public var errorDescription: String? {
-        "“\(fileName)”의 \(action)에 실패했습니다. \(reason.message)"
+        "“\(fileName)” 항목의 \(action) 못했습니다. \(reason.message)"
     }
 
     /// 시스템 오류를 사용자용 이유로 바꾼다.

@@ -53,7 +53,7 @@ public struct TagService {
             }
             try FinderLabel.setColor(unique.last { $0.color != .none }?.color ?? .none, of: url)
         } catch {
-            throw FileAttributeError.make(error, action: "태그 변경", url: url)
+            throw FileAttributeError.make(error, action: "태그를 변경하지", url: url)
         }
     }
 
@@ -80,7 +80,7 @@ public struct TagService {
         do {
             return try storedTags(of: url)
         } catch {
-            throw FileAttributeError.make(error, action: "태그 변경", url: url)
+            throw FileAttributeError.make(error, action: "태그를 변경하지", url: url)
         }
     }
 
@@ -112,7 +112,7 @@ public struct TagService {
             } catch let error as FileAttributeError {
                 result.failed.append((url, error))
             } catch {
-                result.failed.append((url, FileAttributeError.make(error, action: "태그 변경", url: url)))
+                result.failed.append((url, FileAttributeError.make(error, action: "태그를 변경하지", url: url)))
             }
         }
         return result

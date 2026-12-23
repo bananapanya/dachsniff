@@ -187,7 +187,7 @@ import Foundation
         #expect(result.failed.count == 1)
         #expect(result.failed.first?.url == missing)
         #expect(result.failed.first?.error.reason == .notFound)
-        #expect(result.failed.first?.error.action == "태그 변경")
+        #expect(result.failed.first?.error.action == "태그를 변경하지")
     }
 
     @Test func duplicatesAreCollapsedOnWrite() throws {

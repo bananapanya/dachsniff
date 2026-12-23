@@ -53,7 +53,7 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         switch kind {
         case .permissionDenied: return "“\(name)” 항목에 접근할 권한이 없습니다."
         case .readOnlyVolume: return "볼륨이 읽기 전용이라 “\(name)” 항목을 변경할 수 없습니다."
-        case .diskFull: return "디스크 공간이 부족하여 “\(name)” 항목을 처리할 수 없습니다."
+        case .diskFull: return "디스크 공간이 부족해 “\(name)” 항목을 처리할 수 없습니다."
         case .fileTooLarge: return "“\(name)” 파일이 너무 커서 이 디스크에 저장할 수 없습니다. FAT32로 포맷한 디스크에는 4GB보다 작은 파일만 저장할 수 있습니다."
         case .attributeFilesLeftOut(let count):
             let items = count > 1 ? "“\(name)” 외 \(count - 1)개 항목은" : "“\(name)” 항목은"
@@ -69,7 +69,7 @@ public struct FileOperationError: Error, Equatable, LocalizedError {
         case .invalidName(let problem): return problem.message
         case .archiveNamesCollide:
             return "“\(name)” 안에 대소문자만 다른 이름이 있어 이 디스크에 모두 풀 수 없습니다."
-        case .archiveFailed: return "“\(name)” 항목의 압축 작업 중 오류가 발생했습니다."
+        case .archiveFailed: return "“\(name)” 항목의 압축 작업을 마치지 못했습니다."
         case .other:
             let reason = underlying?.localizedDescription ?? "알 수 없는 오류"
             return "“\(name)” 항목을 처리하지 못했습니다. (\(reason))"

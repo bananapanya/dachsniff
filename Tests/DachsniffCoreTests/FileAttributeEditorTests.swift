@@ -76,7 +76,7 @@ import Foundation
         let error = try #require(catching { try editor.setLocked(true, at: missing) })
 
         #expect(error.reason == .notFound)
-        #expect(error.errorDescription == "“gone.txt”의 잠금 설정 변경에 실패했습니다. 항목을 찾을 수 없습니다.")
+        #expect(error.errorDescription == "“gone.txt” 항목의 잠금 설정을 변경하지 못했습니다. 항목을 찾을 수 없습니다.")
         #expect(error.localizedDescription == error.errorDescription)
     }
 
@@ -85,7 +85,7 @@ import Foundation
 
         let error = try #require(catching { try editor.setPermissions(PosixPermissions(mode: 0o644), at: missing) })
 
-        #expect(error.action == "권한 변경")
+        #expect(error.action == "권한을 변경하지")
         #expect(error.reason == .notFound)
     }
 

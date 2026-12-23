@@ -228,7 +228,7 @@ final class UpdateService: UpdateControlling {
         guard case .ready = state, problem == nil else { return }
         if isBusy() {
             let alert = NSAlert()
-            alert.messageText = "파일 작업이 진행 중입니다"
+            alert.messageText = "아직 끝나지 않은 파일 작업이 있습니다"
             alert.informativeText = "파일 작업이 끝난 뒤 ‘지금 설치하고 다시 열기’를 누르세요."
             if let panel { alert.beginSheetModal(for: panel.window) }
             return

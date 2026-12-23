@@ -137,15 +137,15 @@ import Foundation
         let url = try tree.file("a.txt")
 
         for (action, operation) in [
-            ("iCloud 다운로드", { try self.reader.requestDownload(of: url) }),
-            ("다운로드 항목 제거", { try self.reader.evict(url) }),
+            ("내용을 iCloud에서 다운로드하지", { try self.reader.requestDownload(of: url) }),
+            ("다운로드를 제거하지", { try self.reader.evict(url) }),
         ] as [(String, () throws -> Void)] {
             do {
                 try operation()
                 Issue.record("실패해야 함: \(action)")
             } catch let error as FileAttributeError {
                 #expect(error.reason == .notSynced)
-                #expect(error.errorDescription == "“a.txt”의 \(action)에 실패했습니다. iCloud Drive에 있는 항목이 아닙니다.")
+                #expect(error.errorDescription == "“a.txt” 항목의 \(action) 못했습니다. iCloud Drive에 있는 항목이 아닙니다.")
             }
         }
     }

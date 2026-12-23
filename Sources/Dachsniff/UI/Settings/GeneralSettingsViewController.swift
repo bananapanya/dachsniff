@@ -151,7 +151,7 @@ final class GeneralSettingsViewController: NSViewController {
         } else if status.isRegistered {
             viewerStatus.stringValue = "‘Finder에서 보기’와 폴더 열기에 Dachsniff를 사용합니다."
         } else {
-            let note = status.isPartial ? "일부 설정만 적용되었습니다.\n" : ""
+            let note = status.isPartial ? "일부 설정만 적용됐습니다.\n" : ""
             viewerStatus.stringValue = note + "‘Finder에서 보기’ · \(viewer)    폴더 열기 · \(handler)"
         }
         registerButton.isEnabled = !status.isRegistered

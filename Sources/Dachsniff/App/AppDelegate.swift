@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 다시 ⌘Q를 눌러 예약을 취소할 수도 있다. 응답 중에는 자동 종료하지 않는다.
         quitGuard.choose(.keepWorking)
         let alert = NSAlert()
-        alert.messageText = "파일 작업이 진행 중입니다."
+        alert.messageText = "아직 끝나지 않은 파일 작업이 있습니다."
         alert.informativeText = "‘작업 완료 후 종료’를 선택하면 일시 정지한 작업도 재개합니다.\n‘작업 취소 후 종료’를 선택하면 완료된 항목은 유지하고 임시 파일을 삭제합니다."
         alert.addButton(withTitle: "계속 사용")
         alert.addButton(withTitle: "작업 완료 후 종료")

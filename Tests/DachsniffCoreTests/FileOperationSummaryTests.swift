@@ -73,12 +73,12 @@ import Foundation
         let result = await sandbox.run(.move(missing, to: dest))
 
         let summary = try #require(FileOperationFailureSummary(result: result, maximumDetails: 3))
-        #expect(summary.title == "“이동” 작업 중 7개 항목에서 오류가 발생했습니다.")
+        #expect(summary.title == "“이동” 작업에서 항목 7개를 처리하지 못했습니다.")
         #expect(summary.details == ["“없음1.txt” 항목을 찾을 수 없습니다.",
                                     "“없음2.txt” 항목을 찾을 수 없습니다.",
                                     "“없음3.txt” 항목을 찾을 수 없습니다."])
         #expect(summary.hiddenCount == 4)
-        #expect(summary.informativeText.hasSuffix("그 밖에 4개 항목에서 오류가 발생했습니다."))
+        #expect(summary.informativeText.hasSuffix("이 밖에 다른 오류가 4개 더 있습니다."))
     }
 
     @Test func revertFailuresSayItWasAnUndo() async throws {
@@ -93,6 +93,6 @@ import Foundation
         let undo = try #require(await sandbox.undo())
 
         let summary = try #require(undo.failureSummary)
-        #expect(summary.title == "“이동” 되돌리기 중 2개 항목에서 오류가 발생했습니다.")
+        #expect(summary.title == "“이동” 작업을 되돌리는 중에 항목 2개를 처리하지 못했습니다.")
     }
 }

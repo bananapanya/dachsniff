@@ -12,7 +12,7 @@ enum FileCreationMenu {
     static func extract(_ target: BrowserViewController? = nil) -> NSMenuItem {
         submenu("압축 풀기", target, [
             ("여기에 풀기", #selector(BrowserViewController.extractHere(_:))),
-            ("위치를 선택하여 풀기…", #selector(BrowserViewController.extractTo(_:))),
+            ("위치를 선택해 풀기…", #selector(BrowserViewController.extractTo(_:))),
             ("새 폴더에 풀기", #selector(BrowserViewController.extractInFolder(_:)))
         ])
     }

@@ -25,7 +25,7 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
         detail: "Mac에 로그인하면 Dachsniff가 자동으로 열립니다.")
     private let diskRow = SetupStepRow(
         title: "전체 디스크 접근 권한",
-        detail: "빠른 검색에 메일 등 보호된 폴더를 포함합니다.")
+        detail: "메일처럼 보호된 폴더도 빠른 검색에서 찾습니다.")
     private var openedDiskSettings = false
     private var isChangingViewer = false
     private var activeObserver: NSObjectProtocol?
@@ -134,7 +134,7 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
             viewerRow.show(done: true, status: "등록됨 · 폴더도 Dachsniff에서 열립니다.", button: nil)
         } else {
             let viewer = status.fileViewerBundleID.map(SettingsUI.appName(forBundleID:)) ?? "Finder"
-            let note = status.isPartial ? "일부 설정만 적용되었습니다." : "현재 파일 뷰어 · \(viewer)"
+            let note = status.isPartial ? "일부 설정만 적용됐습니다." : "현재 파일 뷰어 · \(viewer)"
             viewerRow.show(done: false, status: note,
                            button: status.isPartial ? "다시 등록" : "등록")
             viewerRow.button.isEnabled = !isChangingViewer

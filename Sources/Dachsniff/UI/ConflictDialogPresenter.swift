@@ -107,7 +107,7 @@ final class ConflictDialogPresenter {
             alert.addButton(withTitle: "영구 삭제하고 대치").hasDestructiveAction = true
         case .insufficientSpace:
             alert.alertStyle = .warning
-            alert.addButton(withTitle: "계속 진행")
+            alert.addButton(withTitle: "그래도 계속")
         }
         let answer: (NSApplication.ModalResponse) -> Void = { reply($0 == .alertSecondButtonReturn) }
         if let window = window ?? NSApp.mainWindow, window.isVisible, !window.isMiniaturized, window.attachedSheet == nil {

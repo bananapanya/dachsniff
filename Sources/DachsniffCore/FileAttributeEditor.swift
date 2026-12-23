@@ -8,17 +8,17 @@ public struct FileAttributeEditor {
 
     /// 잠금(사용자 변경 불가 플래그, `uchg`).
     public func setLocked(_ locked: Bool, at url: URL) throws {
-        try setResourceValue(action: "잠금 설정 변경", at: url) { $0.isUserImmutable = locked }
+        try setResourceValue(action: "잠금 설정을 변경하지", at: url) { $0.isUserImmutable = locked }
     }
 
     /// 숨김 플래그(`UF_HIDDEN`). 이름이 `.`로 시작하는 파일은 플래그와 무관하게 숨겨진다.
     public func setHidden(_ hidden: Bool, at url: URL) throws {
-        try setResourceValue(action: "숨김 설정 변경", at: url) { $0.isHidden = hidden }
+        try setResourceValue(action: "숨김 설정을 변경하지", at: url) { $0.isHidden = hidden }
     }
 
     /// "확장자 숨기기".
     public func setExtensionHidden(_ hidden: Bool, at url: URL) throws {
-        try setResourceValue(action: "확장자 표시 설정 변경", at: url) { $0.hasHiddenExtension = hidden }
+        try setResourceValue(action: "확장자 표시 설정을 변경하지", at: url) { $0.hasHiddenExtension = hidden }
     }
 
     public func setPermissions(_ permissions: PosixPermissions, at url: URL) throws {
@@ -32,7 +32,7 @@ public struct FileAttributeEditor {
             }
             try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: permissions.mode)], ofItemAtPath: url.path)
         } catch {
-            throw FileAttributeError.make(error, action: "권한 변경", url: url)
+            throw FileAttributeError.make(error, action: "권한을 변경하지", url: url)
         }
     }
 
@@ -45,7 +45,7 @@ public struct FileAttributeEditor {
                 try ExtendedAttributes.writePropertyList(comment, name: ExtendedAttributes.finderComment, at: url)
             }
         } catch {
-            throw FileAttributeError.make(error, action: "설명 변경", url: url)
+            throw FileAttributeError.make(error, action: "설명을 변경하지", url: url)
         }
     }
 

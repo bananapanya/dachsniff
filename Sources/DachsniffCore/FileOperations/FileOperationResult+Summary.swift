@@ -110,8 +110,8 @@ public struct FileOperationFailureSummary: Equatable {
             hiddenCount = 0
             return
         }
-        let subject = isRevert ? "“\(action)” 되돌리기" : "“\(action)” 작업"
-        title = "\(subject) 중 \(failures.count)개 항목에서 오류가 발생했습니다."
+        let subject = isRevert ? "“\(action)” 작업을 되돌리는 중에" : "“\(action)” 작업에서"
+        title = "\(subject) 항목 \(failures.count)개를 처리하지 못했습니다."
         details = Array(messages.prefix(max(0, maximumDetails)))
         hiddenCount = messages.count - details.count
     }
@@ -120,7 +120,7 @@ public struct FileOperationFailureSummary: Equatable {
     public var informativeText: String {
         var lines = details
         if hiddenCount > 0 {
-            lines.append("그 밖에 \(hiddenCount)개 항목에서 오류가 발생했습니다.")
+            lines.append("이 밖에 다른 오류가 \(hiddenCount)개 더 있습니다.")
         }
         return lines.joined(separator: "\n")
     }
