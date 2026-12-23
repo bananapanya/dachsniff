@@ -403,7 +403,8 @@ extension BrowsingUITests {
         defaults.set("엉뚱한 값", forKey: "size")
         memory.restore(second)
         #expect(size(second) == NSSize(width: 300, height: 200))
-        if let screen = NSScreen.main {
+        // 모니터가 여럿이면 `NSScreen.main`은 창이 놓인 화면이 아닐 수 있다.
+        if let screen = second.screen ?? .main {
             defaults.set("{90000, 90000}", forKey: "size")
             memory.restore(second)
             #expect(second.frame.width <= screen.visibleFrame.width && second.frame.height <= screen.visibleFrame.height)
