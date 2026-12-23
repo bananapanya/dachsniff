@@ -3,7 +3,8 @@ import DachsniffCore
 import Quartz
 
 /// 폴더 비교 창의 내용: 위에 비교할 두 폴더와 골라 보기, 가운데 서로 다른 항목의 표, 아래에 상태와 복사 단추.
-/// 복사는 `+Copy.swift`, 메뉴와 키 입력은 `+Commands.swift`, 상태 문구와 바뀐 폴더 알아채기는 `+Status.swift`에 있다.
+/// 복사는 `+Copy.swift`, 메뉴와 키 입력은 `+Commands.swift`, 상태 문구와 바뀐 폴더 알아채기는 `+Status.swift`,
+/// 이름으로 골라 보기는 `+NameFilter.swift`에 있다.
 final class FolderCompareViewController: NSViewController {
     /// 비교할 폴더를 바꿨을 때.
     var onFoldersChange: (() -> Void)?
@@ -17,6 +18,7 @@ final class FolderCompareViewController: NSViewController {
     private(set) var folders: BothSides<URL?>
     private(set) var filter = FolderCompareFilter.all
     private var sort = FolderCompareSort()
+    let nameMatcher = FolderCompareNameMatcher()
 
     /// 복사하고 있는 줄(`FolderCompareRow.id`)과 놓을 쪽.
     var copying: [Int: FolderCompareSide] = [:]
@@ -41,6 +43,7 @@ final class FolderCompareViewController: NSViewController {
 
     private let folderViews = BothSides(left: FolderCompareRootView(side: .left), right: FolderCompareRootView(side: .right))
     let filterControl = NSSegmentedControl(labels: FolderCompareFilter.allCases.map { _ in "" }, trackingMode: .selectOne, target: nil, action: nil)
+    let nameField = LiveSearchField()
     let contentsCheckbox = NSButton(checkboxWithTitle: "내용까지 비교", target: nil, action: nil)
     let compareButton = NSButton(title: "다시 비교", target: nil, action: nil)
     let copyButtons = BothSides(left: NSButton(title: "", target: nil, action: nil), right: NSButton(title: "", target: nil, action: nil))
@@ -55,6 +58,14 @@ final class FolderCompareViewController: NSViewController {
         super.init(nibName: nil, bundle: nil)
         session.onChange = { [weak self] in self?.sessionDidChange(rowsChanged: $0) }
         session.onOutsideChange = { [weak self] in self?.noteOutsideChanges($1, on: $0) }
+        nameMatcher.onChange = { [weak self] in
+            self?.showRows()
+            self?.updateControls()
+        }
+        session.onContentsChecked = {
+            // 몇 시간이 걸릴 수 있어 다른 앱을 쓰는 동안 끝난 것을 Dock에서 알린다.
+            if !DebugSnapshot.isActive, !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+        }
         changeObservation = fileOperations.observeChangedFolders { [weak self] in self?.foldersDidChange($0) }
         previewService.urlsProvider = { [weak self] in self?.previewURLs ?? [] }
         previewService.keyHandler = { [weak self] in self?.handlePreviewKey($0) ?? false }
@@ -79,6 +90,7 @@ final class FolderCompareViewController: NSViewController {
     func setFolder(_ url: URL, on side: FolderCompareSide) {
         folders[side] = url
         folderViews[side].show(url)
+        setNameFilter("")
         onFoldersChange?()
         compare()
     }
@@ -115,10 +127,11 @@ final class FolderCompareViewController: NSViewController {
     /// 골라 보기와 정렬에 맞춰 줄을 다시 보인다.
     func showRows() {
         let comparison = session.comparison
+        let matching = nameMatcher.rows(from: comparison?.rows ?? [], generation: session.generation)
         for (segment, filter) in FolderCompareFilter.allCases.enumerated() {
-            filterControl.setLabel(FolderCompareText.filter(filter, count: comparison?.count(filter) ?? 0), forSegment: segment)
+            filterControl.setLabel(FolderCompareText.filter(filter, count: matching.count(filter)), forSegment: segment)
         }
-        results.show(comparison?.rows(filter, sortedBy: sort) ?? [], of: comparison, copying: copying)
+        results.show(matching.shown(filter, sortedBy: sort), of: comparison, copying: copying)
         previewService.refresh()
     }
 
@@ -134,9 +147,9 @@ final class FolderCompareViewController: NSViewController {
         statusLabel.toolTip = statusDetails
         emptyLabel.stringValue = results.rows.isEmpty ? emptyText : ""
         for side in FolderCompareSide.allCases {
-            let count = candidates(to: side).count
-            copyButtons[side].title = FolderCompareText.copyButton(to: side, count: count)
-            copyButtons[side].isEnabled = count > 0
+            let rows = candidates(to: side)
+            copyButtons[side].title = FolderCompareText.copyButton(to: side, count: rows.count, bytes: rows.bytes(on: side.other))
+            copyButtons[side].isEnabled = !rows.isEmpty
         }
     }
 
@@ -156,7 +169,7 @@ final class FolderCompareViewController: NSViewController {
         let foldersRow = NSStackView(views: [folderViews.left, folderViews.right])
         foldersRow.distribution = .fillEqually
         foldersRow.spacing = 10
-        let filterRow = NSStackView(views: [filterControl, Self.spacer(), contentsCheckbox, compareButton])
+        let filterRow = NSStackView(views: [filterControl, nameField, Self.spacer(), contentsCheckbox, compareButton])
         filterRow.spacing = 12
         let bottomRow = NSStackView(views: [spinner, statusLabel, Self.spacer(), copyButtons.left, copyButtons.right])
         bottomRow.spacing = 8
@@ -187,6 +200,7 @@ final class FolderCompareViewController: NSViewController {
         filterControl.target = self
         filterControl.action = #selector(filterChanged(_:))
         filterControl.selectedSegment = filter.rawValue
+        setUpNameField()
         compareButton.bezelStyle = .rounded
         compareButton.target = self
         compareButton.action = #selector(compareOrStop(_:))
@@ -231,7 +245,7 @@ final class FolderCompareViewController: NSViewController {
         button.target = self
         button.action = side == .left ? #selector(copyToLeft(_:)) : #selector(copyToRight(_:))
         let source = FolderCompareText.name(of: side.other), target = FolderCompareText.name(of: side)
-        button.toolTip = "선택한 항목을 복사합니다. 선택하지 않으면 \(target)에 없는 항목과 \(source)이 최신인 항목을 복사합니다."
+        button.toolTip = "선택한 항목을 복사합니다. 선택하지 않으면 보이는 것 중 \(target)에 없는 항목과 \(source)이 최신인 항목을 복사합니다."
     }
 
     private static func spacer() -> NSView {

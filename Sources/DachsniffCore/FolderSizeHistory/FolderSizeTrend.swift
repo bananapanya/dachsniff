@@ -37,6 +37,11 @@ public struct FolderSizeTrend: Equatable {
     public func point(on day: CalendarDay) -> Point? {
         points.first { $0.day == day }
     }
+
+    /// 바로 앞의 기록. `point`가 첫 기록이거나 이 추이의 것이 아니면 nil.
+    public func previous(of point: Point) -> Point? {
+        points.firstIndex(of: point).flatMap { $0 > 0 ? points[$0 - 1] : nil }
+    }
 }
 
 extension FolderSizeChangeReport.Row {

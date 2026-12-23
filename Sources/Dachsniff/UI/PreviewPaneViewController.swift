@@ -187,7 +187,7 @@ final class PreviewPaneViewController: NSViewController {
 
     /// 대량 선택도 이미 읽은 정보만 쓴다. 폴더 내부까지 세는 작업은 정보 창에서만 한다.
     private func showMultiple(_ items: [FileItem]) {
-        nameLabel.stringValue = "\(items.count)개 항목"
+        nameLabel.stringValue = "\(BrowserStatusText.count(items.count))개 항목"
         subtitleLabel.stringValue = BrowserStatusText.selectedBytes(items).map { "총 " + formatter.size($0) } ?? ""
         showImage(NSImage(named: NSImage.multipleDocumentsName) ?? FilePreviewImages.icon(for: items[0].url))
         let folders = items.lazy.filter(\.isDirectory).count

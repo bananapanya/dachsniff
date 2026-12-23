@@ -49,11 +49,15 @@ public struct FolderCompareSort: Equatable {
     }
 }
 
-extension FolderComparison {
-    /// 화면에 보일 줄. 값이 같으면 이름순이다.
-    public func rows(_ filter: FolderCompareFilter, sortedBy sort: FolderCompareSort) -> [FolderCompareRow] {
-        let shown = filter == .all ? rows : rows.filter(filter.includes)
-        // 줄은 늘 이름순으로 들어 있다.
+extension [FolderCompareRow] {
+    /// 상대 경로에 낱말이 모두 들어 있는 줄. 폴더 이름으로도 찾는다.
+    public func matching(_ name: FolderNameFilter) -> [FolderCompareRow] {
+        name.isEmpty ? self : filter { name.matches($0.path) }
+    }
+
+    /// 화면에 보일 줄. 이름순인 줄을 받아 정렬하고, 값이 같으면 이름순으로 둔다.
+    public func shown(_ filter: FolderCompareFilter, sortedBy sort: FolderCompareSort) -> [FolderCompareRow] {
+        let shown = filter == .all ? self : self.filter(filter.includes)
         if sort.key == .path { return sort.ascending ? shown : shown.reversed() }
         let values = shown.map(sort.value)
         return shown.indices.sorted { first, second in
@@ -67,6 +71,20 @@ extension FolderComparison {
     }
 
     public func count(_ filter: FolderCompareFilter) -> Int {
-        filter == .all ? rows.count : rows.reduce(0) { filter.includes($1) ? $0 + 1 : $0 }
+        filter == .all ? count : reduce(0) { filter.includes($1) ? $0 + 1 : $0 }
     }
+
+    /// 복사할 때 `side`에서 읽을 크기의 합. 그쪽에 없는 줄은 세지 않는다.
+    public func bytes(on side: FolderCompareSide) -> Int64 {
+        reduce(0) { $0 &+ ($1.items[side]?.size ?? 0) }
+    }
+}
+
+extension FolderComparison {
+    /// 화면에 보일 줄. 줄은 늘 이름순으로 들어 있다.
+    public func rows(_ filter: FolderCompareFilter, sortedBy sort: FolderCompareSort) -> [FolderCompareRow] {
+        rows.shown(filter, sortedBy: sort)
+    }
+
+    public func count(_ filter: FolderCompareFilter) -> Int { rows.count(filter) }
 }

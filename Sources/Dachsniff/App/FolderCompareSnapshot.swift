@@ -49,7 +49,15 @@ enum FolderCompareSnapshot {
         }
         let steps: [(String, () -> Void)] = [
             ("results", {}),
-            ("selected", { content.results.tableView.selectRowIndexes(IndexSet(0...2), byExtendingSelection: false) }),
+            ("filtered", { content.setNameFilter("ㅂㅅ") }),
+            ("narrow", {
+                content.setNameFilter("")
+                controller.window.map { $0.setContentSize($0.contentMinSize) }
+            }),
+            ("selected", {
+                controller.window?.setContentSize(NSSize(width: 1000, height: 600))
+                content.results.tableView.selectRowIndexes(IndexSet(0...2), byExtendingSelection: false)
+            }),
             ("copied", {
                 content.results.tableView.deselectAll(nil)
                 content.copyToRight(nil)

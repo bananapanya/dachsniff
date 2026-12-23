@@ -8,6 +8,8 @@ final class FolderSizeChangesTable: NSView {
     var onSelectionChange: (() -> Void)?
     /// 더블클릭.
     var onOpen: (() -> Void)?
+    /// 오른쪽 클릭한 줄의 문맥 메뉴.
+    var menuItems: ((Row) -> [NSMenuItem])?
 
     let tableView = QuickSearchTableView()
     private(set) var rows: [Row] = []
@@ -119,6 +121,9 @@ final class FolderSizeChangesTable: NSView {
         tableView.target = self
         tableView.doubleAction = #selector(doubleClicked(_:))
         tableView.setAccessibilityLabel("변한 폴더 목록")
+        let menu = NSMenu()
+        menu.delegate = self
+        tableView.menu = menu
 
         let specs: [(Column, String, CGFloat, CGFloat)] = [
             (.name, "폴더", 230, 120), (.location, "위치", 250, 100), (.change, "변화", 90, 80), (.size, "지금 크기", 90, 80),
@@ -193,5 +198,15 @@ extension FolderSizeChangesTable: NSTableViewDataSource, NSTableViewDelegate {
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         onSelectionChange?()
+    }
+}
+
+// MARK: - 문맥 메뉴
+
+extension FolderSizeChangesTable: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard rows.indices.contains(tableView.clickedRow) else { return }
+        menuItems?(rows[tableView.clickedRow]).forEach(menu.addItem)
     }
 }

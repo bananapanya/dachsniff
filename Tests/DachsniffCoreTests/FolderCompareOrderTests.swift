@@ -46,4 +46,39 @@ import Testing
         #expect(Set(try sandbox.compare().rows.map(FolderCompareText.status)) == ["왼쪽에만 있음 · 파일 2개", "오른쪽에만 있음"])
         #expect(FolderCompareText.filter(.onlyRight, count: 1234) == "오른쪽에만 1,234")
     }
+
+    @Test func findsRowsByNameAndAddsTheirSizes() throws {
+        let sandbox = try FolderCompareSandbox()
+        try sandbox.file(.left, "부산 여행/바다.mov", "12345")
+        try sandbox.file(.left, "부산 여행/바다.jpg", "123")
+        try sandbox.file(.right, "부산 여행/메모", "1")
+        try sandbox.file(.right, "바다", "22")
+        let rows = try sandbox.compare().rows
+        func names(_ text: String) -> [String] { rows.matching(FolderNameFilter(text)).map(\.path) }
+        #expect(names("").count == rows.count)
+        #expect(names("부산 MOV") == ["부산 여행/바다.mov"])
+        #expect(Set(names("ㅂㄷ")) == ["바다", "부산 여행/바다.mov", "부산 여행/바다.jpg"])
+        #expect(names("서울").isEmpty)
+        #expect(rows.bytes(on: .left) == 8 && rows.bytes(on: .right) == 3)
+        #expect(FolderCompareText.copyButton(to: .left, count: 0, bytes: 5) == "왼쪽으로 복사")
+        #expect(FolderCompareText.copyButton(to: .left, count: 1200) == "왼쪽으로 1,200개 복사")
+        #expect(FolderCompareText.copyButton(to: .right, count: 2, bytes: 5_000_000)
+            == "오른쪽으로 2개 복사 (\(BrowserStatusText.bytes(5_000_000)))")
+    }
+
+    @Test func doesNotCallAFileNewerThanAFolder() throws {
+        let sandbox = try FolderCompareSandbox()
+        try sandbox.file(.left, "a", "1")
+        try sandbox.folder(.right, "a")
+        let row = try #require(try sandbox.compare().rows.first)
+        #expect(row.status == .kindsDiffer && row.newerSide == nil)
+    }
+
+    @Test func showsTheRemainingTimeWhileReading() {
+        var progress = FolderContentChecker.Progress()
+        progress.checkedCount = 3
+        progress.totalCount = 1200
+        #expect(!FolderCompareText.progress(progress, isFull: true).contains("남음"))
+        #expect(FolderCompareText.progress(progress, isFull: true, remainingSeconds: 180).hasSuffix(" · 약 3분 남음"))
+    }
 }

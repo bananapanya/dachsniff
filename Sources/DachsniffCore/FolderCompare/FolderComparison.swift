@@ -63,8 +63,9 @@ public struct FolderCompareRow: Equatable, Identifiable {
 
     /// 양쪽에 다 있을 때 더 나중에 바뀐 쪽. 한쪽에만 있거나, 볼륨이 날짜를 적는 방식의 차이(2초)보다 가까우면 nil.
     /// 손상됐을 수 있으면 날짜로 고를 수 없으므로 nil이다. 손상된 패키지가 온전한 것을 대치하지 않게 한다.
+    /// 파일과 폴더의 날짜는 뜻이 달라 견주지 않는다.
     public var newerSide: FolderCompareSide? {
-        guard !mayBeDamaged, let left = items.left, let right = items.right else { return nil }
+        guard !mayBeDamaged, status != .kindsDiffer, let left = items.left, let right = items.right else { return nil }
         // 파일이 없는 패키지의 날짜는 폴더를 만든 때일 뿐이다(복사하다 만 백업).
         if (left.fileCount == 0) != (right.fileCount == 0) { return left.fileCount == 0 ? .right : .left }
         guard abs(left.modified - right.modified) > 2 else { return nil }

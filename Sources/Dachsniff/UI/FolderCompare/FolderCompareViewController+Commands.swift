@@ -63,6 +63,11 @@ extension FolderCompareViewController: NSMenuItemValidation {
     // MARK: - 키 입력
 
     func handleTableKey(_ event: NSEvent) -> Bool {
+        if event.charactersIgnoringModifiers == "/",
+           event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+            findInPane(nil)
+            return true
+        }
         guard let command = FileListKeyCommand(event: event) else { return false }
         switch command {
         case .open:
@@ -107,6 +112,9 @@ extension FolderCompareViewController: NSMenuItemValidation {
             })
         }
         items.append(.separator())
+        items.append(item("정보 가져오기") { [weak self] in
+            if let self { InfoWindowPresenter.shared.show(for: self.urls(of: rows)) }
+        })
         items.append(item("경로 복사") { [weak self] in self?.copyPaths(of: rows) })
         return items
     }

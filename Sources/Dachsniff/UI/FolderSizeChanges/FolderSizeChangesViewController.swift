@@ -10,6 +10,8 @@ final class FolderSizeChangesViewController: NSViewController {
     var onSetRecording: ((Bool) -> Void)?
     var onOpenFolder: ((URL) -> Void)?
     var onReveal: ((URL) -> Void)?
+    /// 지금 크기를 다시 센다.
+    var onRefresh: (() -> Void)?
 
     let table = FolderSizeChangesTable()
     let trend = FolderSizeTrendView()
@@ -125,7 +127,7 @@ final class FolderSizeChangesViewController: NSViewController {
             return
         }
         trend.show(.init(
-            name: row.map(FolderSizeChangesTable.name) ?? "전체", trend: points,
+            name: row.map(FolderSizeChangesTable.name) ?? "전체", isFolder: row != nil, trend: points,
             comparedDay: content.selected?.day, today: content.today))
         guard trend.isHidden else { return }
         // 그래프가 나타나며 표가 줄어도 고른 줄은 계속 보이게 한다.
@@ -139,15 +141,12 @@ final class FolderSizeChangesViewController: NSViewController {
 
     // MARK: - 동작
 
-    /// 앱이나 보관함 같은 패키지는 안을 여는 대신 상위 폴더에서 고른다.
     @objc private func openSelected(_ sender: Any?) {
-        guard let row = table.selectedRow, FolderSizeChangesTable.exists(row) else { return }
-        (row.isPackage ? onReveal : onOpenFolder)?(FolderSizeChangesTable.url(row))
+        table.selectedRow.map(open)
     }
 
     @objc private func revealSelected(_ sender: Any?) {
-        guard let row = table.selectedRow, FolderSizeChangesTable.exists(row) else { return }
-        onReveal?(FolderSizeChangesTable.url(row))
+        table.selectedRow.map(reveal)
     }
 
     @objc private func startRecording(_ sender: Any?) {
@@ -161,6 +160,12 @@ final class FolderSizeChangesViewController: NSViewController {
     @objc private func changeDay(_ sender: Any?) {
         guard entries.indices.contains(dayPopup.indexOfSelectedItem) else { return }
         onSelectDay?(entries[dayPopup.indexOfSelectedItem])
+    }
+
+    /// 그래프에서 누른 날과 비교한다. 오늘은 비교할 기록이 아니다.
+    private func compare(with day: CalendarDay) {
+        guard day != content?.selected?.day, let entry = entries.first(where: { $0.day == day }) else { return }
+        onSelectDay?(entry)
     }
 
     // MARK: - 구성
@@ -243,5 +248,9 @@ final class FolderSizeChangesViewController: NSViewController {
             self?.showTrend()
         }
         table.onOpen = { [weak self] in self?.openSelected(nil) }
+        table.menuItems = { [weak self] in self?.contextMenuItems(for: $0) ?? [] }
+        table.tableView.onKey = { [weak self] in self?.handleTableKey($0) ?? false }
+        trend.onShowEverything = { [weak self] in self?.table.tableView.deselectAll(nil) }
+        trend.plot.onPick = { [weak self] in self?.compare(with: $0.day) }
     }
 }

@@ -8,10 +8,10 @@ import Foundation
 public enum BrowserStatusText {
     public static func items(total: Int, selected: Int, selectedBytes: Int64?, folderBytes: Int64?) -> String {
         if selected > 0 {
-            let base = "\(total)개 중 \(selected)개 선택"
+            let base = "\(count(total))개 중 \(count(selected))개 선택"
             return selectedBytes.map { "\(base) · \(bytes($0))" } ?? base
         }
-        let base = "\(total)개 항목"
+        let base = "\(count(total))개 항목"
         return folderBytes.map { "\(base) · \(bytes($0))" } ?? base
     }
 
@@ -32,6 +32,11 @@ public enum BrowserStatusText {
         case let (name?, nil): return name
         case (nil, nil): return ""
         }
+    }
+
+    /// 천 단위로 끊은 개수. 예: "12,345".
+    public static func count(_ number: Int) -> String {
+        IndexStatusText.format(number)
     }
 
     public static func bytes(_ count: Int64) -> String {

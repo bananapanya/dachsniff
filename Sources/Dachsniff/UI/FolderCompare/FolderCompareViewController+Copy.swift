@@ -20,6 +20,8 @@ extension FolderCompareViewController {
     /// 단추를 누르면 복사할 줄. 고른 것이 없으면 보이는 줄 중 기본으로 복사할 것(`isCopiedByDefault`).
     func candidates(to side: FolderCompareSide, from selected: [FolderCompareRow]? = nil) -> [FolderCompareRow] {
         let selected = selected ?? results.selectedRows
+        // 이름으로 다 거르기 전에는 보이는 줄이 찾는 것보다 많다. 그것을 모두 복사하지 않게 한다.
+        if selected.isEmpty, nameMatcher.isPending { return [] }
         let rows = selected.isEmpty
             ? results.rows.filter { $0.isCopiedByDefault(to: side) }
             : selected.filter { $0.canCopy(to: side) }

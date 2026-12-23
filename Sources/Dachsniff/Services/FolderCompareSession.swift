@@ -30,7 +30,11 @@ final class FolderCompareSession {
     /// 비교를 시작한 뒤 다른 앱이 폴더 안을 바꿨을 때. 경로는 그쪽 폴더에서의 상대 경로다.
     var onOutsideChange: ((FolderCompareSide, [String]) -> Void)?
 
+    /// 파일을 모두 읽는 비교가 끝까지 갔을 때(연결이 끊긴 것도 포함). 중단하면 불리지 않는다.
+    var onContentsChecked: (() -> Void)?
+
     private var cancellation = SearchCancellation()
+    private var estimator = RemainingTimeEstimator()
     /// 확인했지만 아직 `comparison`에 넣지 않은 결과.
     private var matches: [Int: FolderContentMatch] = [:]
     private var nextApply: TimeInterval = 0
@@ -41,6 +45,20 @@ final class FolderCompareSession {
     var isRunning: Bool {
         if case .comparing = state { return true }
         return checking != nil
+    }
+
+    /// 내용을 다 읽을 때까지 남은 시간. 아직 모르면 nil.
+    /// 작은 파일부터 읽어 처음에는 느리므로, 그 속도로 큰 파일의 시간을 잘못 어림하지 않게 조금 읽은 뒤부터 준다.
+    var remainingSeconds: TimeInterval? {
+        guard let checking, checking.checkedBytes >= checking.totalBytes / 20 else { return nil }
+        return estimator.remaining(for: Self.transferProgress(checking))
+    }
+
+    private static func transferProgress(_ checking: FolderContentChecker.Progress) -> FileOperationProgress {
+        var progress = FileOperationProgress()
+        progress.completedBytes = checking.checkedBytes
+        progress.totalBytes = checking.totalBytes
+        return progress
     }
 
     deinit {
@@ -157,6 +175,7 @@ final class FolderCompareSession {
 
     private func checkContents(of comparison: FolderComparison, _ token: SearchCancellation) {
         checking = .init()
+        estimator = RemainingTimeEstimator()
         matches = [:]
         nextApply = 0
         if comparison.contentCheck != nil {
@@ -175,6 +194,7 @@ final class FolderCompareSession {
     private func receive(_ new: [Int: FolderContentMatch], _ progress: FolderContentChecker.Progress) {
         matches.merge(new) { $1 }
         checking = progress
+        estimator.record(Self.transferProgress(progress), state: .running, at: Date())
         if ProcessInfo.processInfo.systemUptime >= nextApply { applyMatches() }
         onChange?(false)
     }
@@ -186,6 +206,7 @@ final class FolderCompareSession {
         applyMatches()
         comparison?.releaseUnchecked()
         onChange?(false)
+        if comparison?.contentCheck != nil { onContentsChecked?() }
     }
 
     private func applyMatches() {

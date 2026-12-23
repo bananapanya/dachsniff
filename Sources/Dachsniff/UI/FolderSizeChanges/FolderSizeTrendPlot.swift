@@ -5,6 +5,8 @@ import DachsniffCore
 final class FolderSizeTrendPlot: NSView {
     /// 마우스가 가리키는 기록이 바뀌었을 때.
     var onHover: (() -> Void)?
+    /// 기록을 눌렀을 때.
+    var onPick: ((FolderSizeTrend.Point) -> Void)?
     /// 마우스에서 가장 가까운 기록. 그래프 밖이면 nil.
     private(set) var hovered: FolderSizeTrend.Point?
 
@@ -42,6 +44,7 @@ final class FolderSizeTrendPlot: NSView {
         sizeAxis = FolderSizeAxis(sizes: points.map(\.size))
         hovered = nil
         needsDisplay = true
+        window?.invalidateCursorRects(for: self)
     }
 
     // MARK: - 자리
@@ -78,6 +81,15 @@ final class FolderSizeTrendPlot: NSView {
 
     override func mouseExited(with event: NSEvent) {
         hover(at: nil)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        hover(at: convert(event.locationInWindow, from: nil).x)
+        if let hovered { onPick?(hovered) }
+    }
+
+    override func resetCursorRects() {
+        if onPick != nil, !points.isEmpty { addCursorRect(area, cursor: .pointingHand) }
     }
 
     /// 선을 정확히 짚지 않아도 되게 가로 자리만 본다.

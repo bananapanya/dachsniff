@@ -43,10 +43,15 @@ public enum FolderCompareText {
         "비교하는 중… 항목 \(count(progress.examinedCount))개"
     }
 
-    /// - Parameter isFull: 날짜가 같은 파일까지 모두 읽는 중인지.
-    public static func progress(_ progress: FolderContentChecker.Progress, isFull: Bool) -> String {
+    /// - Parameters:
+    ///   - isFull: 날짜가 같은 파일까지 모두 읽는 중인지.
+    ///   - remainingSeconds: 남은 시간. 아직 모르면 nil.
+    public static func progress(
+        _ progress: FolderContentChecker.Progress, isFull: Bool, remainingSeconds: TimeInterval? = nil
+    ) -> String {
         let bytes = "\(BrowserStatusText.bytes(progress.totalBytes)) 중 \(BrowserStatusText.bytes(progress.checkedBytes))"
-        return "\(isFull ? "파일 내용을 비교하는 중" : "날짜만 다른 항목의 내용을 확인하는 중")… \(count(progress.checkedCount))/\(count(progress.totalCount)) · \(bytes)"
+        let remaining = remainingSeconds.map { " · " + OperationProgressFormatter.remainingText($0) } ?? ""
+        return "\(isFull ? "파일 내용을 비교하는 중" : "날짜만 다른 항목의 내용을 확인하는 중")… \(count(progress.checkedCount))/\(count(progress.totalCount)) · \(bytes)\(remaining)"
     }
 
     /// 비교가 끝난 뒤의 한 줄. 비교하지 못한 것이 있으면 함께 알린다.
@@ -113,9 +118,10 @@ public enum FolderCompareText {
 
     // MARK: - 복사
 
-    /// 예: "오른쪽으로 12개 복사". 복사할 것이 없으면 "오른쪽으로 복사".
-    public static func copyButton(to side: FolderCompareSide, count: Int) -> String {
-        count == 0 ? "\(name(of: side))으로 복사" : "\(name(of: side))으로 \(self.count(count))개 복사"
+    /// 예: "오른쪽으로 12개 복사 (3.4GB)". 크기를 주지 않았거나 0이면 개수만, 복사할 것이 없으면 "오른쪽으로 복사".
+    public static func copyButton(to side: FolderCompareSide, count: Int, bytes: Int64 = 0) -> String {
+        guard count > 0 else { return "\(name(of: side))으로 복사" }
+        return "\(name(of: side))으로 \(self.count(count))개 복사" + (bytes > 0 ? " (\(BrowserStatusText.bytes(bytes)))" : "")
     }
 
     public static func copying(to side: FolderCompareSide) -> String {

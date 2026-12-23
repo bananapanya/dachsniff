@@ -10,7 +10,10 @@ extension FolderCompareViewController {
         if case .comparing(let progress) = session.state { return FolderCompareText.progress(progress) }
         guard let comparison = session.comparison else { return "" }
         // 내용을 읽는 데 몇 시간이 걸릴 수 있어, 폴더가 바뀌었다는 안내보다 진행 상황을 먼저 보인다.
-        if let checking = session.checking { return FolderCompareText.progress(checking, isFull: comparison.contentCheck != nil) }
+        if let checking = session.checking {
+            return FolderCompareText.progress(
+                checking, isFull: comparison.contentCheck != nil, remainingSeconds: session.remainingSeconds)
+        }
         if let side = session.disconnectedSide { return FolderCompareText.failure(.disconnected(side)) }
         guard let notice = isOutdated ? "폴더 내용이 바뀌었습니다. 다시 비교하세요." : message else {
             return FolderCompareText.summary(comparison)
@@ -35,7 +38,9 @@ extension FolderCompareViewController {
         case .stopped: return "비교를 중단했습니다."
         case .failed(let failure): return FolderCompareText.failure(failure)
         case .compared:
-            guard let comparison = session.comparison, comparison.rows.isEmpty else { return "해당하는 항목이 없습니다." }
+            guard let comparison = session.comparison, comparison.rows.isEmpty else {
+                return nameMatcher.isPending ? "" : "해당하는 항목이 없습니다."
+            }
             return FolderCompareText.noDifferences(comparison)
         }
     }

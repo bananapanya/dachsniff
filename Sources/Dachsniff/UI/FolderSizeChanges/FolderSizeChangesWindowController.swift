@@ -8,11 +8,16 @@ final class FolderSizeChangesWindowController: NSWindowController, NSWindowDeleg
 
     let content = FolderSizeChangesViewController()
     private let model: FolderSizeChangesModel
+    private static let size = WindowSizeMemory(key: "folderSizeChangesWindowSize")
+    /// 한 번 띄운 뒤에는 사용자가 옮긴 자리를 지킨다.
+    private var isPlaced = false
 
     init(model: FolderSizeChangesModel) {
         self.model = model
         super.init(window: Self.makeWindow(content))
         window?.delegate = self
+        window.map(Self.size.restore)
+        content.onRefresh = { [weak self] in self?.model.refresh() }
         content.onSelectDay = { [weak self] in self?.model.select($0) }
         content.onSetRecording = { [weak self] in self?.model.setRecording($0) }
         model.onChange = { [weak self] in self?.content.show($0) }
@@ -38,7 +43,8 @@ final class FolderSizeChangesWindowController: NSWindowController, NSWindowDeleg
     }
 
     func show() {
-        if window?.isVisible != true { window?.center() }
+        if !isPlaced { window?.center() }
+        isPlaced = true
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         model.refresh()
@@ -49,7 +55,12 @@ final class FolderSizeChangesWindowController: NSWindowController, NSWindowDeleg
         model.refresh()
     }
 
+    func windowDidEndLiveResize(_ notification: Notification) {
+        window.map(Self.size.save)
+    }
+
     func windowWillClose(_ notification: Notification) {
+        window.map(Self.size.save)
         model.close()
     }
 }

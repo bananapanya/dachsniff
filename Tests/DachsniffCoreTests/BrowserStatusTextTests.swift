@@ -9,6 +9,7 @@ import Foundation
         #expect(BrowserStatusText.items(total: 36, selected: 0, selectedBytes: nil, folderBytes: 2_000_000_000)
             == "36개 항목 · \(gb)")
         #expect(BrowserStatusText.items(total: 36, selected: 0, selectedBytes: nil, folderBytes: nil) == "36개 항목")
+        #expect(BrowserStatusText.items(total: 12345, selected: 1000, selectedBytes: nil, folderBytes: nil) == "12,345개 중 1,000개 선택")
     }
 
     @Test func showsSelectionTotalWhenKnown() {

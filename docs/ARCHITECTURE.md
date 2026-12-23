@@ -68,6 +68,7 @@
 | `FolderViewSettings` | 앱에 하나인 폴더별 보기 기억(`ViewModeStore`). 바뀌면 같은 폴더를 보는 탭에 알림, 잇따르는 변경은 모아서 저장 |
 | `FolderWatchController` | 탐색 화면 하나가 보는 폴더들(컬럼 보기면 모든 컬럼)의 `DirectoryWatcher` |
 | `FolderCompareSession` | 폴더 비교 창 하나의 비교: 백그라운드에서 비교하고 이어서 내용을 확인한다. 다시 시작하면 앞 비교의 늦은 결과는 버린다 |
+| `WindowSizeMemory` | 폴더 비교 창과 용량 변화 창의 크기를 기억했다가 다음에 열 때 되돌린다 |
 | `ThumbnailCache` | Quick Look 썸네일 생성과 메모리 캐시. 아이콘·갤러리·미리보기 컬럼·미리보기 패널이 같이 쓴다 |
 | `SearchIndexService` (`+Volumes`, `+Exclusions`) | 빠른 검색을 처음 열거나 색인 다시 만들기를 선택할 때 색인을 시작한다. 종료 시 저장, 상태 관찰, 제외 폴더 관리도 담당한다. `beginTemporaryUse`는 돌려준 것을 들고 있는 동안만 색인을 켠다 |
 | `FolderSizeHistoryService`, `FolderSizeReader` | 용량 변화: 사용자가 켰으면 하루에 한 번 색인을 잠깐 켜서 폴더 크기를 기록하고, 고른 날의 기록과 지금을 비교하고, 이어서 추이를 읽는다 |
@@ -108,7 +109,7 @@
 | `FileDragSupport` | 목록·탭·사이드바가 같이 쓰는 파일 끌어 놓기 판정과 커서 표시 |
 | `FileOperationErrorPresenter` | 오류별 경로·사유 전체 표시와 실패 항목 재시도 |
 | `QuickSearchWindowController` (`QuickSearchViewController`, `QuickSearchResultsView`, `QuickSearchFilterBar`, `QuickSearchStatusBar`) | 빠른 검색 창: 입력할 때마다 색인 검색, 종류·정렬, 색인 상태와 권한 안내, 열기·탐색 창에서 보기 |
-| `FolderCompare/` (`FolderCompareWindowController`, `FolderCompareViewController`, `FolderCompareResultsView`, `FolderCompareRootView`) | 폴더 비교 창: 두 폴더 고르기, 차이 목록과 거르기, 한쪽으로 복사(대치하기 전에 묻기), 훑어보기·탐색 창에서 보기 |
+| `FolderCompare/` (`FolderCompareWindowController`, `FolderCompareViewController`, `FolderCompareResultsView`, `FolderCompareRootView`, `FolderCompareNameMatcher`) | 폴더 비교 창: 두 폴더 고르기, 차이 목록과 거르기, 한쪽으로 복사(대치하기 전에 묻기), 훑어보기·탐색 창에서 보기 |
 | `FolderSizeChanges/` (`FolderSizeChangesPresenter`, `FolderSizeChangesModel`, `FolderSizeChangesViewController`, `FolderSizeChangesTable`, `FolderSizeTrendView`, `FolderSizeTrendPlot`, `FolderSizeChangesWindowController`) | 용량 변화 창: 기록 켜고 끄기, 비교할 날 고르기, 변한 폴더 목록, 고른 폴더(없으면 전체)의 추이 그래프, 탐색 창에서 열기. 창이 열려 있고 비교할 기록이 있는 동안만 색인을 켜 둔다 |
 | `SearchBarView` (`LiveSearchField`), `PaneSearchController`, `BrowserViewController+Search` | 칸 안 검색(⌘F): 막대(조합 중인 한글까지 바로 찾는 입력란), Spotlight와 색인 결과 합치기, 결과 모드의 목록·상태 줄·명령, 사이드바 태그로 찾기 |
 | `FileContextMenu` | 항목 문맥 메뉴(모든 보기 방식): 열릴 때마다 대상에 맞춰 다음으로 열기·공유·태그·iCloud·꺼내기를 채운다 |

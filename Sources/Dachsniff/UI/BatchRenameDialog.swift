@@ -31,7 +31,7 @@ private final class BatchRenameDialog: NSObject, NSTextFieldDelegate {
     }
 
     func show(in window: NSWindow, submit: @escaping ([RenameChange]) -> Void) {
-        alert.messageText = "\(items.count)개 항목 이름 변경"
+        alert.messageText = "\(BrowserStatusText.count(items.count))개 항목 이름 변경"
         alert.informativeText = "확장자는 유지됩니다. 시작 번호를 지정하면 목록 순서대로 번호가 붙습니다."
         alert.addButton(withTitle: "변경")
         alert.addButton(withTitle: "취소")

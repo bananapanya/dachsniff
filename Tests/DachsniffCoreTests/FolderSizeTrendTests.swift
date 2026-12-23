@@ -249,3 +249,19 @@ import Foundation
         #expect(single.ticks.count == 1 && single.position(of: single.last) == 1)
     }
 }
+
+/// 그래프에서 짚은 기록의 문구.
+@Suite struct FolderSizeTrendPointTextTests {
+    @Test func saysHowMuchChangedSinceThePreviousRecord() {
+        let today = CalendarDay(Date())
+        func point(_ days: Int, _ size: Int64) -> FolderSizeTrend.Point { .init(day: today.adding(days: days), size: size) }
+        let trend = FolderSizeTrend(points: [point(-9, 100_000_000), point(-2, 100_000_000), point(0, 60_000_000)])
+        func text(_ index: Int) -> String {
+            FolderSizeHistoryText.point(trend.points[index], after: trend.previous(of: trend.points[index]), today: today)
+        }
+        #expect(text(0) == FolderSizeHistoryText.point(trend.points[0], today: today))
+        #expect(text(1).hasSuffix(" · 직전 기록과 같음"))
+        #expect(text(2).hasSuffix(" · 직전 기록보다 −\(BrowserStatusText.bytes(40_000_000))"))
+        #expect(trend.previous(of: point(-5, 1)) == nil)
+    }
+}

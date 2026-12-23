@@ -41,7 +41,7 @@ extension BrowserCollectionPanel {
                     Row(name: item.url.lastPathComponent, detail: item.originalURL?.path ?? "알 수 없음 · 다른 위치로 복원 가능",
                         destination: .trash(item))
                 }
-                let message = result.errors.isEmpty ? "\(items.count)개 항목" : "일부 위치에 접근할 수 없습니다. " + result.errors.joined(separator: "\n")
+                let message = result.errors.isEmpty ? "\(BrowserStatusText.count(items.count))개 항목" : "일부 위치에 접근할 수 없습니다. " + result.errors.joined(separator: "\n")
                 self.display(items, message: message)
             }
         }

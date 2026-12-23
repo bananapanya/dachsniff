@@ -49,7 +49,7 @@ final class FolderFilterBar: NSStackView, NSSearchFieldDelegate {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         count.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         count.textColor = .secondaryLabelColor
-        count.stringValue = "\(host.filterSource.count)개"
+        count.stringValue = "\(BrowserStatusText.count(host.filterSource.count))개"
         let close = NSButton(title: "닫기", target: self, action: #selector(closeFilter))
         close.controlSize = .small
         close.toolTip = "필터 닫기 (Esc)"
@@ -137,7 +137,7 @@ final class FolderFilterBar: NSStackView, NSSearchFieldDelegate {
         let total = host.filterSource.count
         let redraw = matches != nil || items != nil
         matches = items
-        count.stringValue = items.map { "\($0.count) / \(total)" } ?? "\(total)개"
+        count.stringValue = items.map { "\(BrowserStatusText.count($0.count)) / \(BrowserStatusText.count(total))" } ?? "\(BrowserStatusText.count(total))개"
         if redraw { host.redrawFilter() }
         onUpdate?()
         if focusAfterUpdate {

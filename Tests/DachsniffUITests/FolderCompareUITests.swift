@@ -35,6 +35,11 @@ extension BrowsingUITests {
         controller.results.rows.map(\.path)
     }
 
+    /// 복사 단추의 글자. 크기는 시스템 언어에 따라 달리 적힌다.
+    private func copyTitle(_ side: FolderCompareSide, _ count: Int, bytes: Int64) -> String {
+        "\(FolderCompareText.name(of: side))으로 \(count)개 복사 (\(BrowserStatusText.bytes(bytes)))"
+    }
+
     @Test func comparesTwoFoldersAndCopiesWhatIsMissing() async throws {
         let left = try folder(["a": "1", "sub/b": "2", "touched": "same"])
         let right = try folder(["c": "3", "sub/": "", "touched": "same"], later: 100)
@@ -48,11 +53,11 @@ extension BrowsingUITests {
         #expect(names(controller) == ["a", "c", "sub/b"])
         #expect(FolderCompareFilter.allCases.map { controller.filterControl.label(forSegment: $0.rawValue) }
             == ["전체 3", "왼쪽에만 2", "오른쪽에만 1", "다름 0"])
-        #expect(controller.copyButtons.map(\.title) == BothSides(left: "왼쪽으로 1개 복사", right: "오른쪽으로 2개 복사"))
+        #expect(controller.copyButtons.map(\.title) == BothSides(left: copyTitle(.left, 1, bytes: 1), right: copyTitle(.right, 2, bytes: 2)))
 
         // 고르면 고른 것만 복사한다. 그쪽에만 있는 항목은 되돌려 보낼 것이 없다.
         controller.results.tableView.selectRowIndexes([0], byExtendingSelection: false)
-        #expect(controller.copyButtons.map(\.title) == BothSides(left: "왼쪽으로 복사", right: "오른쪽으로 1개 복사"))
+        #expect(controller.copyButtons.map(\.title) == BothSides(left: "왼쪽으로 복사", right: copyTitle(.right, 1, bytes: 1)))
         #expect(controller.copyButtons.map(\.isEnabled) == BothSides(left: false, right: true))
         controller.copyToRight(nil)
         #expect(controller.copying.count == 1)
@@ -61,7 +66,7 @@ extension BrowsingUITests {
         #expect(controller.statusLabel.stringValue == "오른쪽으로 1개를 복사했습니다.")
         #expect(FileManager.default.fileExists(atPath: right.appendingPathComponent("a").path))
         // 고른 줄이 복사되어 사라지면 단추는 빠진 것 전부를 복사한다. 두 번 클릭의 두 번째가 그것을 누르지 않게 한다.
-        #expect(controller.copyButtons.right.title == "오른쪽으로 1개 복사")
+        #expect(controller.copyButtons.right.title == copyTitle(.right, 1, bytes: 1))
         controller.copyButtons.right.performClick(nil)
         #expect(controller.copying.isEmpty)
         await pause(NSEvent.doubleClickInterval)
@@ -95,7 +100,7 @@ extension BrowsingUITests {
         // 더 최신인 왼쪽을 덮어쓰는 일은 직접 골라야만 한다.
         #expect(!controller.copyButtons.left.isEnabled)
         controller.results.tableView.selectRowIndexes([0], byExtendingSelection: false)
-        #expect(controller.copyButtons.left.title == "왼쪽으로 1개 복사")
+        #expect(controller.copyButtons.left.title == copyTitle(.left, 1, bytes: 10))
         #expect(FileManager.default.contents(atPath: right.appendingPathComponent("a").path) == Data("right side".utf8))
     }
 
@@ -254,9 +259,9 @@ extension BrowsingUITests {
             controller.contextMenuItems(for: controller.results.rows.filter { names.contains($0.path) })
                 .filter { !$0.isSeparatorItem }.map { ($0.action == nil ? "-" : "") + $0.title }
         }
-        #expect(menu("a") == ["오른쪽으로 1개 복사", "-왼쪽으로 복사", "왼쪽 항목 보기", "-오른쪽 항목 보기", "경로 복사"])
-        #expect(menu("both") == ["오른쪽으로 1개 복사", "왼쪽으로 1개 복사", "왼쪽 항목 보기", "오른쪽 항목 보기", "경로 복사"])
-        #expect(menu("a", "b", "both") == ["오른쪽으로 2개 복사", "왼쪽으로 2개 복사", "-왼쪽 항목 보기", "-오른쪽 항목 보기", "경로 복사"])
+        #expect(menu("a") == ["오른쪽으로 1개 복사", "-왼쪽으로 복사", "왼쪽 항목 보기", "-오른쪽 항목 보기", "정보 가져오기", "경로 복사"])
+        #expect(menu("both") == ["오른쪽으로 1개 복사", "왼쪽으로 1개 복사", "왼쪽 항목 보기", "오른쪽 항목 보기", "정보 가져오기", "경로 복사"])
+        #expect(menu("a", "b", "both") == ["오른쪽으로 2개 복사", "왼쪽으로 2개 복사", "-왼쪽 항목 보기", "-오른쪽 항목 보기", "정보 가져오기", "경로 복사"])
 
         // Return은 있는 쪽을 탐색 창에서 보여 주고, 경로 복사는 양쪽 경로를 모두 담는다.
         for row in 0..<3 {
@@ -296,5 +301,144 @@ extension BrowsingUITests {
         #expect(selections == 1)
         #expect(top() == before || top() == before + 1)
         #expect(view.rows[view.tableView.rows(in: view.tableView.visibleRect).location].id >= 95)
+    }
+
+    /// 이름으로 거르면 보이는 줄만 세고 복사한다.
+    @Test func narrowsAComparisonByName() async throws {
+        let left = try folder(["사진/바다.jpg": "123", "사진/산.png": "12", "문서/바다 기록.txt": "1", "both.jpg": "left"], later: 100)
+        let right = try folder(["사진/": "", "문서/": "", "both.jpg": "right side"])
+        defer { [left, right].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let (controller, window) = comparing(left, right)
+        defer { window.close() }
+        await finishComparing(controller)
+        #expect(controller.results.rows.count == 4)
+        func labels() -> [String?] { FolderCompareFilter.allCases.map { controller.filterControl.label(forSegment: $0.rawValue) } }
+
+        // "/"와 ⌘F로 들어간다.
+        controller.results.tableView.keyDown(with: key("/", code: 44, in: window))
+        #expect(controller.nameField.currentEditor() != nil)
+        // 메뉴의 찾기는 첫 응답자에서 위로 올라가며 받을 곳을 찾는다.
+        window.makeFirstResponder(controller.results.tableView)
+        #expect(controller.results.tableView.tryToPerform(#selector(BrowserViewController.findInPane(_:)), with: nil))
+        #expect(controller.nameField.currentEditor() != nil)
+        controller.setNameFilter("jpg")
+        #expect(Set(names(controller)) == ["사진/바다.jpg", "both.jpg"])
+        #expect(labels() == ["전체 2", "왼쪽에만 1", "오른쪽에만 0", "다름 1"])
+        // 초성과 폴더 이름도 되고, 낱말은 순서와 관계없이 모두 맞아야 한다.
+        controller.setNameFilter("ㅂㄷ 사진")
+        #expect(names(controller) == ["사진/바다.jpg"])
+        #expect(controller.copyButtons.right.title == copyTitle(.right, 1, bytes: 3))
+        controller.setNameFilter("없는 이름")
+        #expect(controller.emptyLabel.stringValue == "해당하는 항목이 없습니다.")
+        #expect(!controller.copyButtons.right.isEnabled)
+
+        // 다시 비교해도 남고, 보이는 것만 복사한다.
+        controller.setNameFilter("바다")
+        await finishComparing(controller)
+        #expect(Set(names(controller)) == ["사진/바다.jpg", "문서/바다 기록.txt"])
+        await pause(NSEvent.doubleClickInterval)
+        controller.copyButtons.right.performClick(nil)
+        await wait { controller.copying.isEmpty }
+        #expect(FileManager.default.fileExists(atPath: right.appendingPathComponent("사진/바다.jpg").path))
+        #expect(!FileManager.default.fileExists(atPath: right.appendingPathComponent("사진/산.png").path))
+        #expect(names(controller).isEmpty)
+
+        // Return은 아무 줄도 고르지 않고 표로, Esc는 지우고 표로 간다.
+        let editor = NSTextView()
+        editor.string = "산"
+        controller.findInPane(nil)
+        #expect(controller.control(controller.nameField, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        #expect(names(controller) == ["사진/산.png"] && controller.results.selectedRows.isEmpty)
+        #expect(window.firstResponder === controller.results.tableView)
+        #expect(controller.control(controller.nameField, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))))
+        #expect(controller.nameField.stringValue.isEmpty && names(controller).count == 2)
+
+        // 다른 폴더를 비교할 때 옛 낱말에 가려지지 않는다.
+        controller.setNameFilter("산")
+        controller.setFolder(left.appendingPathComponent("사진", isDirectory: true), on: .left)
+        #expect(controller.nameField.stringValue.isEmpty)
+        await wait { !controller.session.isRunning }
+    }
+
+    @Test func tellsWhenContentsAreChecked() async throws {
+        let left = try folder(["a": "12345"]), right = try folder(["a": "12345"])
+        defer { [left, right].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let session = FolderCompareSession()
+        var finished = 0
+        session.onContentsChecked = { finished += 1 }
+        session.start(left: left, right: right)
+        await wait { session.state == .compared && !session.isRunning }
+        #expect(finished == 0)
+        session.start(left: left, right: right, checksContents: true)
+        await wait { finished > 0 }
+        #expect(finished == 1 && session.remainingSeconds == nil)
+        session.start(left: left, right: right, checksContents: true)
+        session.stop()
+        await pause(0.2)
+        #expect(finished == 1)
+    }
+
+    @Test func helperWindowsKeepTheirSize() throws {
+        let defaults = try #require(UserDefaults(suiteName: "dachsniff-ui-size-\(UUID().uuidString)"))
+        let memory = WindowSizeMemory(key: "size", defaults: defaults)
+        func window() -> NSWindow {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 400), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentMinSize = NSSize(width: 300, height: 200)
+            return window
+        }
+        func size(_ window: NSWindow) -> NSSize { window.contentRect(forFrameRect: window.frame).size }
+        let first = window()
+        memory.restore(first)
+        #expect(size(first) == NSSize(width: 500, height: 400))
+        first.setContentSize(NSSize(width: 620, height: 430))
+        memory.save(first)
+        let second = window()
+        memory.restore(second)
+        #expect(size(second) == NSSize(width: 620, height: 430))
+        // 너무 작거나 읽을 수 없는 값은 고쳐 쓰거나 버린다.
+        defaults.set("{10, 10}", forKey: "size")
+        memory.restore(second)
+        #expect(size(second) == NSSize(width: 300, height: 200))
+        defaults.set("엉뚱한 값", forKey: "size")
+        memory.restore(second)
+        #expect(size(second) == NSSize(width: 300, height: 200))
+        if let screen = NSScreen.main {
+            defaults.set("{90000, 90000}", forKey: "size")
+            memory.restore(second)
+            #expect(second.frame.width <= screen.visibleFrame.width && second.frame.height <= screen.visibleFrame.height)
+        }
+    }
+
+    /// 줄이 많으면 백그라운드에서 거르고, 그동안 앞의 결과를 보인다.
+    @Test func matchesManyNamesInTheBackground() async throws {
+        let item = SeenItem(kind: .file, size: 1, modified: 0)
+        func rows(_ ids: Range<Int>) -> [FolderCompareRow] {
+            ids.map {
+                let path = $0 % 2 == 0 ? "짝/\($0).jpg" : "홀/\($0).txt"
+                return FolderCompareRow(id: $0, status: .only(.left), paths: BothSides(left: path, right: path), items: BothSides(left: item, right: nil))
+            }
+        }
+        let matcher = FolderCompareNameMatcher(immediateLimit: 100), all = rows(0..<5_000)
+        var changes = 0
+        matcher.onChange = { changes += 1 }
+        #expect(matcher.rows(from: all, generation: 1).count == 5_000 && !matcher.isPending)
+        matcher.text = "jpg"
+        #expect(matcher.rows(from: all, generation: 1).count == 5_000 && matcher.isPending)
+        // 찾는 동안 낱말이 바뀌면 앞의 것은 버린다.
+        matcher.text = "txt"
+        _ = matcher.rows(from: all, generation: 1)
+        await wait { !matcher.isPending }
+        await pause(0.1)
+        #expect(changes == 1)
+        #expect(matcher.rows(from: all, generation: 1).allSatisfy { $0.id % 2 == 1 })
+        // 새로 생긴 줄만 견주고, 없어진 줄은 빠진다.
+        #expect(matcher.rows(from: rows(4_990..<5_050), generation: 1).count == 30 && !matcher.isPending)
+        // 다시 비교하면 거르지 않은 줄을 보이지 않는다.
+        #expect(matcher.rows(from: all, generation: 2).isEmpty && matcher.isPending)
+        await wait { !matcher.isPending }
+        #expect(matcher.rows(from: all, generation: 2).count == 2_500)
+        matcher.text = ""
+        #expect(matcher.rows(from: all, generation: 2).count == 5_000)
     }
 }

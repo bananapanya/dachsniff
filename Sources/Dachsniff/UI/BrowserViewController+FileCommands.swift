@@ -132,7 +132,7 @@ extension BrowserViewController {
 
     /// Finder처럼 대상을 제목에 넣는다: "“a.txt” 압축", "3개 항목 압축".
     private func compressTitle(count: Int) -> String {
-        if count > 1 { return "\(count)개 항목 압축" }
+        if count > 1 { return "\(BrowserStatusText.count(count))개 항목 압축" }
         guard count == 1, let item = activeView.actionItems.first else { return "압축" }
         return "“\(item.name)” 압축"
     }

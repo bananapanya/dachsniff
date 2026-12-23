@@ -85,7 +85,7 @@ public enum FileOperation: Equatable {
             return "\(record.kind.actionName) 되돌리는 중"
         }
         let urls = sourceURLs
-        let subject = urls.count == 1 ? "“\(urls[0].lastPathComponent)”" : "\(urls.count)개 항목"
+        let subject = urls.count == 1 ? "“\(urls[0].lastPathComponent)”" : "\(BrowserStatusText.count(urls.count))개 항목"
         return "\(subject) \(kind.progressVerb)"
     }
 
