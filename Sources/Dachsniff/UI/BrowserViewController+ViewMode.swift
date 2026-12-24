@@ -42,6 +42,7 @@ extension BrowserViewController {
         if settings.mode != viewSettings.mode || columnView != nil { closeFolderFilter() }
         viewSettings = settings
         toolbar.showMode(settings.mode)
+        toolbar.setPreviewActive(settings.showsPreview)
         syncContentMode(populate: populate)
         content.setPreviewVisible(settings.showsPreview && content.mode != .column)
         updatePreviewPane()

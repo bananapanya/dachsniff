@@ -109,6 +109,50 @@ extension BrowsingUITests {
         #expect(texts(in: pane.view).contains { $0.contains("5 KB") })
     }
 
+    /// 도구 막대 단추는 미리보기를 켜고 끄며, 다른 경로(메뉴, 폴더 이동)로 바뀐 상태도 따라간다.
+    @Test func previewButtonTogglesAndFollowsTheFolderSetting() async throws {
+        let folder = try temporaryFolder(["a.txt"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sub = folder.appendingPathComponent("sub", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let (browser, window) = await browser(folder)
+        defer { window.close() }
+        let button = browser.toolbar.previewButton
+        #expect(!button.showsAccentBackground)
+        button.performClick(nil)
+        #expect(browser.content.isPreviewVisible)
+        #expect(button.showsAccentBackground)
+        browser.navigate(to: sub)
+        await wait { !button.showsAccentBackground }
+        #expect(!button.showsAccentBackground, "설정하지 않은 폴더에서는 꺼진 모양이다")
+        #expect(!browser.content.isPreviewVisible)
+        browser.goBack(nil)
+        await wait { button.showsAccentBackground }
+        #expect(button.showsAccentBackground)
+        browser.togglePreviewPane(nil)
+        #expect(!button.showsAccentBackground)
+        #expect(!browser.content.isPreviewVisible)
+    }
+
+    /// 좁아지면 터미널, 공유, 미리보기 순으로 접고 검색은 남긴다.
+    @Test func previewButtonCollapsesAfterTheOtherActions() {
+        // 창에 넣으면 창의 제약이 너비를 되돌리므로 도구 막대만 만든다.
+        let action = #selector(NSResponder.cancelOperation(_:))
+        let toolbar = BrowserToolbar(target: NSResponder(), pathBar: NSView(), back: action, forward: action, up: action,
+                                     preview: action, terminal: action, share: action, search: action)
+        var shownCounts: Set<Int> = []
+        for width in stride(from: CGFloat(900), through: 240, by: -10) {
+            toolbar.view.setFrameSize(NSSize(width: width, height: BrowserToolbarView.height))
+            toolbar.view.needsLayout = true
+            toolbar.view.layoutSubtreeIfNeeded()
+            let shown = [toolbar.previewButton, toolbar.shareButton, toolbar.terminalButton].map { !$0.isHidden }
+            #expect(shown == shown.sorted { $0 && !$1 }, "너비 \(width)")
+            #expect(!toolbar.searchButton.isHidden)
+            shownCounts.insert(shown.filter { $0 }.count)
+        }
+        #expect(shownCounts == [0, 1, 2, 3])
+    }
+
     @Test func refreshedLookupReportsTheNewValueOnce() async {
         var reads: [String: Int] = [:]
         let lock = NSLock()
