@@ -4,7 +4,7 @@ import Foundation
 public struct DirectoryLoader {
     private static let keys: Set<URLResourceKey> = [
         .nameKey, .isDirectoryKey, .isPackageKey, .isHiddenKey, .isSymbolicLinkKey, .isAliasFileKey,
-        .fileSizeKey, .contentModificationDateKey, .creationDateKey,
+        .fileSizeKey, .contentModificationDateKey, .creationDateKey, .isVolumeKey,
     ]
 
     public init() {}
@@ -49,6 +49,22 @@ public struct DirectoryLoader {
         return makeItem(url, lookup: &lookup)
     }
 
+    /// 여러 항목을 차례로 읽는다(검색 결과). 없는 것은 뺀다. 취소되면 nil.
+    public func items(at urls: [URL], isCancelled: () -> Bool = { false }) -> [FileItem]? {
+        var lookup = Lookup()
+        var items: [FileItem] = []
+        items.reserveCapacity(urls.count)
+        for start in stride(from: 0, to: urls.count, by: 128) {
+            if isCancelled() { return nil }
+            autoreleasepool {
+                for url in urls[start..<min(start + 128, urls.count)] where (try? url.checkResourceIsReachable()) == true {
+                    items.append(makeItem(url, lookup: &lookup))
+                }
+            }
+        }
+        return items
+    }
+
     /// 폴더에 그 이름으로 저장된 항목. 없으면 nil.
     /// 대소문자를 가리지 않는 볼륨은 옛 이름으로 물어도 항목을 내준다. 저장된 이름이 다르면 그 이름은 사라진 것이다.
     public func item(named name: String, in folder: URL) -> FileItem? {
@@ -86,13 +102,17 @@ public struct DirectoryLoader {
         )
     }
 
-    /// 종류 이름은 항목마다 물으면 읽기 시간의 대부분을 쓴다. 보통 파일은 확장자로 정해지므로 확장자마다 한 번만 묻는다.
+    /// 종류 이름은 항목마다 물으면 읽기 시간의 대부분을 쓴다. 보통 파일은 확장자로 정해지므로 확장자마다,
+    /// 확장자 없는 보통 폴더는 모두 같으므로 한 번만 묻는다. 확장자 없는 파일은 내용에 따라 다를 수 있다.
     private func kind(of url: URL, _ values: URLResourceValues?, cache: inout [String: String]) -> String? {
         let ext = url.pathExtension
-        let plain = values?.isDirectory == false && values?.isSymbolicLink == false && values?.isAliasFile == false && !ext.isEmpty
-        if plain, let known = cache[ext] { return known }
+        let isPlainFolder = values?.isDirectory == true && values?.isPackage == false && values?.isVolume == false && ext.isEmpty
+        let isPlainFile = values?.isDirectory == false && !ext.isEmpty
+        let isShared = (isPlainFolder || isPlainFile) && values?.isSymbolicLink == false && values?.isAliasFile == false
+        // 폴더의 자리는 확장자와 겹치지 않는 빈 문자열이다.
+        if isShared, let known = cache[ext] { return known }
         let kind = (try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey]))?.localizedTypeDescription
-        if plain { cache[ext] = kind }
+        if isShared { cache[ext] = kind }
         return kind
     }
 }

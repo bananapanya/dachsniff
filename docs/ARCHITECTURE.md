@@ -44,7 +44,7 @@
 | `BrowserStatusText` | 상태 줄 문구: 항목 수·선택과 크기(폴더 전체 또는 고른 항목의 합), 볼륨 이름과 남은 공간 |
 | `FolderSizeTable` | 색인으로 센 폴더 크기: 색인이 들고 있는 폴더별 디스크 사용량(할당 크기) 합(`IndexStore.subtreeAllocated`, 변경마다 상위 폴더에 차이만 더함)을 읽어 목록 항목에 채우기. 폴더를 열 때는 색인 잠금을 기다리지 않음 |
 | `FolderSizeHistory/` (`FolderSizeSample`, `FolderSizeHistoryStore`, `FolderSizeChangeReport`, `FolderSizeChangeTree`, `FolderSizeTrend`, `FolderSizeTrendBuilder`, `FolderSizeTrendAxis`, `CalendarDay`, `FolderSizeHistoryText`) | 용량 변화: 색인에서 큰 폴더의 크기 모으기, 하루에 한 파일로 저장하고 오래된 것 솎아 내기, 두 기록의 차이를 겹치지 않는 줄로 나누기, 여러 폴더의 날짜별 크기(추이)를 기록을 한 번만 훑어 만들기, 추이 그래프의 눈금, 창의 문구 |
-| `FreedMemory` | 색인을 내린 뒤 할당기가 붙들고 있는 메모리를 시스템에 돌려주기 |
+| `FreedMemory` | 색인을 새로 만들거나 저장하거나 내린 뒤 할당기가 붙들고 있는 메모리를 시스템에 돌려주기 |
 | `SpotlightQueryString` | 검색어 → Spotlight 질의(이름, 내용 포함, 와일드카드, 따옴표) |
 | `PaneSearchRequest`, `SearchResultSet`, `PaneSearchStatusText` | 칸 안 검색: 어디에 물을지(색인 병합 여부, 태그로 찾기), 결과 합치기(경로 중복 제거·상한), 상태 줄 문구와 결과 위치 |
 | `FileInfo`, `FileInfoLoader`, `FileAttributeEditor`, `InfoText`, `PosixPermissions` | 정보 가져오기: 항목·여러 항목 요약 정보, 잠금·숨김·확장자·설명·권한 바꾸기, 표시 문구 |
@@ -73,7 +73,7 @@
 | `SearchIndexService` (`+Volumes`, `+Exclusions`) | 빠른 검색을 처음 열거나 색인 다시 만들기를 선택할 때 색인을 시작한다. 종료 시 저장, 상태 관찰, 제외 폴더 관리도 담당한다. `beginTemporaryUse`는 돌려준 것을 들고 있는 동안만 색인을 켠다 |
 | `FolderSizeHistoryService`, `FolderSizeReader` | 용량 변화: 사용자가 켰으면 하루에 한 번 색인을 잠깐 켜서 폴더 크기를 기록하고, 고른 날의 기록과 지금을 비교하고, 이어서 추이를 읽는다 |
 | `FolderSizeService` | 앱에 하나인 폴더 크기 표(`SearchIndexService.folderSizes`): 색인이 바뀌면 몇 초 안에 탐색 화면에 알림(다시 세지 않음) |
-| `SpotlightSearch` | `NSMetadataQuery`로 이름·내용·태그 검색(폴더 아래 또는 이 Mac), 찾는 대로 묶음 전달 |
+| `SpotlightSearch` | `NSMetadataQuery`로 이름·내용·태그 검색(폴더 아래 또는 이 Mac), 찾는 대로 묶음 전달. 결과가 많아도 화면이 멈추지 않게 조금씩 나눠 읽는다 |
 | `TagCenter`, `InfoWindowPresenter`, `PendingMetadataWrites` | 태그 읽기·쓰기 창구(바뀌면 알림), 정보 창·요약 창 띄우기(속성이 바뀌면 알림), 종료 전에 끝나기를 기다릴 속성 쓰기 |
 | `BoundedLookup`, `FolderDisplayCache`, `FolderProbe` | 메인 스레드를 오래 막지 않는 디스크 읽기: 짧게만 기다리는 조회, 폴더 이름·아이콘, 폴더가 곧바로 답하는지 |
 | `OpenWithMenu`, `ShareMenu`, `SystemServices`, `FileServicesProvider` | 다음으로 열기·공유 하위 메뉴와 공유 선택기, 앱 메뉴의 서비스 메뉴와 선택한 파일 내주기 |

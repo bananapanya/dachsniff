@@ -134,6 +134,12 @@ extension QuickSearchEngine {
         } catch {
             updateStatus { $0.lastSaveError = error.localizedDescription }
         }
+        returnFreedMemory()
+    }
+
+    /// 색인을 새로 만들거나 줄이면 놓은 배열이 색인만큼 남는다(`FreedMemory`). 부른 쪽이 옛 색인까지 놓은 뒤에 돌려준다.
+    private func returnFreedMemory() {
+        workQueue.asyncAfter(deadline: .now() + 1) { FreedMemory.returnToSystem() }
     }
 
     /// 다음 시작 때 다시 읽어 볼 막힌 폴더. 볼륨 루트 아래 것은 뺀다(볼륨 루트는 스냅샷에서 되살리지 않는다).

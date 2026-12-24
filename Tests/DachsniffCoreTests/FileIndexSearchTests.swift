@@ -152,6 +152,25 @@ import Foundation
         #expect(page.hits.count == 5)
     }
 
+    /// 조각마다 추린 상위 항목을 합친 결과는, 모두 정렬해 잘라 낸 것과 순서까지 같아야 한다.
+    @Test func largePagesKeepTheFullOrderAcrossChunks() throws {
+        let index = makeIndex([])
+        let root = try #require(index.lookup(path: "/r"))
+        let count = IndexSearcher.chunkSize * 3 + 11
+        for number in 0..<count {
+            index.insert(name: "f\(number &* 7919 % count)", under: root, isDirectory: false, size: Int64(number % 97))
+        }
+        for sort in [SearchQuery.Sort.relevance, .name(ascending: true), .name(ascending: false), .size(ascending: false)] {
+            let all = try index.search(SearchQuery(text: "f", sort: sort, limit: count)).hits.map(\.id)
+            #expect(all.count == count)
+            for (offset, limit) in [(0, 5000), (0, 40_000), (20_000, 200), (count - 3, 10)] {
+                let page = try index.search(SearchQuery(text: "f", sort: sort, offset: offset, limit: limit))
+                #expect(page.totalCount == count)
+                #expect(page.hits.map(\.id) == Array(all.dropFirst(offset).prefix(limit)))
+            }
+        }
+    }
+
     // MARK: - 취소
 
     @Test func cancelledSearchThrows() throws {

@@ -25,7 +25,20 @@ final class SpotlightSearch {
     private var deliveredPaths = Set<String>()
     /// 처음 모으는 동안에는 결과가 뒤에 붙기만 하므로 여기부터 읽는다.
     private var scannedCount = 0
+    /// 찾았지만 아직 읽지 않은 항목.
+    private var unread: ArraySlice<NSMetadataItem> = []
+    /// 읽었지만 아직 넘기지 않은 항목.
+    private var batch: [FileItem] = []
+    private var lastDelivery: TimeInterval = 0
+    private var isReading = false
+    /// 처음 모으기가 끝났지만 남은 항목을 읽느라 아직 알리지 않았다.
+    private var owesFinish = false
     private var notificationTokens: [NSObjectProtocol] = []
+
+    /// 한 번에 메인 스레드를 잡는 시간. 수천 개를 이어서 읽으면 화면이 1초쯤 멈춘다.
+    private static let readLimit: TimeInterval = 0.012
+    /// 결과를 넘기는 간격. 넘길 때마다 목록을 다시 정렬하므로 조각마다 넘기지 않는다.
+    private static let deliveryInterval: TimeInterval = 0.25
 
     init(maxResults: Int = 5000) {
         self.maxResults = maxResults
@@ -62,7 +75,8 @@ final class SpotlightSearch {
         case .thisMac: query.searchScopes = [NSMetadataQueryLocalComputerScope]
         }
         query.notificationBatchingInterval = 0.25
-        query.valueListAttributes = []
+        // 미리 받지 않으면 항목마다 속성을 하나씩 물어, 결과 5000개를 읽는 데 10초 가까이 걸린다.
+        query.valueListAttributes = Self.attributes
 
         let center = NotificationCenter.default
         notificationTokens = [
@@ -74,7 +88,7 @@ final class SpotlightSearch {
             },
             center.addObserver(forName: .NSMetadataQueryDidUpdate, object: query, queue: .main) { [weak self] note in
                 let added = note.userInfo?[NSMetadataQueryUpdateAddedItemsKey] as? [NSMetadataItem] ?? []
-                self?.deliver(added, finished: false)
+                self?.read(added, finished: false)
             },
         ]
         self.query = query
@@ -93,6 +107,11 @@ final class SpotlightSearch {
         notificationTokens = []
         deliveredPaths = []
         scannedCount = 0
+        unread = []
+        batch = []
+        lastDelivery = 0
+        isReading = false
+        owesFinish = false
         isRunning = false
     }
 
@@ -103,34 +122,64 @@ final class SpotlightSearch {
         query.disableUpdates()
         let count = query.resultCount
         var items: [NSMetadataItem] = []
-        while scannedCount < count, deliveredPaths.count + items.count < maxResults {
+        while scannedCount < count, deliveredPaths.count + unread.count + items.count < maxResults {
             if let item = query.result(at: scannedCount) as? NSMetadataItem { items.append(item) }
             scannedCount += 1
         }
         query.enableUpdates()
-        deliver(items, finished: finished)
+        read(items, finished: finished)
     }
 
-    private func deliver(_ items: [NSMetadataItem], finished: Bool) {
+    private func read(_ items: [NSMetadataItem], finished: Bool) {
         guard query != nil else { return }
-        var batch: [FileItem] = []
-        for item in items where deliveredPaths.count < maxResults {
+        unread.append(contentsOf: items)
+        if finished { owesFinish = true }
+        if !isReading { readSome() }
+    }
+
+    /// 읽을 것이 남았으면 다른 이벤트를 처리한 뒤 이어서 읽는다.
+    private func readSome() {
+        guard let query else { return }
+        let started = ProcessInfo.processInfo.systemUptime
+        while deliveredPaths.count < maxResults, let item = unread.popFirst() {
             if let fileItem = Self.fileItem(from: item), deliveredPaths.insert(fileItem.url.path).inserted {
                 batch.append(fileItem)
             }
+            if ProcessInfo.processInfo.systemUptime - started > Self.readLimit { break }
         }
-        if !batch.isEmpty { onResults?(batch) }
+        let isCapped = deliveredPaths.count >= maxResults
+        isReading = !isCapped && !unread.isEmpty
 
-        if deliveredPaths.count >= maxResults {
+        if !batch.isEmpty, !isReading || started - lastDelivery >= Self.deliveryInterval {
+            let ready = batch
+            batch = []
+            lastDelivery = started
+            onResults?(ready)
+            // 결과를 받은 쪽이 검색을 끝냈거나 새로 시작했을 수 있다.
+            guard self.query === query else { return }
+        }
+        if isCapped {
             // 상한에 닿으면 더 모으지 않는다. 완료는 한 번만 알린다.
             let total = deliveredPaths.count
             cancel()
             onFinish?(total, true)
-        } else if finished {
+        } else if isReading {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.query === query else { return }
+                self.readSome()
+            }
+        } else if owesFinish {
             // 처음 모으기가 끝난 뒤에도 실시간 갱신은 이어진다(새로 생긴 파일이 묶음으로 온다).
+            owesFinish = false
             onFinish?(deliveredPaths.count, false)
         }
     }
+
+    /// `fileItem(from:)`이 읽는 속성 모두.
+    private static let attributes = [
+        NSMetadataItemPathKey, NSMetadataItemContentTypeTreeKey, NSMetadataItemFSNameKey, NSMetadataItemFSSizeKey,
+        NSMetadataItemFSContentChangeDateKey, NSMetadataItemFSCreationDateKey, NSMetadataItemKindKey,
+    ]
 
     /// 표시에 필요한 속성만 읽는다. 경로가 없으면(이미 지워진 항목 등) 버린다.
     static func fileItem(from item: NSMetadataItem) -> FileItem? {

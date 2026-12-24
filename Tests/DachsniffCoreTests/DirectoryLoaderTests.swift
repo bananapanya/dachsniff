@@ -33,6 +33,24 @@ import Foundation
         #expect(names == [".hidden", "file.txt", "folder"])
     }
 
+    /// 종류 이름을 항목끼리 나누어 써도 하나씩 물은 것과 같아야 한다.
+    @Test func sharedKindNamesMatchEachItem() throws {
+        for name in ["가", "나", "묶음.app", "점.있는.폴더"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try Data("abc".utf8).write(to: root.appendingPathComponent("확장자없음"))
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("링크"), withDestinationURL: root.appendingPathComponent("가"))
+        for item in try loader.load(root, includeHidden: true) {
+            #expect(item.kind != nil && item.kind == loader.item(at: item.url)?.kind, "\(item.name)")
+        }
+    }
+
+    @Test func readsManyItemsLikeOneByOne() {
+        let urls = ["file.txt", "없음", "folder", ".hidden"].map { root.appendingPathComponent($0) }
+        #expect(loader.items(at: urls) == urls.compactMap(loader.item(at:)))
+        #expect(loader.items(at: urls, isCancelled: { true }) == nil)
+    }
+
     @Test func readsFileAndFolderAttributes() throws {
         let items = try loader.load(root, includeHidden: false)
         let file = try #require(items.first(where: { $0.name == "file.txt" }))

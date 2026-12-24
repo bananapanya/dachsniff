@@ -97,7 +97,12 @@ enum IndexSearcher {
             if results.contains(where: \.cancelled) || cancellation?.isCancelled == true {
                 throw SearchError.cancelled
             }
-            let merged = results.flatMap(\.top.keys).sorted(by: top.precedes)
+            // 조각마다 상위 K개를 갖고 있다. 모두 이어 붙여 정렬하면 K가 클 때(폴더 안 검색) 대부분을 헛되이 정렬한다.
+            var best = top
+            for result in results {
+                for key in result.top.keys where key.primary <= best.worstPrimary { best.offer(key) }
+            }
+            let merged = best.keys.sorted(by: top.precedes)
             return (results.reduce(0) { $0 + $1.count }, merged)
         }
 

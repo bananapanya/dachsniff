@@ -29,6 +29,8 @@ final class PaneSearchController {
     private var spotlightRunning = false
     private var indexPending = false
     private var indexCancellation: SearchCancellation?
+    /// 찾은 결과를 항목으로 바꾸는 일. 새 질의가 시작되면 끊는다.
+    private var indexConversion: SearchCancellation?
     private var indexObservation: Observation?
     private var indexWasReady = false
     private var includeHidden = false
@@ -176,6 +178,7 @@ final class PaneSearchController {
 
     private func runIndexQuery() {
         indexCancellation?.cancel()
+        indexConversion?.cancel()
         guard let request, request.usesIndex, let searchIndex, searchIndex.isStarted else {
             indexPending = false
             return
@@ -187,12 +190,14 @@ final class PaneSearchController {
         else { return }
         let loader = self.loader
         let current = generation
+        let conversion = SearchCancellation()
+        indexConversion = conversion
         indexCancellation = searchIndex.search(query) { [weak self] page in
             // 결과마다 종류·생성일 등을 읽어야 하므로 백그라운드에서 항목으로 바꾼다.
             DispatchQueue.global(qos: .userInitiated).async {
-                let items = page.hits.compactMap { loader.item(at: $0.url) }
+                guard let items = loader.items(at: page.hits.map(\.url), isCancelled: { conversion.isCancelled }) else { return }
                 DispatchQueue.main.async {
-                    guard let self, self.generation == current else { return }
+                    guard let self, self.generation == current, !conversion.isCancelled else { return }
                     self.indexPending = false
                     self.receive(items, capped: page.totalCount > page.hits.count)
                 }
@@ -214,6 +219,8 @@ final class PaneSearchController {
         spotlightRunning = false
         indexCancellation?.cancel()
         indexCancellation = nil
+        indexConversion?.cancel()
+        indexConversion = nil
         indexPending = false
     }
 
