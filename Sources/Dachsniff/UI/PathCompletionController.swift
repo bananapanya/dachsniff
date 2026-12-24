@@ -1,5 +1,6 @@
 import AppKit
 import DachsniffCore
+import os
 
 /// 경로 입력 필드에 붙이는 자동완성("경로 자동완성"). 입력하는 동안 `PathCompleter` 후보를 필드 아래 목록으로
 /// 보여 준다. 후보 계산은 백그라운드에서 하고 입력이 멈추면(디바운스) 한다. 상태 규칙은 `PathCompletionState`.
@@ -38,6 +39,8 @@ final class PathCompletionController: NSObject {
     private let completer: PathCompleter
     private let debouncer: Debouncer
     private let queue = DispatchQueue(label: "local.dachsniff.path-completion", qos: .userInitiated)
+    /// 마지막 요청의 번호. 큐에서 기다리는 사이 새 글자가 들어온 요청은 폴더를 읽지 않고 버린다.
+    private let latest = OSAllocatedUnfairLock(initialState: 0)
     private(set) var state = PathCompletionState()
     let popup = PathCompletionPopup()
 
@@ -81,6 +84,7 @@ final class PathCompletionController: NSObject {
     /// `controlTextDidEndEditing(_:)`에서, 또는 편집을 코드로 끝낼 때 부른다.
     func endEditing() {
         debouncer.cancel()
+        latest.withLock { $0 += 1 }
         state.reset()
         popup.hide()
     }
@@ -124,8 +128,10 @@ final class PathCompletionController: NSObject {
     }
 
     private func compute(_ text: String) {
-        let completer = self.completer
+        let completer = self.completer, latest = self.latest
+        let number = latest.withLock { $0 += 1; return $0 }
         queue.async { [weak self] in
+            guard latest.withLock({ $0 }) == number else { return }
             let result = completer.completions(for: text, limit: 200)
             DispatchQueue.main.async {
                 self?.receive(result, for: text)

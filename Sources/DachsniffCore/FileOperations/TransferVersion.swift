@@ -13,9 +13,18 @@ struct TransferVersion: Equatable {
         var result: [String: TransferVersion] = [:]
         result[""] = TransferVersion(url)
         guard FileSystemPrimitives.isDirectory(url) else { return result }
-        for case let path as String in FileManager().enumerator(atPath: url.path) ?? .init() {
-            try checkpoint()
-            result[path] = TransferVersion(url.appendingPathComponent(path))
+        guard let entries = FileManager().enumerator(atPath: url.path) else { return result }
+        // 항목이 수십만 개면 임시 객체가 끝까지 쌓인다. 묶음마다 놓는다.
+        var finished = false
+        while !finished {
+            try autoreleasepool {
+                for _ in 0..<128 {
+                    guard let entry = entries.nextObject() else { finished = true; return }
+                    guard let path = entry as? String else { continue }
+                    try checkpoint()
+                    result[path] = TransferVersion(url.appendingPathComponent(path))
+                }
+            }
         }
         return result
     }

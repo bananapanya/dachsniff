@@ -34,6 +34,11 @@ public struct MountTable: Sendable {
         })
     }
 
+    /// 외장 디스크처럼 `/Volumes`에 붙은 볼륨에 있는지. 붙어 있어도 잠들었으면 답하는 데 몇 초가 걸린다.
+    public func isExternal(_ url: URL) -> Bool {
+        url.path.hasPrefix("/Volumes/")
+    }
+
     /// `url`이 있는지 지금 디스크에서 확인해도 되는지. 오래 기다릴 수 있는 네트워크 볼륨과, 아직 붙지 않아 확인해도
     /// 알 수 없는 볼륨(`/Volumes/이름`이 없다)이면 false.
     public func canCheck(_ url: URL) -> Bool {

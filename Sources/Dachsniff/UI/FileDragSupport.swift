@@ -17,6 +17,9 @@ enum FileDragSupport {
     private static var session: Session?
     private static var urls: [URL]?
     private static var decisions: [Question: FileDropDecision] = [:]
+    /// 이번 끌기에서 답하는지 물어본 외장·네트워크 폴더.
+    private static var asked: Set<String> = []
+    private static let probes = BackgroundValueCache<String, Bool>(countLimit: 32) { FileManager.default.fileExists(atPath: $0) }
 
     private static func follow(_ info: NSDraggingInfo) {
         let current = Session(sequence: info.draggingSequenceNumber, pasteboard: info.draggingPasteboard.name,
@@ -25,6 +28,20 @@ enum FileDragSupport {
         session = current
         urls = nil
         decisions = [:]
+        asked = []
+    }
+
+    /// 판정은 메인 스레드에서 폴더를 읽는다. 끊긴 서버나 잠든 디스크 위를 지나가기만 해도 앱이 1분 가까이 멈추지 않게,
+    /// 내장 디스크가 아니면 답하는지부터 백그라운드에서 잠깐만 기다려 본다. 늦게라도 답하면 그다음 움직임부터 판정한다.
+    private static func answers(_ folder: URL) -> Bool {
+        let mounts = MountTable.current()
+        guard mounts.isExternal(folder) || !mounts.canCheck(folder) else { return true }
+        let path = folder.path
+        if asked.insert(path).inserted {
+            probes.refresh(path)
+            return probes.wait(for: [path], timeout: 0.1)
+        }
+        return !probes.isPending(path)
     }
 
     /// 끌어오는 쪽에 허락할 동작. 다른 앱(Finder)이 이동·복사·가상본을 고를 수 있고,
@@ -52,7 +69,10 @@ enum FileDragSupport {
         let question = Question(
             folder: folder, optionKey: modifiers.contains(.option), commandKey: modifiers.contains(.command),
             allowsMove: !info.draggingSourceOperationMask.isDisjoint(with: [.move, .generic]))
-        if !isDropping, let known = decisions[question] { return known }
+        if !isDropping {
+            if let known = decisions[question] { return known }
+            guard answers(folder) else { return .refuse }
+        }
         let decision = FileDropPlanner.decide(
             sources: sources, into: folder, optionKey: question.optionKey, commandKey: question.commandKey,
             sourceAllowsMove: question.allowsMove)

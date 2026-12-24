@@ -83,12 +83,12 @@ public struct PathCompleter {
         let matches = children
             .filter { $0.isDirectory && !$0.isPackage && (showsHidden || !$0.name.hasPrefix(".")) }
             .filter { Self.hasPrefix($0.name, fragment, caseInsensitive: true) }
+            .map { (child: $0, isExact: Self.hasPrefix($0.name, fragment, caseInsensitive: false)) }
             .sorted { lhs, rhs in
-                let lhsExact = Self.hasPrefix(lhs.name, fragment, caseInsensitive: false)
-                let rhsExact = Self.hasPrefix(rhs.name, fragment, caseInsensitive: false)
-                if lhsExact != rhsExact { return lhsExact }
-                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+                if lhs.isExact != rhs.isExact { return lhs.isExact }
+                return lhs.child.name.localizedStandardCompare(rhs.child.name) == .orderedAscending
             }
+            .map(\.child)
         guard !matches.isEmpty else { return unchanged }
 
         let candidates = matches.prefix(max(limit, 0)).map { child in
