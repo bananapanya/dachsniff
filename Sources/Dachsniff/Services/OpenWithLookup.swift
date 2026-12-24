@@ -53,11 +53,10 @@ struct OpenWithLookup {
 
     /// 종류(UTI, 없으면 확장자)와 폴더 여부가 같은 파일은 하나만 남긴다.
     private static func representatives(of urls: [URL]) -> [URL] {
-        var seen = Set<String>()
-        return urls.filter { url in
+        OpenWithRepresentatives.select(from: urls) { url in
             let values = try? url.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey])
             let type = values?.contentType?.identifier ?? "ext:\(url.pathExtension.lowercased())"
-            return seen.insert("\(type)|\(values?.isDirectory ?? false)").inserted
+            return "\(type)|\(values?.isDirectory ?? false)"
         }
     }
 }

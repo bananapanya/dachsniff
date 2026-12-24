@@ -51,7 +51,7 @@
 | `FinderTag`, `TagService`, `FinderLabel`, `TagSelection`, `TagCatalog`, `CustomTagStore` | Finder 태그(xattr)와 옛 색 레이블 읽기·쓰기, 여러 항목의 태그 상태, 사용자 태그 목록, 태그 점 색 |
 | `CloudSyncReader`, `CloudSyncStatus` | iCloud 상태(최신·내려받는 중·올리는 중·자리 표시자·오류)와 지금 다운로드·다운로드 항목 제거 |
 | `ItemDecorationLoader`, `DecorationRequestQueue` | 행 장식(태그·iCloud)을 한 번에 읽기, 보이는 항목만 묶음으로 읽는 예약표 |
-| `SystemIntegration/` (`OpenWithAppList`, `ServerAddress`, `RecentServersStore`, `ServerMountMatcher`, `VolumeEject`, `VolumeEjectTarget`, `DiskImageVolume`, `GoDestination`, `FileMenuPlan`) | 다음으로 열기 앱 목록, 서버 주소·최근 서버·마운트 대응, 꺼낼 수 있는 볼륨과 ⌘E 대상, 디스크 이미지 알아보기, 이동 메뉴 목적지, 문맥·파일 메뉴의 iCloud·꺼내기 줄 |
+| `SystemIntegration/` (`OpenWithAppList`, `OpenWithRepresentatives`, `ServerAddress`, `RecentServersStore`, `ServerMountMatcher`, `VolumeEject`, `VolumeEjectTarget`, `DiskImageVolume`, `GoDestination`, `FileMenuPlan`) | 다음으로 열기 앱 목록, 서버 주소·최근 서버·마운트 대응, 꺼낼 수 있는 볼륨과 ⌘E 대상, 디스크 이미지 알아보기, 이동 메뉴 목적지, 문맥·파일 메뉴의 iCloud·꺼내기 줄 |
 | `OpenRequest` (`OpenRequestParser`) | 다른 앱이 보낸 폴더 열기·"Finder에서 보기"를 요청으로 바꾸기 |
 | `HotKeyAction`, `KeyCombination`, `HotKeySettingsStore` | 전역 단축키 동작·조합·저장(기본값 없음) |
 | `DefaultFileViewerManager` | 기본 파일 뷰어(`NSFileViewer`, 폴더 기본 앱) 등록·복원과 이전 값 기억 |
