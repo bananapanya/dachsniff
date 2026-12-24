@@ -31,8 +31,10 @@ public final class IndexUpdater {
     public private(set) var lastEventID: UInt64
     /// 다시 훑을 하위 트리의 항목이 이보다 많으면 큰 범위로 본다.
     public var largeRescanEntryCount = 100_000
-    /// 한 폴더에 이만큼 이상 변경이 몰리면 항목별로 처리하지 않고 폴더를 한 번 다시 읽는다.
+    /// 한 폴더에 이만큼 이상 변경이 몰리면 항목별로 처리하지 않고 폴더를 한 번 다시 읽는다. 큰 폴더는 더 많이 몰려야 한다.
     public var directoryRescanThreshold = 32
+    /// 이만큼 몰리면 폴더 크기와 상관없이 다시 읽는다.
+    public var largeDirectoryRescanThreshold = 500
     /// 기본 루트와 따로 붙였다 뗐다 하는 루트(외장·네트워크 볼륨). 이 루트가 사라지거나 크게 바뀌어도 전체를
     /// 다시 색인하지 않고 `Outcome.lostRoots`·`rootsToRescan`으로 알린다. 실제 경로로 준다.
     var detachableRoots: Set<String> = []

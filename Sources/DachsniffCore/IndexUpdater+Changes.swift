@@ -56,7 +56,7 @@ extension IndexUpdater {
             let known = byParent[parent] ?? (0, 0)
             byParent[parent] = (known.count + 1, max(known.latest, event.id))
         }
-        let busyParents = byParent.filter { $0.value.count >= directoryRescanThreshold }
+        let busyParents = byParent.filter { isWorthRescanning($0.key, changes: $0.value.count) }
         // 부모가 먼저 생기도록 얕은 경로부터.
         let ordered = changes.sorted { depth(of: $0.key) < depth(of: $1.key) }
         for (path, event) in ordered {
@@ -71,6 +71,29 @@ extension IndexUpdater {
             reconcile(parent, recursive: false, outcome: &outcome)
         }
     }
+
+    /// 폴더를 한 번 다시 읽는 편이 항목별로 맞추는 것보다 싼지. 다시 읽는 비용은 폴더 크기에 비례하므로 큰 폴더일수록
+    /// 더 많이 바뀌어야 한다(실측: 10만 개 폴더를 다시 읽으면 80~360ms, 40개만 맞추면 10ms). 항목을 찾는 비용도 폴더 크기에
+    /// 비례하므로 `largeDirectoryRescanThreshold`를 넘으면 아무리 큰 폴더라도 다시 읽는다.
+    private func isWorthRescanning(_ directory: String, changes: Int) -> Bool {
+        guard changes >= directoryRescanThreshold else { return false }
+        guard changes < largeDirectoryRescanThreshold else { return true }
+        let enough = changes * Self.childrenPerChange
+        return index.read { store in
+            guard let id = store.lookup(path: directory) else { return true }
+            var count = 0
+            var child = store.firstChild[Int(id)]
+            while child != IndexStore.none {
+                count += 1
+                if count > enough { return false }
+                child = store.nextSibling[Int(child)]
+            }
+            return true
+        }
+    }
+
+    /// 다시 읽으려면 항목 이만큼마다 하나는 바뀌어야 한다.
+    private static let childrenPerChange = 50
 
     /// 다른 폴더가 그 이름 자리에 통째로 들어왔을 수 있는지(이름 변경, 복제). 안쪽 항목의 이벤트는 따로 오지 않는다.
     private static func mayReplaceFolder(_ flags: FileEventFlags) -> Bool {

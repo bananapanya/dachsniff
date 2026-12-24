@@ -22,8 +22,9 @@ public final class QuickSearchEngine {
         public var eventLatency: TimeInterval
         /// 이보다 오래된 스냅샷은 버린다. nil이면 나이를 보지 않는다.
         public var maxSnapshotAge: TimeInterval?
-        /// 바뀐 내용이 있으면 이 간격(초)마다 스냅샷을 저장한다. 한 번에 수백 MB를 쓰므로 길게 둔다(저장 없이 죽어도 다음
-        /// 시작에 재생할 변경이 늘 뿐이다). 전체를 훑은 지 오래됐는지도 이때 본다. nil이면 색인 직후와 `stop`/`saveSnapshot`에서만.
+        /// 바뀐 내용이 있으면 이 간격(초)마다 스냅샷을 저장한다. 한 번에 수백 MB를 쓰므로 길게 둔다. 저장 없이 죽으면 다음 시작에
+        /// 그동안의 변경을 재생하는데, 밤새 꺼 두었다 켤 때와 같은 일이다. 전체를 훑은 지 오래됐는지도 이때 본다.
+        /// nil이면 색인 직후와 `stop`/`saveSnapshot`에서만.
         public var autosaveInterval: TimeInterval?
         /// 색인·저장 작업의 QoS. `.utility` 이하에서는 macOS가 디스크 I/O를 묶고 효율 코어로 보내
         /// 실제 디스크 전체 색인이 몇 배(측정 8배) 느려지므로 기본은 `.userInitiated`다. 한 번 몰아서 하고 끝나는 일이다.
@@ -36,7 +37,7 @@ public final class QuickSearchEngine {
             snapshotURL: URL? = nil,
             eventLatency: TimeInterval = 1.0,
             maxSnapshotAge: TimeInterval? = 30 * 24 * 3600,
-            autosaveInterval: TimeInterval? = 3600
+            autosaveInterval: TimeInterval? = 6 * 3600
         ) {
             self.roots = roots
             self.exclusions = exclusions

@@ -72,8 +72,8 @@ import Foundation
         #expect(abs(scanned.timeIntervalSince(yesterday)) < 1)
     }
 
-    @Test func savesAtMostOnceAnHourWhileRunning() {
-        #expect(QuickSearchEngine.Configuration(roots: ["/"]).autosaveInterval == 3600)
+    @Test func savesAtMostEverySixHoursWhileRunning() {
+        #expect(QuickSearchEngine.Configuration(roots: ["/"]).autosaveInterval == 21_600)
     }
 
     @Test func startingRemovesHalfWrittenSnapshots() async throws {

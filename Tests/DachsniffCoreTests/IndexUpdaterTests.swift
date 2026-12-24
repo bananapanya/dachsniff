@@ -189,6 +189,29 @@ import Foundation
         #expect((8..<12).allSatisfy { has("b/bulk\($0).txt") })
     }
 
+    /// 항목이 많은 폴더에서 몇 개만 바뀌면 폴더 전체를 다시 읽지 않는다.
+    @Test func aFewChangesInALargeFolderDoNotRescanIt() throws {
+        updater.directoryRescanThreshold = 4
+        updater.largeDirectoryRescanThreshold = 12
+        let folder = try #require(index.lookup(path: tree.fullPath("b")))
+        // 디스크에 없는 항목으로 채운다. 폴더를 다시 읽으면 사라진다.
+        for number in 0..<500 { index.insert(name: "ghost\(number)", under: folder, isDirectory: false) }
+        func change(_ numbers: Range<Int>) throws -> [FileEvent] {
+            nextID = FileEventStream.currentEventID
+            for number in numbers { try tree.makeFile("b/bulk\(number).txt") }
+            return numbers.map { event("b/bulk\($0).txt", [.created, .isFile]) }
+        }
+
+        #expect(updater.apply(try change(0..<9)).rescannedDirectories == 0)
+        #expect((0..<9).allSatisfy { has("b/bulk\($0).txt") })
+        #expect(has("b/ghost0"))
+
+        // 크기와 상관없이 다시 읽는 수를 넘었다.
+        #expect(updater.apply(try change(9..<21)).rescannedDirectories == 1)
+        #expect((0..<21).allSatisfy { has("b/bulk\($0).txt") })
+        #expect(!has("b/ghost0"))
+    }
+
     @Test func ignoresExcludedDirectories() throws {
         try tree.makeFile("a/excluded/file.txt")
 
