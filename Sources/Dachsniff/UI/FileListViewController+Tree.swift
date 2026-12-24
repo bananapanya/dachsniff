@@ -101,8 +101,15 @@ extension FileListViewController {
                 switch loaded {
                 case .success(let filled):
                     self.expandedSizePaths[url] = filled.path
+                    // 빈 폴더는 처음 펼친 것과 구별되지 않으므로 다시 그린다.
+                    let isUnchanged = !filled.items.isEmpty && self.expandedContents[url] == filled.items
                     self.expandedContents[url] = filled.items
-                    self.redrawTree()
+                    if isUnchanged, !self.interactions.isRenaming, self.filterBar?.matches == nil {
+                        self.refreshCounts.unchanged += 1
+                        self.onTreeChange?()
+                    } else {
+                        self.redrawTree()
+                    }
                     if !filled.isComplete || sizes !== self.folderSizeTable?() {
                         self.refreshExpandedSizes()
                     }
@@ -164,7 +171,7 @@ extension FileListViewController {
         deferredTreeRefresh = interactions.isRenaming
         guard !deferredTreeRefresh else { return }
         guard filterBar?.matches == nil else { return }
-        let updated = makeRows(sourceItems)
+        let updated = makeRows(sourceItems, reusing: rows)
         pruneTree(using: updated)
         reloadKeepingState(updated)
         cancelStaleSizeRequest()

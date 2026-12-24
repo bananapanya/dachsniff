@@ -104,12 +104,21 @@ extension BrowserViewController {
         let nested = (activeView as? FileListViewController)?.expandedFolders ?? []
         let folders = columnView?.columnDirectories ?? ([currentURL] + nested)
         let shownKeys = Set(folders.map(FileOperationCoordinator.folderKey))
-        let visible = urls.filter { shownKeys.contains(FileOperationCoordinator.folderKey($0.deletingLastPathComponent())) }
+        // 열쇠를 만들려면 디스크에서 링크를 풀어야 한다. 결과 수만 개도 대개 폴더 하나에 있으므로 폴더마다 한 번만 만든다.
+        var parentKeys: [String: String] = [:]
+        func parentKey(_ url: URL) -> String {
+            let parent = url.deletingLastPathComponent()
+            if let known = parentKeys[parent.path] { return known }
+            let key = FileOperationCoordinator.folderKey(parent)
+            parentKeys[parent.path] = key
+            return key
+        }
+        let visible = urls.filter { shownKeys.contains(parentKey($0)) }
         guard let first = visible.first else { return }
         closeFolderFilter(restoreSelection: false)
         // 컬럼 보기에서는 결과가 든 컬럼 하나에서 고른다.
-        let parent = FileOperationCoordinator.folderKey(first.deletingLastPathComponent())
-        let siblings = visible.filter { FileOperationCoordinator.folderKey($0.deletingLastPathComponent()) == parent }
+        let parent = parentKey(first)
+        let siblings = visible.filter { parentKey($0) == parent }
         pendingSelection = (siblings, rename, selectionGuard(from: activeView.selectedItems))
         if let columns = columnView {
             columns.reloadColumn(first.deletingLastPathComponent())

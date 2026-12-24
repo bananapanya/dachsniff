@@ -54,6 +54,7 @@ extension BrowserViewController {
         let mode = ViewModeSwitch.effectiveMode(viewSettings.mode, isShowingSearchResults: isShowingSearchResults)
         guard mode != content.mode else {
             activeView.apply(viewSettings)
+            adoptDisplayedOrder()
             return
         }
         let old = activeView
@@ -70,6 +71,19 @@ extension BrowserViewController {
         PreviewService.updatePanelController()
         guard populate else { return }
         fill(view, carried: carried, selection: selection)
+    }
+
+    /// 정렬을 바꾸면 화면이 항목을 새 순서로 들고 있다. 실시간 갱신이 고칠 목록도 그 순서로 맞춘다.
+    /// 옛 순서로 남겨 두면 파일 하나가 바뀔 때마다 폴더 전체를 다시 정렬한다.
+    private func adoptDisplayedOrder() {
+        guard !isShowingSearchResults, let shown = shownFolder else { return }
+        let items: [FileItem]
+        switch activeView {
+        case let list as FileListViewController where list.deferredShow == nil: items = list.sourceItems
+        case let collection as FileCollectionController where collection.deferredShow == nil: items = collection.allItems
+        default: return
+        }
+        if items.count == shown.items.count { shownFolder = (shown.url, items) }
     }
 
     private func fill(_ view: PaneContentView, carried: [FileItem]?, selection: [URL]) {

@@ -63,6 +63,12 @@ public struct SectionedRows {
         row(of: url).flatMap { levels[$0] } ?? 0
     }
 
+    /// 펼친 하위 항목을 뺀, 표시 순서대로의 항목.
+    public var topLevelItems: [FileItem] {
+        guard !levels.isEmpty else { return items }
+        return rows.indices.compactMap { levels[$0] == nil ? item(at: $0) : nil }
+    }
+
     public var count: Int { rows.count }
 
     /// 그 줄의 항목. 머리글이나 범위 밖이면 nil.

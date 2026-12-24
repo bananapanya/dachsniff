@@ -73,7 +73,7 @@ extension ColumnViewController {
         }
         column.onLoad = { [weak self] column, selectionChanged in
             guard let self, self.columns.contains(where: { $0 === column }) else { return }
-            column.filterBar?.refresh()
+            column.filterBar?.refresh(restarting: false)
             defer { self.onColumnLoad?(column.directory) }
             if column.autoSizesWidth {
                 column.autoSizesWidth = false

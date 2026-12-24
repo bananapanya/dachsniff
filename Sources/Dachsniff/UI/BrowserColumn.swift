@@ -85,8 +85,9 @@ final class BrowserColumn: NSObject {
     }
 
     func row(for url: URL) -> Int? {
-        let key = Self.key(url)
-        return items.firstIndex { Self.key($0.url) == key }
+        let key = Self.key(url), name = url.lastPathComponent
+        // 키를 만드는 것은 비싸다. 이름이 같은 항목부터 본다(볼륨처럼 이름이 경로와 다른 항목은 모두 비교한다).
+        return items.firstIndex { $0.name == name && Self.key($0.url) == key } ?? items.firstIndex { Self.key($0.url) == key }
     }
 
     /// 경로 비교용 키(표준화, NFC).

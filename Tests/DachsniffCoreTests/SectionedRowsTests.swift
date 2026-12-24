@@ -35,6 +35,15 @@ import Foundation
         #expect(rows.item(at: 1)?.size == nil)
     }
 
+    @Test func topLevelItemsLeaveOutExpandedChildren() {
+        let root = FileItem(url: folder, name: "폴더", isDirectory: true, kind: "폴더")
+        let file = item("메모.txt", kind: "문서")
+        let sections = ItemGrouper.sections(for: [file, root], grouping: .kind, sortKey: .name, ascending: true)
+        let rows = SectionedRows(sections: sections) { $0 == root ? [item("안쪽.txt", kind: "문서")] : [] }
+        #expect(rows.items.map(\.name) == ["메모.txt", "폴더", "안쪽.txt"])
+        #expect(rows.topLevelItems.map(\.name) == ["메모.txt", "폴더"])
+    }
+
     @Test func groupedAddsHeaderRowsBeforeEachSection() {
         let items = [item("사진.png", kind: "그림"), item("메모.txt", kind: "문서"), item("표.png", kind: "그림")]
         let sections = ItemGrouper.sections(for: items, grouping: .kind, sortKey: .name, ascending: true)

@@ -22,6 +22,8 @@ final class FolderFilterBar: NSStackView, NSSearchFieldDelegate {
     private var revision = 0
     private var focusAfterUpdate = false
     private var deferredForRename = false
+    /// 거르는 사이 목록이 바뀌었다. 끝난 뒤 한 번 더 거른다.
+    private var refiltersAfterWork = false
     private var lastText = ""
     var initialSelection: [URL] = []
     private(set) var matches: [FileItem]?
@@ -86,6 +88,7 @@ final class FolderFilterBar: NSStackView, NSSearchFieldDelegate {
         lastText = text
         if field.stringValue != text { field.stringValue = text }
         focusAfterUpdate = false
+        count.stringValue = "필터링 중…"
         schedule()
     }
 
@@ -97,19 +100,26 @@ final class FolderFilterBar: NSStackView, NSSearchFieldDelegate {
         return displayed.isEmpty ? [] : [ItemSection(id: "all", title: "", items: displayed)]
     }
 
-    /// 목록을 새로 받거나 검색어가 바뀌면 진행 중인 계산을 버린다. 입력과 파일 변경이 겹쳐도 마지막 결과만 표시한다.
-    func refresh() {
+    /// 목록을 새로 받았을 때. 같은 폴더가 바뀐 것이면 거르던 것을 끊지 않고 끝난 뒤 한 번 더 거른다.
+    /// 끊고 다시 시작하면 계속 바뀌는 큰 폴더는 끝내 결과를 보이지 못한다. 다른 목록이면(`restarting`) 버린다.
+    func refresh(restarting: Bool) {
         invalidateOrder()
-        schedule()
+        if worker != nil, !restarting {
+            refiltersAfterWork = true
+        } else {
+            schedule()
+        }
     }
 
     func resumeAfterRename() {
         if deferredForRename { schedule() }
     }
 
+    /// 검색어나 목록이 바뀌면 진행 중인 계산을 버린다.
     private func schedule() {
         guard let host else { return }
         deferredForRename = false
+        refiltersAfterWork = false
         worker?.cancel()
         revision += 1
         let version = revision
@@ -119,7 +129,6 @@ final class FolderFilterBar: NSStackView, NSSearchFieldDelegate {
             publish(nil, version: version)
             return
         }
-        count.stringValue = "필터링 중…"
         worker = Task.detached(priority: .userInitiated) { [weak self] in
             do { try await Task.sleep(nanoseconds: 65_000_000) } catch { return }
             guard let result = query.filter(source, isCancelled: { Task.isCancelled }), !Task.isCancelled else { return }
@@ -144,6 +153,7 @@ final class FolderFilterBar: NSStackView, NSSearchFieldDelegate {
             focusAfterUpdate = false
             onEnter?()
         }
+        if refiltersAfterWork { schedule() }
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {

@@ -25,6 +25,7 @@ final class PasteboardService {
     /// 잘라낸 항목이 있는 동안만 클립보드 변경을 확인한다(`NSPasteboard`는 변경을 알려 주지 않는다).
     private var watchTimer: Timer?
     private var activationToken: NSObjectProtocol?
+    private var decoded: (changeCount: Int, urls: [URL])?
 
     /// - Parameter pasteboard: 스냅샷 모드에서는 사용자의 클립보드를 건드리지 않게 이름 붙인 클립보드를 넘긴다.
     init(pasteboard: NSPasteboard = .general) {
@@ -66,9 +67,15 @@ final class PasteboardService {
     // MARK: - 붙여넣기
 
     /// 클립보드에 있는 파일. 파일이 아닌 내용(글자 등)은 무시한다.
+    /// 메뉴 단축키를 누를 때마다 물으므로, 파일 수만 개를 복사해 둔 동안 매번 다시 풀지 않는다.
     var fileURLs: [URL] {
+        // 번호를 먼저 읽는다. 읽는 사이 바뀐 내용을 새 번호의 것으로 기억하지 않게.
+        let changeCount = pasteboard.changeCount
+        if let decoded, decoded.changeCount == changeCount { return decoded.urls }
         let objects = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-        return (objects as? [URL]) ?? []
+        let urls = (objects as? [URL]) ?? []
+        decoded = (changeCount, urls)
+        return urls
     }
 
     /// 붙여넣기 메뉴를 켤지.
@@ -132,6 +139,7 @@ final class PasteboardService {
             let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
                 self?.checkForExternalChange()
             }
+            timer.tolerance = 0.5
             RunLoop.main.add(timer, forMode: .common)
             watchTimer = timer
         }

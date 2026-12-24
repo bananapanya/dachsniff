@@ -53,7 +53,9 @@ extension BrowserViewController {
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation, !self.isLoadingFolder,
                       self.searchIndex?.folderSizes.table === table, let current = self.shownFolder,
-                      current.url == shown.url, current.items == shown.items else { return }
+                      current.url == shown.url else { return }
+                // 세는 사이 목록이 바뀌었으면(파일 변경, 정렬) 지금 목록으로 다시 센다.
+                guard current.items == shown.items else { return self.refreshFolderSizes() }
                 self.displayedSizePath = path
                 self.statusBar.folderBytes = filled.folderBytes
                 if !updates.isEmpty {

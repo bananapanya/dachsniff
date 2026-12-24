@@ -18,7 +18,7 @@ extension FileListViewController {
         }
         if let filterBar {
             sourceItems = newItems
-            filterBar.refresh()
+            filterBar.refresh(restarting: !keepingState)
             if filterBar.matches != nil { return }
             redrawFilter()
             return
@@ -70,8 +70,7 @@ extension FileListViewController {
             tableView.rowHeight = Self.rowHeight(forTextSize: settings.textSize)
         }
         if old.sortKey != settings.sortKey || old.sortAscending != settings.sortAscending || old.grouping != settings.grouping {
-            filterBar?.invalidateOrder()
-            reloadKeepingState(makeRows(sourceItems))
+            rearrange()
         } else if old.textSize != settings.textSize {
             tableView.reloadData()
         }
@@ -83,8 +82,7 @@ extension FileListViewController {
         viewSettings.listColumns = layout
         if old.sortKey != layout.sortKey || old.sortAscending != layout.sortAscending {
             viewSettings.setSort(layout.sortKey, ascending: layout.sortAscending)
-            filterBar?.invalidateOrder()
-            reloadKeepingState(makeRows(sourceItems))
+            rearrange()
             layoutReport.cancel()
             onViewSettingsChange?(viewSettings)
             return
@@ -105,6 +103,15 @@ extension FileListViewController {
     }
 
     // MARK: - 내부
+
+    /// 정렬·그룹이 바뀌었을 때. 원본도 보이는 순서로 맞춰 두어, 이어지는 갱신은 정렬된 목록을 확인만 하게 한다.
+    private func rearrange() {
+        filterBar?.invalidateOrder()
+        reloadKeepingState(makeRows(sourceItems))
+        guard filterBar?.matches == nil, !showsItemLocations else { return }
+        let ordered = rows.topLevelItems
+        if ordered.count == sourceItems.count { sourceItems = ordered }
+    }
 
     private func applyRowChanges(_ changes: RowChanges.Result, newRows: SectionedRows, updated: [FileItem]) {
         rows = newRows

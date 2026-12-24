@@ -15,7 +15,7 @@ extension FileCollectionController {
         }
         if let filterBar {
             allItems = items
-            filterBar.refresh()
+            filterBar.refresh(restarting: !keepingState)
             if filterBar.matches == nil { redrawFilter() }
             return
         }

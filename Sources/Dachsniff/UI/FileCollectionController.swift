@@ -176,6 +176,8 @@ class FileCollectionController: NSViewController, PaneContentView, FileCollectio
             || old.grouping != settings.grouping {
             filterBar?.invalidateOrder()
             regroupKeepingSelection()
+            // 원본도 보이는 순서로 맞춰 두어, 이어지는 갱신은 정렬된 목록을 확인만 하게 한다.
+            if filterBar?.matches == nil, !showsItemLocations { allItems = sections.flatMap(\.items) }
         }
         viewSettingsDidChange(from: old)
         moveRenameField()
