@@ -10,6 +10,7 @@ open build/Dachsniff.app
 - `bash Scripts/build-app.sh release --register`: 만든 번들을 Launch Services에 다시 알린다(Info.plist를 바꾼 뒤). 폴더 기본 앱은 바꾸지 않는다.
 - 서명: 키체인에 Developer ID Application 인증서가 하나면 그것으로 서명하고, 없으면 임시(ad-hoc) 서명한다. `SIGN_IDENTITY`로 정할 수 있다(`-`는 임시 서명).
   로그인 시 실행과 기본 파일 뷰어는 서명된 앱이 `/Applications`에 있어야 안정적으로 동작한다([README 초기 설정](../README.md#초기-설정)).
+- 앱 아이콘은 `swift Scripts/generate-app-icon.swift`로 `design/dachsniff/dachsniff-paw.png`에서 다시 만들어 `Resources/Dachsniff.icns`를 커밋한다. macOS 아이콘 규격(1024 중 824)과 어긋나면 macOS가 그림을 줄여 회색 판에 얹는다.
 - `bash Scripts/build-app.sh release --notarize`: 다른 Mac에 줄 배포용 빌드. 아래 "배포" 참고.
 - Xcode에서 열려면 `open Package.swift`
 - 단위 테스트: `swift test` (Swift Testing을 쓰므로 Xcode 없이도 실행된다)
