@@ -93,7 +93,8 @@ final class ThemeManager: NSObject {
 
     private func didChange() {
         for window in NSApp.windows {
-            if let content = window.contentView { Self.invalidate(content) }
+            // 제목 줄은 내용 뷰 밖에서 창 바탕색으로 그려진다. 창 틀부터 다시 그린다.
+            if let content = window.contentView { Self.invalidate(content.superview ?? content) }
         }
         NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
@@ -124,13 +125,20 @@ final class ThemeManager: NSObject {
         theme.palette.map { NSColor($0[role].color(isDark: isDark)) } ?? systemColor(role, isDark: isDark)
     }
 
-    /// 기본 테마의 색: 지금까지 쓰던 시스템 색 그대로.
+    /// 기본 테마의 창 바탕. macOS 26 SDK부터 `windowBackgroundColor`가 목록 바탕(`controlBackgroundColor`)과 같아져
+    /// 선택된 탭과 입력란이 바탕에 묻힌다. 어느 SDK로 만들어도 층이 구분되게 그 전의 값을 쓴다.
+    private static func windowSurface(isDark: Bool) -> NSColor {
+        NSColor(srgbRed: isDark ? 0.196 : 0.925, green: isDark ? 0.196 : 0.925, blue: isDark ? 0.196 : 0.925, alpha: 1)
+    }
+
+    /// 기본 테마의 색. 창 바탕 말고는 시스템 색 그대로다.
     private static func systemColor(_ role: ThemeRole, isDark: Bool) -> NSColor {
         switch role {
         case .chrome:
             // 탭 막대는 창 바탕보다 조금 어둡게 해서 선택된 탭이 떠 보이게 한다.
-            return NSColor.windowBackgroundColor.blended(withFraction: isDark ? 0.3 : 0.06, of: .black) ?? .windowBackgroundColor
-        case .surface, .sidebar: return .windowBackgroundColor
+            let surface = windowSurface(isDark: isDark)
+            return surface.blended(withFraction: isDark ? 0.3 : 0.06, of: .black) ?? surface
+        case .surface, .sidebar: return windowSurface(isDark: isDark)
         case .content: return .controlBackgroundColor
         case .accent: return .controlAccentColor
         case .separator: return .separatorColor

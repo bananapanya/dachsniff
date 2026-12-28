@@ -35,6 +35,8 @@ final class FolderSizeChangesWindowController: NSWindowController, NSWindowDeleg
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         window.title = "용량 변화"
         window.isReleasedWhenClosed = false
+        // 제목 줄도 본문과 같은 바탕으로 보이게 한다.
+        window.titlebarAppearsTransparent = true
         window.backgroundColor = Theme.surface
         window.contentViewController = content
         window.setContentSize(defaultSize)

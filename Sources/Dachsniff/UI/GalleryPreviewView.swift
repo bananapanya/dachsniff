@@ -73,7 +73,7 @@ final class GalleryPreviewView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         Theme.content.setFill()
-        dirtyRect.fill()
+        bounds.fill()
     }
 
     // MARK: - 내부

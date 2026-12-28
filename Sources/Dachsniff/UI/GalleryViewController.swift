@@ -171,6 +171,6 @@ final class GalleryViewController: FileCollectionController {
 private final class GalleryBackgroundView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         Theme.content.setFill()
-        dirtyRect.fill()
+        bounds.fill()
     }
 }

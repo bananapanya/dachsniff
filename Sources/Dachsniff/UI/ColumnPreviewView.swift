@@ -31,7 +31,7 @@ final class ColumnPreviewView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         Theme.content.setFill()
-        dirtyRect.fill()
+        bounds.fill()
     }
 
     /// 늦게 도착한 아이콘이 이미 표시한 썸네일을 덮지 않게 한다.

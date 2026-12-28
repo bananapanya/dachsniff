@@ -147,8 +147,29 @@ enum DebugSnapshot {
             }
             NSGraphicsContext.restoreGraphicsState()
         }
-        view.cacheDisplay(in: view.bounds, to: bitmap)
+        withoutScrollEdgeEffects(in: view) {
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+        }
         guard let data = bitmap.representation(using: .png, properties: [:]) else { return false }
         return (try? data.write(to: url)) != nil
+    }
+
+    /// 스크롤 가장자리의 흐림 층을 숨기고 그린다. macOS 26부터 `NSScrollView`가 제목 줄 밑에 넣는 층인데,
+    /// 화면 밖에서 그리면 흐리게 하는 대신 그 밑의 그림(사이드바 전체)을 지운다. 공개된 이름이 없어 클래스 이름으로 찾는다.
+    private static func withoutScrollEdgeEffects(in view: NSView, _ body: () -> Void) {
+        var hidden: [NSView] = []
+        func hide(in view: NSView) {
+            for subview in view.subviews where !subview.isHidden {
+                if view is NSScrollView, subview.className.contains("ScrollPocket") {
+                    subview.isHidden = true
+                    hidden.append(subview)
+                } else {
+                    hide(in: subview)
+                }
+            }
+        }
+        hide(in: view)
+        defer { hidden.forEach { $0.isHidden = false } }
+        body()
     }
 }

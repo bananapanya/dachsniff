@@ -38,7 +38,7 @@ final class OperationProgressListView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         Theme.surface.setFill()
-        dirtyRect.fill()
+        bounds.fill()
     }
 
     /// 지금 행 수에 맞는 내용 높이.

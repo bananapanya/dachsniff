@@ -15,6 +15,8 @@ final class FolderCompareWindowController: NSWindowController, NSWindowDelegate 
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.tabbingMode = .disallowed
+        // 제목 줄도 본문과 같은 바탕으로 보이게 한다.
+        window.titlebarAppearsTransparent = true
         window.backgroundColor = Theme.surface
         super.init(window: window)
         window.delegate = self

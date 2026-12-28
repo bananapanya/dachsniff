@@ -12,6 +12,9 @@ final class SettingsWindowController: NSWindowController {
         let window = NSWindow(contentViewController: tabController)
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
+        // 제목 줄도 본문과 같은 바탕으로 보이게 한다.
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = Theme.surface
         super.init(window: window)
 
         tabController.tabStyle = .toolbar

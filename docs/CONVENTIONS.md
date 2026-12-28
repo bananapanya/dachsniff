@@ -19,6 +19,11 @@
 - 경로의 표시 이름·아이콘·속성(`displayName(atPath:)`, `icon(forFile:)`, `resourceValues`)도 디스크 읽기다. 개인정보 보호 동의가 떠 있거나 응답 없는 볼륨에서는 1분 가까이 멈춘다. 메인 스레드에서는 `FolderDisplayCache`(사이드바)나 `MetadataLookup`(잠깐만 기다리고 자리 표시)을 거친다.
 - 저장소(Store)는 저장 위치를 주입받는다. 테스트는 임시 디렉터리나 전용 `UserDefaults` suite를 쓴다.
 - 새 경고를 만들지 않는다.
+- 실행 파일은 설치된 SDK의 버전으로 기록되어야 한다(`vtool -show-build`의 `sdk`). 옛 버전으로 적히면 macOS가 호환 동작으로 돌려
+  새 SDK에서 깨지는 화면이 가려진다. `Package.swift`가 SDK를 링커에 넘기고 `Scripts/build-app.sh`가 결과를 검사한다.
+- 바탕은 `dirtyRect`가 아니라 `bounds`로 칠한다. macOS 14 SDK부터 뷰가 그림을 자기 영역으로 자르지 않아 옆 칸을 덮는다.
+- 본문을 `Theme.surface`로 칠하는 창은 `titlebarAppearsTransparent`와 `backgroundColor = Theme.surface`도 정한다. 안 그러면 제목 줄만
+  시스템 색으로 남는다.
 - 창의 바탕·구분선·강조색은 시스템 색 대신 테마의 역할 색(`Theme.chrome`, `.surface`, `.content`, `.sidebar`, `.accent`, `.separator`, `.field`, 선택은 `Theme.selection`)을 쓴다. 동적 색이라 라이트·다크와 테마 변경을 따라간다. 레이어에 넘긴 색(`cgColor`)은 굳으므로 `updateLayer`에서 넘기거나 `ThemeManager.didChangeNotification`을 받아 다시 넘긴다.
 
 ## 테스트

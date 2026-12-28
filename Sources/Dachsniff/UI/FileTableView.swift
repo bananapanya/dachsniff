@@ -120,7 +120,7 @@ final class FileTableHeaderView: NSTableHeaderView {
         context.saveGState()
         context.setBlendMode(.color)
         context.setFillColor(Theme.content.cgColor)
-        context.fill(dirtyRect)
+        context.fill(bounds)
         context.restoreGState()
     }
 }

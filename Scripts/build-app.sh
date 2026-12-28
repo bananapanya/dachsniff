@@ -86,6 +86,14 @@ cd "$ROOT"
 swift build -c "$CONFIG"
 BIN="$(swift build -c "$CONFIG" --show-bin-path)/Dachsniff"
 
+# 실행 파일에 적힌 SDK 버전이 실제 SDK와 다르면 macOS가 옛 앱으로 보고 호환 동작으로 돌린다(Package.swift의 sdkLinkerSettings).
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+BUILT_SDK="$(vtool -show-build "$BIN" | awk '$1 == "sdk" { sdk = $2 } END { print sdk }')"
+if [ "$BUILT_SDK" != "$SDK_VERSION" ]; then
+    echo "실행 파일의 SDK 버전이 $BUILT_SDK입니다. $SDK_VERSION이어야 합니다." >&2
+    exit 1
+fi
+
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Dachsniff"

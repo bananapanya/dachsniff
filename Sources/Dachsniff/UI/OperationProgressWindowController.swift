@@ -128,6 +128,9 @@ final class OperationProgressWindowController: NSObject, NSWindowDelegate {
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        // 제목 줄도 본문과 같은 바탕으로 보이게 한다.
+        panel.titlebarAppearsTransparent = true
+        panel.backgroundColor = Theme.surface
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         panel.contentView = content
         return panel

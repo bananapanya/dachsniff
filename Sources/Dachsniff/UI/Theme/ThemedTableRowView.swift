@@ -59,7 +59,7 @@ class ThemedTableRowView: NSTableRowView {
             return super.drawBackground(in: dirtyRect)
         }
         Theme.content.setFill()
-        dirtyRect.fill()
+        bounds.fill()
         guard table.usesAlternatingRowBackgroundColors, !isGroupRowStyle else { return }
         let row = table.row(for: self)
         guard row >= 0, !row.isMultiple(of: 2) else { return }

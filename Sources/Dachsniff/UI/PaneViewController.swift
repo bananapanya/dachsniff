@@ -76,6 +76,6 @@ private final class PaneBackgroundView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         Theme.surface.setFill()
-        dirtyRect.fill()
+        bounds.fill()
     }
 }

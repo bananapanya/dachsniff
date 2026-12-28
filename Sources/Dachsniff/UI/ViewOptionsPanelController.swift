@@ -32,6 +32,9 @@ final class ViewOptionsPanelController: NSWindowController {
         panel.hidesOnDeactivate = true
         panel.becomesKeyOnlyIfNeeded = true
         panel.isReleasedWhenClosed = false
+        // 제목 줄도 본문과 같은 바탕으로 보이게 한다.
+        panel.titlebarAppearsTransparent = true
+        panel.backgroundColor = Theme.surface
         panel.title = "보기 옵션"
         super.init(window: panel)
         controls.onUserChange = { [weak self] in

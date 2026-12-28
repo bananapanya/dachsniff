@@ -257,6 +257,6 @@ final class ColumnStripView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         Theme.content.setFill()
-        dirtyRect.fill()
+        bounds.fill()
     }
 }
