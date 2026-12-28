@@ -14,7 +14,7 @@ icon = os.path.join(root, "Resources", "Dachsniff.icns")
 background = os.path.join(root, "Resources", "dmg", "background.tiff")
 
 # 창 높이는 제목줄·아래 막대를 포함하므로 배경(400)보다 그만큼 크게 잡는다.
-window_rect = ((200, 120), (660, 460))
+window_rect = ((180, 120), (660, 462))
 default_view = "icon-view"
 show_status_bar = False
 show_tab_view = False
@@ -23,4 +23,4 @@ show_pathbar = False
 show_sidebar = False
 icon_size = 128
 text_size = 13
-icon_locations = {name: (170, 190), "Applications": (490, 190)}
+icon_locations = {name: (160, 202), "Applications": (500, 202)}
