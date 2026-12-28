@@ -85,7 +85,7 @@ final class QuickSearchStatusBar: NSView {
         permissionButton.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         permissionButton.target = self
         permissionButton.action = #selector(openFullDiskAccessSettings(_:))
-        permissionButton.toolTip = "보호된 폴더도 검색하려면 시스템 설정에서 전체 디스크 접근 권한을 허용하세요."
+        permissionButton.toolTip = "보호된 폴더도 검색하려면 시스템 설정 > 개인정보 보호 및 보안 > 전체 디스크 접근 권한에서 Dachsniff를 허용하세요."
         permissionLabel.isHidden = true
         permissionButton.isHidden = true
         volumeLabel.isHidden = true

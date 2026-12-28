@@ -216,7 +216,7 @@ final class PathBarController: NSViewController {
         for item in pathItems.prefix(hiddenCount).reversed() {
             guard let url = folder(of: item) else { continue }
             let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
-            entry.image = item.image
+            entry.setAlwaysVisibleImage(item.image)
             entry.toolTip = url.path
             MenuItemClosureTarget.attach(to: entry) { [weak self] in self?.onSelect?(url) }
             menu.addItem(entry)

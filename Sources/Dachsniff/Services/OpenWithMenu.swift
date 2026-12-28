@@ -60,7 +60,7 @@ final class OpenWithMenu: NSMenu, NSMenuDelegate {
         let entries = lookup.entries(for: urls)
         for entry in entries {
             let item = actionItem(title: entry.title) { [weak self] in self?.open(with: entry.app.url) }
-            item.image = lookup.icon(for: entry.app)
+            item.setAlwaysVisibleImage(lookup.icon(for: entry.app))
             addItem(item)
         }
         if entries.isEmpty {

@@ -11,6 +11,14 @@ public struct ServerAddress: Equatable, Sendable {
 
         /// 볼륨으로 마운트되는 프로토콜인지. `vnc`는 화면 공유 앱을 열 뿐 볼륨이 생기지 않는다.
         public var mountsVolume: Bool { self != .vnc }
+
+        /// 이 macOS가 연결할 수 있는 프로토콜인지. macOS 27에서 AFP 클라이언트가 빠졌는데도 Finder는 `afp://`를 열 수 있다고
+        /// 답하고 아무 볼륨도 연결하지 않는다.
+        public var isSupportedBySystem: Bool {
+            guard self == .afp else { return true }
+            if #available(macOS 27, *) { return false }
+            return true
+        }
     }
 
     public enum ParseError: Error, Equatable, Sendable {
@@ -26,7 +34,7 @@ public struct ServerAddress: Equatable, Sendable {
             case .empty:
                 return "서버 주소를 입력하세요."
             case .unsupportedScheme(let scheme):
-                let supported = Scheme.allCases.map { "\($0.rawValue)://" }.joined(separator: ", ")
+                let supported = Scheme.allCases.filter(\.isSupportedBySystem).map { "\($0.rawValue)://" }.joined(separator: ", ")
                 return "\"\(scheme)://\"는 지원하지 않는 프로토콜입니다. \(supported) 중 하나를 쓰세요."
             case .missingHost:
                 return "서버 이름이나 IP 주소가 없습니다. 예: smb://server/공유폴더"

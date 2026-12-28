@@ -162,11 +162,18 @@ final class SetupAssistantWindowController: NSWindowController, NSWindowDelegate
         if fullDiskAccess.isGranted {
             diskRow.show(done: true, status: "허용됨", button: nil)
         } else if openedDiskSettings {
-            diskRow.show(done: false, status: "목록에 Dachsniff가 없으면 + 버튼으로 추가하세요. 권한을 허용한 뒤에도 상태가 바뀌지 않으면 앱을 다시 여세요.",
+            diskRow.show(done: false, status: Self.diskInstructions,
                          button: "시스템 설정 다시 열기")
         } else {
             diskRow.show(done: false, status: "시스템 설정에서 Dachsniff를 허용하세요.", button: "시스템 설정 열기")
         }
+    }
+
+    /// 시스템 설정이 전체 디스크 접근 권한 화면까지 바로 열리지 않을 수 있어(macOS 27.3) 찾아갈 곳부터 적는다.
+    private static var diskInstructions: String {
+        let steps = "개인정보 보호 및 보안 > 전체 디스크 접근 권한에서 Dachsniff를 허용하세요. 목록에 없으면 + 버튼으로 추가하세요."
+        let scope = FullDiskAccessService.allowsFolderGrants ? " 일부 폴더만 허용하면 나머지 보호된 폴더는 검색되지 않습니다." : ""
+        return steps + scope + " 허용한 뒤에도 상태가 바뀌지 않으면 앱을 다시 여세요."
     }
 
     // MARK: - 동작

@@ -26,10 +26,17 @@ final class PasteboardService {
     private var watchTimer: Timer?
     private var activationToken: NSObjectProtocol?
     private var decoded: (changeCount: Int, urls: [URL])?
+    private let asksBeforeReading: (NSPasteboard) -> Bool
 
-    /// - Parameter pasteboard: 스냅샷 모드에서는 사용자의 클립보드를 건드리지 않게 이름 붙인 클립보드를 넘긴다.
-    init(pasteboard: NSPasteboard = .general) {
+    /// - Parameters:
+    ///   - pasteboard: 스냅샷 모드에서는 사용자의 클립보드를 건드리지 않게 이름 붙인 클립보드를 넘긴다.
+    ///   - asksBeforeReading: 붙여넣기가 아닌데 내용을 읽으면 macOS가 사용자에게 묻거나 막는지.
+    init(
+        pasteboard: NSPasteboard = .general,
+        asksBeforeReading: @escaping (NSPasteboard) -> Bool = PasteboardService.asksBeforeReading
+    ) {
         self.pasteboard = pasteboard
+        self.asksBeforeReading = asksBeforeReading
         activationToken = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -61,7 +68,10 @@ final class PasteboardService {
         guard !urls.isEmpty else { return nil }
         pasteboard.clearContents()
         guard pasteboard.writeObjects(urls.map { $0 as NSURL }) else { return nil }
-        return pasteboard.changeCount
+        let changeCount = pasteboard.changeCount
+        // 직접 올린 것은 클립보드에서 다시 읽지 않아도 안다.
+        decoded = (changeCount, urls)
+        return changeCount
     }
 
     // MARK: - 붙여넣기
@@ -79,8 +89,14 @@ final class PasteboardService {
     }
 
     /// 붙여넣기 메뉴를 켤지.
+    ///
+    /// 메뉴를 열기만 해도 불린다. 다른 앱이 올린 내용을 이때 읽으면 macOS가 클립보드 접근을 허용할지 물을 수 있으므로,
+    /// 그런 때는 묻지 않고 알 수 있는 형식만 본다. 파일이 남아 있는지는 붙여넣을 때 확인한다.
     var canPaste: Bool {
         checkForExternalChange()
+        if decoded?.changeCount != pasteboard.changeCount, asksBeforeReading(pasteboard) {
+            return pasteboard.types?.contains(.fileURL) == true
+        }
         return PastePlanner.canTransfer(fileURLs: fileURLs, cut: marker, changeCount: pasteboard.changeCount)
     }
 
@@ -110,6 +126,12 @@ final class PasteboardService {
     func finishPaste(changeCount: Int, result: FileOperationResult) {
         guard marker?.changeCount == changeCount else { return }
         marker = marker?.finishing(result, changeCount: pasteboard.changeCount)
+    }
+
+    /// 사용자가 붙여넣는 동작이 아니면 묻거나 막는 클립보드인지. 이름 붙인 클립보드는 묻지 않는다.
+    static func asksBeforeReading(_ pasteboard: NSPasteboard) -> Bool {
+        guard #available(macOS 15.4, *), pasteboard.name == .general else { return false }
+        return pasteboard.accessBehavior != .alwaysAllow
     }
 
     // MARK: - 잘라낸 항목

@@ -19,14 +19,14 @@ enum ThemeMenu {
     private static func themeItems() -> [NSMenuItem] {
         ThemeID.allCases.map { id in
             let choice = item(id.title, #selector(ThemeManager.selectTheme(_:)), id.rawValue)
-            choice.image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { bounds in
+            choice.setAlwaysVisibleImage(NSImage(size: NSSize(width: 16, height: 16), flipped: false) { bounds in
                 let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
                 ThemeManager.color(.accent, of: id, isDark: dark).setFill()
                 NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill()
                 ThemeManager.color(.sidebar, of: id, isDark: dark).setFill()
                 NSBezierPath(ovalIn: bounds.insetBy(dx: 4, dy: 4)).fill()
                 return true
-            }
+            })
             return choice
         }
     }

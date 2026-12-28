@@ -111,7 +111,7 @@ final class ShareSubmenu: NSMenu, NSMenuDelegate {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             if let image = service.image.copy() as? NSImage {
                 image.size = NSSize(width: 16, height: 16)
-                item.image = image
+                item.setAlwaysVisibleImage(image)
             }
             MenuItemClosureTarget.attach(to: item) { [shareItems] in service.perform(withItems: shareItems) }
             addItem(item)

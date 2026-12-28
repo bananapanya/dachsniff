@@ -44,7 +44,7 @@ public struct IndexExclusions: Equatable {
     )
 
     /// 전체 디스크 접근 권한이 없을 때 더 빼는 폴더. 열면 macOS가 권한을 묻는 창을 띄우는 곳들이다. 특히 다른 앱의 데이터
-    /// (`Containers`)는 허용해도 앱을 다시 켜면 또 묻는다. 권한이 있으면 묻지 않으므로 빼지 않는다.
+    /// (`Containers`)는 허용해도 앱을 다시 켜면 또 묻는다(macOS 27부터는 묻지 않고 거부한다). 권한이 있으면 묻지 않으므로 빼지 않는다.
     /// 데스크탑·문서·다운로드도 묻지만 한 번뿐이고 검색에 꼭 필요해 남긴다.
     public static func promptingPaths(home: String) -> Set<String> {
         let home = CanonicalPath.trimmed(home)

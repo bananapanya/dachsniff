@@ -14,7 +14,7 @@ extension BrowserCollectionPanel {
             let rows = servers.map { Row(name: $0.name, detail: $0.address, destination: .server($0.address)) }
             guard let self else { return }
             let selected = self.rows.indices.contains(self.table.selectedRow) ? self.rows[self.table.selectedRow].detail : nil
-            self.display(shares + rows + [local], message: error ?? "연결된 공유 폴더 \(shares.count)개  ·  검색된 서버 \(rows.count)개  ·  SMB 및 AFP 검색 중")
+            self.display(shares + rows + [local], message: error ?? "연결된 공유 폴더 \(shares.count)개  ·  검색된 서버 \(rows.count)개  ·  \(ShareDiscovery.protocolNames) 검색 중")
             if let selected, let index = self.rows.firstIndex(where: { $0.detail == selected }) {
                 self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             }
@@ -35,6 +35,11 @@ final class ShareDiscovery: NSObject, NetServiceBrowserDelegate, NetServiceDeleg
         let address: String
     }
 
+    /// AFP를 연결할 수 없는 macOS(27 이상)에서는 AFP로만 공유하는 서버를 목록에 넣지 않는다.
+    private static var findsAFP: Bool { ServerAddress.Scheme.afp.isSupportedBySystem }
+    static var serviceTypes: [String] { ["_smb._tcp."] + (findsAFP ? ["_afpovertcp._tcp."] : []) }
+    static var protocolNames: String { findsAFP ? "SMB 및 AFP" : "SMB" }
+
     var onChange: (([Server], String?) -> Void)?
     private var searches: [NetServiceBrowser] = []
     private var services: [NetService] = []
@@ -42,7 +47,7 @@ final class ShareDiscovery: NSObject, NetServiceBrowserDelegate, NetServiceDeleg
 
     func start() {
         publish()
-        for type in ["_smb._tcp.", "_afpovertcp._tcp."] {
+        for type in Self.serviceTypes {
             let search = NetServiceBrowser()
             searches.append(search)
             search.delegate = self

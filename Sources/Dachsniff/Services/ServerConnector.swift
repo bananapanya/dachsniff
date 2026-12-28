@@ -20,6 +20,8 @@ enum ServerConnectionResult: Equatable {
 final class ServerConnector {
     /// 시스템과 닿는 부분. 확인용으로 바꿀 수 있다.
     struct Environment {
+        /// 이 macOS가 연결할 수 있는 프로토콜인지.
+        var isSupported: (ServerAddress.Scheme) -> Bool = { $0.isSupportedBySystem }
         /// 주소를 열 앱이 있는지.
         var canOpen: (URL) -> Bool
         /// 주소를 연다. 실패하면 오류를 넘긴다(마운트 완료와는 별개).
@@ -68,6 +70,9 @@ final class ServerConnector {
     func connect(to address: ServerAddress, completion: @escaping (ServerConnectionResult) -> Void) {
         cancel()
         let url = address.url
+        guard environment.isSupported(address.scheme) else {
+            return completion(.failed("macOS 27부터는 AFP 서버에 연결할 수 없습니다. 서버에서 SMB 공유를 켠 뒤 smb://\(address.host)로 연결하세요."))
+        }
         guard environment.canOpen(url) else {
             return completion(.failed("\(address.scheme.rawValue)://를 열 수 있는 응용 프로그램이 없습니다."))
         }
